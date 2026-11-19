@@ -91,9 +91,15 @@ L 증가의 0 쓰기, hole, fill 같은 내부 쓰기는 StackControl이 직접 
 
 슬롯 구조는 [reg/README.md](../reg/README.md)를 따른다.
 
-레지스터는 블록 RAM 동기 읽기라 StackControl이 슬롯을 직접 지정해 읽는 단계(spill 모으기,
-POP_READ, POP_HOLE, UNSAVE_HOLE, 글로벌·특수 레지스터 SAVE, TRAP의 $Y·$255)는 Registers의
-`r1_valid`/`special.valid`가 1인 클록에만 진행한다. 번호가 바뀐 첫 클록에는 한 클록 기다린다.
+레지스터는 블록 RAM 동기 읽기라 StackControl이 읽는 단계(spill 모으기, POP_READ, POP_HOLE,
+UNSAVE_HOLE, 글로벌·특수 레지스터 SAVE, TRAP의 $Y·$255)는 두 클록에 한 칸을 읽는다.
+첫 클록에 번호만 내고, 다음 클록에 `read_ready`(StackControl 안의 레지스터)가 1이 되면 값을 쓴다.
+상태는 값을 쓰는 클록에만 바뀌므로 새 읽기 단계의 첫 클록은 항상 번호만 낸다. 그래서 StackControl의
+판단이 같은 클록의 슬롯 계산이나 Registers의 같은 클록 비교에 의존하지 않는다.
+
+특수 레지스터 쓰기(UNSAVE의 복원, TRAP 단계)는 정한 클록에 번호·값을 `spw_*`에 받아 두고 다음 클록에 쓴다.
+TRAP의 마지막 쓰기(rK)는 명령이 끝난 다음 클록에 일어난다. 다음 단독 실행 명령은 앞 명령이 모두 끝난 뒤
+POST에 오므로 그 쓰기보다 먼저 특수 레지스터를 읽지 않는다.
 
 | StackControl 단계 | 동작 |
 |---|---|
@@ -146,7 +152,8 @@ rA/rH/rR 쓰기와 ALU 결과의 $X 쓰기는 PRE가 ALU 명령으로 분류한 
 
 ## TRAP과 SWYM
 
-TRAP은 StackControl의 TRAP_STEP에서 한 클록에 하나씩 수행한다.
+TRAP은 StackControl의 TRAP_STEP에서 한 단계씩 수행한다. 레지스터를 읽는 단계 2, 4는 두 클록,
+나머지는 한 클록이다. 특수 레지스터 쓰기는 각 단계의 다음 클록에 일어난다.
 
 | 단계 | 동작 |
 |---|---|
