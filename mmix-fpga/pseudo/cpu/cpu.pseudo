@@ -32,9 +32,8 @@ seq Cpu {
     store_data_mux: Mux<2,WORD_SIZE>
     special_source: Mux<2,WORD_SIZE>
     special_select: Mux<2,5>  // SAVE/UNSAVE는 StackControl이 번호를 지정
-    special_drive: Mux<2,WORD_SIZE>  // UNSAVE는 메모리 값을 버스에 구동
+    special_drive: Mux<2,WORD_SIZE>  // 특수 레지스터 쓰기 데이터: PUT 값, StackControl의 쓰기 값
     special_access: ::reg::SpecialAccess
-    special_driver: TriState
     id_decode: InstructionDecode  // ID 단계: 페치 응답
     pre_decode: InstructionDecode  // PRE 단계 명령
     post_decode: InstructionDecode  // POST 단계 명령
@@ -137,7 +136,7 @@ wire Cpu {
     post_decode.control.imm_x -> OPENED
 
     reg.stack.rT_out -> control.stack_regs.rT_out
-    reg.special.data -> control.stack_special_data
+    reg.special.r_data -> control.stack_special_data
     reg.general.r1_data -> control.stack_r1_data
     // StackControl은 읽기 상태의 둘째 클록에 값을 쓰므로 Registers의 같은 클록 유효 판정은 쓰지 않는다.
     reg.general.r1_valid -> OPENED
@@ -182,12 +181,10 @@ wire Cpu {
     special_select.option[1] <- control.stack_special_sel
     special_select.selected -> reg.special.sel
     reg.special.rw <- and(not(post_decode.control.special_put), not(control.stack_special_write))
-    special_driver.enable <- or(control.special_put_en, control.stack_special_write)
     special_drive.select <- control.stack_special_write
     special_drive.option[0] <- control.post_special_value
     special_drive.option[1] <- control.stack_special_value
-    special_drive.selected -> special_driver.in
-    special_driver.out -> reg.special.data
+    special_drive.selected -> reg.special.w_data
 
     // ID 해독기는 레지스터 읽기 번호와 분기 예측에, PRE 해독기는 EX 제어와 판정에 쓴다.
     fetch.control.instruction -> id_decode.instruction

@@ -1,13 +1,16 @@
 alias AluDirectIO = alu::AluDirectIO
 
-// 버스(GET/PUT)와 직접 와이어 양쪽으로 접근하는 레지스터
+// 버스(GET/PUT)와 직접 와이어 양쪽으로 접근하는 레지스터.
+// 버스는 쓰기 데이터(bus_in)와 읽기 데이터(bus_out)를 따로 둔다. bus_out은 읽기가 허용된 클록에만 값이고
+// 그 밖에는 0이라 Registers가 여러 레지스터의 bus_out을 OR로 모은다.
 
 seq DirectReg<N> {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
     pub enable: In<bit,1>
     pub rw: In<bit,1>
-    pub data: InOut<bit,N>
+    pub bus_in: In<bit,N>
+    pub bus_out: Out<bit,N>
 
     pub direct_out: Out<bit,N>  // 항상 현재 값
     pub direct_in: In<bit,N>
@@ -16,7 +19,7 @@ seq DirectReg<N> {
     buf: [D_FlipFlop; N]
     w_mux: Mux<3,N>
     rst_mux: Mux<2,N>
-    tri: TriState<N>
+    read_gate: Mux<2,N>
 }
 
 wire DirectReg<N> {  // r=1,w=0
@@ -26,7 +29,7 @@ wire DirectReg<N> {  // r=1,w=0
     w_mux.select[0] <- and(enable, not(rw))
     w_mux.select[1] <- direct_w_en
     w_mux.option[0] <- [ buf[0..N].out ]
-    w_mux.option[1] <- data
+    w_mux.option[1] <- bus_in
     w_mux.option[2] <- direct_in
 
     // 동기 리셋. 쓰기보다 우선
@@ -35,9 +38,10 @@ wire DirectReg<N> {  // r=1,w=0
     rst_mux.option[1] <- 0
     rst_mux.selected  -> [ buf[0..N].in ]
 
-    tri.enable <- and(enable, rw)
-    tri.in     <- [ buf[0..N].out ]
-    tri.out    -> data
+    read_gate.select    <- and(enable, rw)
+    read_gate.option[0] <- 0
+    read_gate.option[1] <- [ buf[0..N].out ]
+    read_gate.selected  -> bus_out
 
     direct_out <- [ buf[0..N].out ]
 }
@@ -48,7 +52,8 @@ seq DirectSetReg<N> {
     pub reset: In<bit,1>
     pub enable: In<bit,1>
     pub rw: In<bit,1>
-    pub data: InOut<bit,N>
+    pub bus_in: In<bit,N>
+    pub bus_out: Out<bit,N>
 
     pub direct_out: Out<bit,N>
     pub direct_in: In<bit,N>
@@ -57,7 +62,7 @@ seq DirectSetReg<N> {
     buf: [D_FlipFlop; N]
     w_mux: Mux<3,N>
     rst_mux: Mux<2,N>
-    tri: TriState<N>
+    read_gate: Mux<2,N>
 }
 
 wire DirectSetReg<N> {  // r=1,w=0
@@ -66,7 +71,7 @@ wire DirectSetReg<N> {  // r=1,w=0
     w_mux.select[0] <- and(enable, not(rw))
     w_mux.select[1] <- direct_w_en
     w_mux.option[0] <- [ buf[0..N].out ]
-    w_mux.option[1] <- data
+    w_mux.option[1] <- bus_in
     w_mux.option[2] <- direct_in
 
     rst_mux.select    <- reset
@@ -74,9 +79,10 @@ wire DirectSetReg<N> {  // r=1,w=0
     { rst_mux.option[1][0..N] } <= 1
     rst_mux.selected  -> [ buf[0..N].in ]
 
-    tri.enable <- and(enable, rw)
-    tri.in     <- [ buf[0..N].out ]
-    tri.out    -> data
+    read_gate.select    <- and(enable, rw)
+    read_gate.option[0] <- 0
+    read_gate.option[1] <- [ buf[0..N].out ]
+    read_gate.selected  -> bus_out
 
     direct_out <- [ buf[0..N].out ]
 }
@@ -107,8 +113,9 @@ bundle SpecialRegIO {
     enable: In<bit,1>  // GET/PUT 버스 접근 허용. ALU 직접 경로와 별개
     sel: In<bit,5>
     rw: In<bit,1>
-    data: WordInOut
-    valid: Out<bit,1>  // 블록 RAM 칸을 읽을 때 data가 지금 번호의 최신 값이면 1
+    w_data: WordIn    // 쓰기 데이터(rw=0)
+    r_data: WordOut   // 읽기 데이터(rw=1). 블록 RAM 칸은 직전 클록 번호의 값
+    valid: Out<bit,1>  // 블록 RAM 칸을 읽을 때 r_data가 지금 번호의 최신 값이면 1
 }
 
 // 범용 슬롯 512개(로컬 ring 256 + 글로벌 256, stack.pseudo)는 블록 RAM 3벌에 같은 내용을 둔다.
@@ -171,11 +178,7 @@ seq Registers {
 
     sel_special_reg: Decoder<5,32>
     special_enable: Mux<2,32>
-    special_ram_tri: TriState
-
-    rA_pad: TriState<WORD_SIZE-4>  // rA의 나머지 비트는 GET 시 0
-    rG_pad: TriState<WORD_SIZE-8>
-    rL_pad: TriState<WORD_SIZE-8>
+    special_ram_gate: Mux<2,WORD_SIZE>  // 블록 RAM 칸을 읽는 클록에만 RAM 값, 그 밖에는 0
 }
 
 wire Registers {
@@ -312,10 +315,10 @@ wire Registers {
     special.sel -> special_ram.w_addr
     special_ram.r_en <- 1
     special_ram.w_en <- special_ram_write
-    special.data -> special_ram.w_data
-    special_ram_tri.enable <- and(special_in_ram, special.rw)
-    special_ram_tri.in <- special_ram.r_data
-    special_ram_tri.out -> special.data
+    special.w_data -> special_ram.w_data
+    special_ram_gate.select <- and(special_in_ram, special.rw)
+    special_ram_gate.option[0] <- 0
+    special_ram_gate.option[1] <- special_ram.r_data
     special_sel_q.w_en <- 1
     special.sel -> special_sel_q.in
     special_w_q.w_en <- 1
@@ -352,28 +355,51 @@ wire Registers {
         direct_rL.rw,
         direct_rT.rw,
     }
-    special.data[6,7,14,15] <=> { direct_rA.data }
-    special.data[0..8] <=> { direct_rG.data, direct_rL.data }
-    special.data <=> {
-        direct_rD.data,
-        direct_rH.data,
-        direct_rM.data,
-        direct_rR.data,
-        direct_rJ.data,
-        direct_rO.data,
-        direct_rS.data,
-        direct_rT.data,
+    // 쓰기 데이터는 한 선으로 RAM과 각 레지스터에 들어간다. rA는 비트 6,7,14,15, rG·rL은 하위 8비트다.
+    [ special.w_data[6,7,14,15] ] -> direct_rA.bus_in
+    special.w_data[0..8] => { direct_rG.bus_in, direct_rL.bus_in }
+    special.w_data => {
+        direct_rD.bus_in,
+        direct_rH.bus_in,
+        direct_rM.bus_in,
+        direct_rR.bus_in,
+        direct_rJ.bus_in,
+        direct_rO.bus_in,
+        direct_rS.bus_in,
+        direct_rT.bus_in,
     }
 
-    rA_pad.enable <- and(special_enable.selected[rA], special.rw)
-    rA_pad.in     <- 0
-    rA_pad.out    -> special.data[0..6, 8..14, 16..WORD_SIZE]
-    rG_pad.enable <- and(special_enable.selected[rG], special.rw)
-    rG_pad.in     <- 0
-    rG_pad.out    -> special.data[8..WORD_SIZE]
-    rL_pad.enable <- and(special_enable.selected[rL], special.rw)
-    rL_pad.in     <- 0
-    rL_pad.out    -> special.data[8..WORD_SIZE]
+    // 읽기 데이터: 읽기가 허용된 칸만 값을 내고 나머지는 0이므로 OR로 모은다.
+    // rA·rG·rL의 나머지 비트는 0이다.
+    special.r_data[0..6] <- or(
+        [ special_ram_gate.selected[0..6] ],
+        [ direct_rD.bus_out[0..6] ], [ direct_rH.bus_out[0..6] ], [ direct_rM.bus_out[0..6] ], [ direct_rR.bus_out[0..6] ],
+        [ direct_rJ.bus_out[0..6] ], [ direct_rO.bus_out[0..6] ], [ direct_rS.bus_out[0..6] ], [ direct_rT.bus_out[0..6] ],
+        [ direct_rG.bus_out[0..6] ], [ direct_rL.bus_out[0..6] ],
+    )
+    special.r_data[6..8] <- or(
+        [ special_ram_gate.selected[6..8] ],
+        [ direct_rD.bus_out[6..8] ], [ direct_rH.bus_out[6..8] ], [ direct_rM.bus_out[6..8] ], [ direct_rR.bus_out[6..8] ],
+        [ direct_rJ.bus_out[6..8] ], [ direct_rO.bus_out[6..8] ], [ direct_rS.bus_out[6..8] ], [ direct_rT.bus_out[6..8] ],
+        [ direct_rG.bus_out[6..8] ], [ direct_rL.bus_out[6..8] ], [ direct_rA.bus_out[0..2] ],
+    )
+    special.r_data[8..14] <- or(
+        [ special_ram_gate.selected[8..14] ],
+        [ direct_rD.bus_out[8..14] ], [ direct_rH.bus_out[8..14] ], [ direct_rM.bus_out[8..14] ], [ direct_rR.bus_out[8..14] ],
+        [ direct_rJ.bus_out[8..14] ], [ direct_rO.bus_out[8..14] ], [ direct_rS.bus_out[8..14] ], [ direct_rT.bus_out[8..14] ],
+    )
+    special.r_data[14..16] <- or(
+        [ special_ram_gate.selected[14..16] ],
+        [ direct_rD.bus_out[14..16] ], [ direct_rH.bus_out[14..16] ], [ direct_rM.bus_out[14..16] ], [ direct_rR.bus_out[14..16] ],
+        [ direct_rJ.bus_out[14..16] ], [ direct_rO.bus_out[14..16] ], [ direct_rS.bus_out[14..16] ], [ direct_rT.bus_out[14..16] ],
+        [ direct_rA.bus_out[2..4] ],
+    )
+    special.r_data[16..WORD_SIZE] <- or(
+        [ special_ram_gate.selected[16..WORD_SIZE] ],
+        [ direct_rD.bus_out[16..WORD_SIZE] ], [ direct_rH.bus_out[16..WORD_SIZE] ], [ direct_rM.bus_out[16..WORD_SIZE] ],
+        [ direct_rR.bus_out[16..WORD_SIZE] ], [ direct_rJ.bus_out[16..WORD_SIZE] ], [ direct_rO.bus_out[16..WORD_SIZE] ],
+        [ direct_rS.bus_out[16..WORD_SIZE] ], [ direct_rT.bus_out[16..WORD_SIZE] ],
+    )
 
     // TRAP 목표 주소 직접 와이어. rT 쓰기는 버스(PUT)로만 한다.
     direct_rT.direct_out -> stack.rT_out
