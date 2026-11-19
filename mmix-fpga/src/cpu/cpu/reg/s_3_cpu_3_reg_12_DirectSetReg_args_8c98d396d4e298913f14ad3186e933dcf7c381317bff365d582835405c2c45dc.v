@@ -5,106 +5,117 @@ module s_3_cpu_3_reg_12_DirectSetReg_args_8c98d396d4e298913f14ad3186e933dcf7c381
     input wire [0:0] s_4_port_5_reset,
     input wire [0:0] s_4_port_6_enable,
     input wire [0:0] s_4_port_2_rw,
-    inout wire [7:0] s_4_port_4_data,
+    input wire [7:0] s_4_port_6_bus_in,
+    output wire [7:0] s_4_port_7_bus_out,
     output wire [7:0] s_4_port_10_direct_out,
     input wire [7:0] s_4_port_9_direct_in,
     input wire [0:0] s_4_port_11_direct_w_en
 );
-wire net_30;
-wire net_33;
-wire net_36;
-wire net_39;
-wire net_42;
-wire net_45;
-wire net_48;
-wire net_51;
+wire net_38;
+wire net_41;
+wire net_44;
+wire net_47;
+wire net_50;
 wire net_53;
-wire net_79;
-wire net_80;
-wire net_81;
-wire net_82;
-wire net_83;
-wire net_84;
-wire net_85;
-wire net_86;
-wire net_96;
-wire net_97;
-wire net_98;
-wire net_99;
-wire net_100;
-wire net_101;
-wire net_102;
-wire net_103;
-wire net_112;
-wire net_129;
-assign net_96 = 1'd1;
-assign net_97 = 1'd1;
-assign net_98 = 1'd1;
-assign net_99 = 1'd1;
-assign net_100 = 1'd1;
-assign net_101 = 1'd1;
-assign net_102 = 1'd1;
-assign net_103 = 1'd1;
-assign net_129 = ~(s_4_port_2_rw[0]);
-assign net_53 = (s_4_port_6_enable[0] & net_129);
-assign net_112 = (s_4_port_6_enable[0] & s_4_port_2_rw[0]);
+wire net_56;
+wire net_59;
+wire net_61;
+wire net_87;
+wire net_88;
+wire net_89;
+wire net_90;
+wire net_91;
+wire net_92;
+wire net_93;
+wire net_94;
+wire net_104;
+wire net_105;
+wire net_106;
+wire net_107;
+wire net_108;
+wire net_109;
+wire net_110;
+wire net_111;
+wire net_120;
+wire net_121;
+wire net_122;
+wire net_123;
+wire net_124;
+wire net_125;
+wire net_126;
+wire net_127;
+wire net_128;
+wire net_145;
+assign net_104 = 1'd1;
+assign net_105 = 1'd1;
+assign net_106 = 1'd1;
+assign net_107 = 1'd1;
+assign net_108 = 1'd1;
+assign net_109 = 1'd1;
+assign net_110 = 1'd1;
+assign net_111 = 1'd1;
+assign {net_128, net_127, net_126, net_125, net_124, net_123, net_122, net_121} = 8'd0;
+assign net_145 = ~(s_4_port_2_rw[0]);
+assign net_61 = (s_4_port_6_enable[0] & net_145);
+assign net_120 = (s_4_port_6_enable[0] & s_4_port_2_rw[0]);
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_0 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_30),
+    .s_4_port_2_in(net_38),
     .s_4_port_3_out(s_4_port_10_direct_out[0])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_1 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_33),
+    .s_4_port_2_in(net_41),
     .s_4_port_3_out(s_4_port_10_direct_out[1])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_2 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_36),
+    .s_4_port_2_in(net_44),
     .s_4_port_3_out(s_4_port_10_direct_out[2])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_3 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_39),
+    .s_4_port_2_in(net_47),
     .s_4_port_3_out(s_4_port_10_direct_out[3])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_4 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_42),
+    .s_4_port_2_in(net_50),
     .s_4_port_3_out(s_4_port_10_direct_out[4])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_5 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_45),
+    .s_4_port_2_in(net_53),
     .s_4_port_3_out(s_4_port_10_direct_out[5])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_6 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_48),
+    .s_4_port_2_in(net_56),
     .s_4_port_3_out(s_4_port_10_direct_out[6])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_7 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_51),
+    .s_4_port_2_in(net_59),
     .s_4_port_3_out(s_4_port_10_direct_out[7])
 );
 s_8_$builtin_3_Mux_args_dd4021c6325d0dfdae3d6d106669991f8add44472a3fb89fa5b00343a918331d s_8_instance_5_w_mux (
-    .s_4_port_6_select({s_4_port_11_direct_w_en[0], net_53}),
+    .s_4_port_6_select({s_4_port_11_direct_w_en[0], net_61}),
     .s_4_port_6_option_1_0({s_4_port_10_direct_out[7], s_4_port_10_direct_out[6], s_4_port_10_direct_out[5], s_4_port_10_direct_out[4], s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
-    .s_4_port_6_option_1_1({s_4_port_4_data[7], s_4_port_4_data[6], s_4_port_4_data[5], s_4_port_4_data[4], s_4_port_4_data[3], s_4_port_4_data[2], s_4_port_4_data[1], s_4_port_4_data[0]}),
+    .s_4_port_6_option_1_1({s_4_port_6_bus_in[7], s_4_port_6_bus_in[6], s_4_port_6_bus_in[5], s_4_port_6_bus_in[4], s_4_port_6_bus_in[3], s_4_port_6_bus_in[2], s_4_port_6_bus_in[1], s_4_port_6_bus_in[0]}),
     .s_4_port_6_option_1_2({s_4_port_9_direct_in[7], s_4_port_9_direct_in[6], s_4_port_9_direct_in[5], s_4_port_9_direct_in[4], s_4_port_9_direct_in[3], s_4_port_9_direct_in[2], s_4_port_9_direct_in[1], s_4_port_9_direct_in[0]}),
-    .s_4_port_8_selected({net_86, net_85, net_84, net_83, net_82, net_81, net_80, net_79})
+    .s_4_port_8_selected({net_94, net_93, net_92, net_91, net_90, net_89, net_88, net_87})
 );
 s_8_$builtin_3_Mux_args_762f0b4c61ef134463827910f7768e32915a214b61c13151bf69da7fa2061701 s_8_instance_7_rst_mux (
     .s_4_port_6_select(s_4_port_5_reset[0]),
-    .s_4_port_6_option_1_0({net_86, net_85, net_84, net_83, net_82, net_81, net_80, net_79}),
-    .s_4_port_6_option_1_1({net_103, net_102, net_101, net_100, net_99, net_98, net_97, net_96}),
-    .s_4_port_8_selected({net_51, net_48, net_45, net_42, net_39, net_36, net_33, net_30})
+    .s_4_port_6_option_1_0({net_94, net_93, net_92, net_91, net_90, net_89, net_88, net_87}),
+    .s_4_port_6_option_1_1({net_111, net_110, net_109, net_108, net_107, net_106, net_105, net_104}),
+    .s_4_port_8_selected({net_59, net_56, net_53, net_50, net_47, net_44, net_41, net_38})
 );
-s_8_$builtin_8_TriState_args_8c98d396d4e298913f14ad3186e933dcf7c381317bff365d582835405c2c45dc s_8_instance_3_tri (
-    .s_4_port_6_enable(net_112),
-    .s_4_port_2_in({s_4_port_10_direct_out[7], s_4_port_10_direct_out[6], s_4_port_10_direct_out[5], s_4_port_10_direct_out[4], s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
-    .s_4_port_3_out({s_4_port_4_data[7], s_4_port_4_data[6], s_4_port_4_data[5], s_4_port_4_data[4], s_4_port_4_data[3], s_4_port_4_data[2], s_4_port_4_data[1], s_4_port_4_data[0]})
+s_8_$builtin_3_Mux_args_762f0b4c61ef134463827910f7768e32915a214b61c13151bf69da7fa2061701 s_8_instance_9_read_gate (
+    .s_4_port_6_select(net_120),
+    .s_4_port_6_option_1_0({net_128, net_127, net_126, net_125, net_124, net_123, net_122, net_121}),
+    .s_4_port_6_option_1_1({s_4_port_10_direct_out[7], s_4_port_10_direct_out[6], s_4_port_10_direct_out[5], s_4_port_10_direct_out[4], s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
+    .s_4_port_8_selected({s_4_port_7_bus_out[7], s_4_port_7_bus_out[6], s_4_port_7_bus_out[5], s_4_port_7_bus_out[4], s_4_port_7_bus_out[3], s_4_port_7_bus_out[2], s_4_port_7_bus_out[1], s_4_port_7_bus_out[0]})
 );
 endmodule
 `default_nettype wire

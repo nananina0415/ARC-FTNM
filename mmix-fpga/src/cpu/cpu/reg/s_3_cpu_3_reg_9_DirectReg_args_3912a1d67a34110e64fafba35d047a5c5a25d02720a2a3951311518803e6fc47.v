@@ -5,67 +5,74 @@ module s_3_cpu_3_reg_9_DirectReg_args_3912a1d67a34110e64fafba35d047a5c5a25d02720
     input wire [0:0] s_4_port_5_reset,
     input wire [0:0] s_4_port_6_enable,
     input wire [0:0] s_4_port_2_rw,
-    inout wire [3:0] s_4_port_4_data,
+    input wire [3:0] s_4_port_6_bus_in,
+    output wire [3:0] s_4_port_7_bus_out,
     output wire [3:0] s_4_port_10_direct_out,
     input wire [3:0] s_4_port_9_direct_in,
     input wire [0:0] s_4_port_11_direct_w_en
 );
-wire net_18;
-wire net_21;
-wire net_24;
-wire net_27;
-wire net_29;
-wire net_43;
-wire net_44;
-wire net_45;
-wire net_46;
-wire net_52;
-wire net_53;
-wire net_54;
-wire net_55;
-wire net_60;
-wire net_69;
-assign {net_55, net_54, net_53, net_52} = 4'd0;
-assign net_69 = ~(s_4_port_2_rw[0]);
-assign net_29 = (s_4_port_6_enable[0] & net_69);
-assign net_60 = (s_4_port_6_enable[0] & s_4_port_2_rw[0]);
+wire net_22;
+wire net_25;
+wire net_28;
+wire net_31;
+wire net_33;
+wire net_47;
+wire net_48;
+wire net_49;
+wire net_50;
+wire net_56;
+wire net_57;
+wire net_58;
+wire net_59;
+wire net_64;
+wire net_65;
+wire net_66;
+wire net_67;
+wire net_68;
+wire net_77;
+assign {net_59, net_58, net_57, net_56} = 4'd0;
+assign {net_68, net_67, net_66, net_65} = 4'd0;
+assign net_77 = ~(s_4_port_2_rw[0]);
+assign net_33 = (s_4_port_6_enable[0] & net_77);
+assign net_64 = (s_4_port_6_enable[0] & s_4_port_2_rw[0]);
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_0 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_18),
+    .s_4_port_2_in(net_22),
     .s_4_port_3_out(s_4_port_10_direct_out[0])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_1 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_21),
+    .s_4_port_2_in(net_25),
     .s_4_port_3_out(s_4_port_10_direct_out[1])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_2 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_24),
+    .s_4_port_2_in(net_28),
     .s_4_port_3_out(s_4_port_10_direct_out[2])
 );
 s_8_$builtin_10_D_FlipFlop s_8_instance_3_buf_1_3 (
     .s_4_port_5_clock(s_4_port_5_clock[0]),
-    .s_4_port_2_in(net_27),
+    .s_4_port_2_in(net_31),
     .s_4_port_3_out(s_4_port_10_direct_out[3])
 );
 s_8_$builtin_3_Mux_args_ae993a9dcb5af553dbde846e560da085db6088b8db37ef515022ebbe877de5d1 s_8_instance_5_w_mux (
-    .s_4_port_6_select({s_4_port_11_direct_w_en[0], net_29}),
+    .s_4_port_6_select({s_4_port_11_direct_w_en[0], net_33}),
     .s_4_port_6_option_1_0({s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
-    .s_4_port_6_option_1_1({s_4_port_4_data[3], s_4_port_4_data[2], s_4_port_4_data[1], s_4_port_4_data[0]}),
+    .s_4_port_6_option_1_1({s_4_port_6_bus_in[3], s_4_port_6_bus_in[2], s_4_port_6_bus_in[1], s_4_port_6_bus_in[0]}),
     .s_4_port_6_option_1_2({s_4_port_9_direct_in[3], s_4_port_9_direct_in[2], s_4_port_9_direct_in[1], s_4_port_9_direct_in[0]}),
-    .s_4_port_8_selected({net_46, net_45, net_44, net_43})
+    .s_4_port_8_selected({net_50, net_49, net_48, net_47})
 );
 s_8_$builtin_3_Mux_args_91e727de99f94075c6a70fa220a88cc4168dbcfb79ac21140899db82b2ea64db s_8_instance_7_rst_mux (
     .s_4_port_6_select(s_4_port_5_reset[0]),
-    .s_4_port_6_option_1_0({net_46, net_45, net_44, net_43}),
-    .s_4_port_6_option_1_1({net_55, net_54, net_53, net_52}),
-    .s_4_port_8_selected({net_27, net_24, net_21, net_18})
+    .s_4_port_6_option_1_0({net_50, net_49, net_48, net_47}),
+    .s_4_port_6_option_1_1({net_59, net_58, net_57, net_56}),
+    .s_4_port_8_selected({net_31, net_28, net_25, net_22})
 );
-s_8_$builtin_8_TriState_args_3912a1d67a34110e64fafba35d047a5c5a25d02720a2a3951311518803e6fc47 s_8_instance_3_tri (
-    .s_4_port_6_enable(net_60),
-    .s_4_port_2_in({s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
-    .s_4_port_3_out({s_4_port_4_data[3], s_4_port_4_data[2], s_4_port_4_data[1], s_4_port_4_data[0]})
+s_8_$builtin_3_Mux_args_91e727de99f94075c6a70fa220a88cc4168dbcfb79ac21140899db82b2ea64db s_8_instance_9_read_gate (
+    .s_4_port_6_select(net_64),
+    .s_4_port_6_option_1_0({net_68, net_67, net_66, net_65}),
+    .s_4_port_6_option_1_1({s_4_port_10_direct_out[3], s_4_port_10_direct_out[2], s_4_port_10_direct_out[1], s_4_port_10_direct_out[0]}),
+    .s_4_port_8_selected({s_4_port_7_bus_out[3], s_4_port_7_bus_out[2], s_4_port_7_bus_out[1], s_4_port_7_bus_out[0]})
 );
 endmodule
 `default_nettype wire
