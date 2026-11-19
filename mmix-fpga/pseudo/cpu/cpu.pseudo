@@ -139,8 +139,9 @@ wire Cpu {
     reg.stack.rT_out -> control.stack_regs.rT_out
     reg.special.data -> control.stack_special_data
     reg.general.r1_data -> control.stack_r1_data
-    reg.general.r1_valid -> control.stack_r1_valid
-    reg.special.valid -> control.stack_special_valid
+    // StackControl은 읽기 상태의 둘째 클록에 값을 쓰므로 Registers의 같은 클록 유효 판정은 쓰지 않는다.
+    reg.general.r1_valid -> OPENED
+    reg.special.valid -> OPENED
     reg.stack.rJ_out -> control.stack_regs.rJ_out
     control.stack_regs.rJ_in -> reg.stack.rJ_in
     control.stack_regs.rJ_w_en -> reg.stack.rJ_w_en

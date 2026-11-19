@@ -20,9 +20,7 @@ seq StackControl {
     pub instruction: In<bit,32>  // TRAP의 rXX
     pub x: In<bit,8>
     pub value: WordIn  // PUT 값, UNSAVE의 $Z
-    pub r1_data: WordIn
-    pub r1_valid: In<bit,1>  // r1_data가 지금 슬롯의 최신 값이면 1 (레지스터는 블록 RAM 동기 읽기)
-    pub special_valid: In<bit,1>  // special_data가 지금 번호의 최신 값이면 1
+    pub r1_data: WordIn  // 직전 클록에 낸 r1_slot(또는 POST 명령의 $r1)의 값. 레지스터는 블록 RAM 동기 읽기
 
     pub rG: In<bit,8>
     pub rL: In<bit,8>
@@ -81,6 +79,9 @@ seq StackControl {
     mut words: [reg::ValueReg<WORD_SIZE>; 4]  // spill로 내보낼 라인의 octa
     mut save_word: reg::ValueReg<WORD_SIZE>  // SAVE가 저장할 값. 받아 둔 다음 클록에 요청한다
     mut save_armed: reg::ValueReg<1>  // save_word에 이번 칸의 값이 있다
+    // 읽기 상태에서 직전 클록에 낸 번호의 값이 나와 있다. 읽기 상태의 첫 클록은 번호만 내고(0),
+    // 다음 클록에 값을 쓴다(1). 상태는 값을 쓰는 클록에만 바뀌므로 새 읽기 상태의 첫 클록은 항상 0이다.
+    mut read_ready: reg::ValueReg<1>
     sel: Decoder<5,32>
 
     x_vs_g: Adder<8>
@@ -255,8 +256,15 @@ wire StackControl {
     alias unsave_done = and(unsave_wait, res_ok)
     alias slot_is_index = and(phase_global, or(save_request, unsave_wait))
 
-    clock => { state.clock, y.clock, k.clock, index.clock, phase.clock, gather.clock, fill_count.clock, words[0..4].clock, save_word.clock, save_armed.clock }
-    reset => { state.reset, y.reset, k.reset, index.reset, phase.reset, gather.reset, fill_count.reset, words[0..4].reset, save_word.reset, save_armed.reset }
+    clock => { state.clock, y.clock, k.clock, index.clock, phase.clock, gather.clock, fill_count.clock, words[0..4].clock, save_word.clock, save_armed.clock, read_ready.clock }
+    reset => { state.reset, y.reset, k.reset, index.reset, phase.reset, gather.reset, fill_count.reset, words[0..4].reset, save_word.reset, save_armed.reset, read_ready.reset }
+
+    // 읽기 상태: 레지스터 읽기 포트 1(슬롯 또는 TRAP의 $Y)이나 블록 RAM의 특수 레지스터를 읽는다.
+    // (rG,rA)는 직접 레지스터라 같은 클록에 읽힌다.
+    alias read_state = or(spill_gather, pop_read, pop_hole, unsave_hole, and(save_request, or(phase_global, phase_special)), step2, step4)
+    alias read_ok = read_ready.out
+    read_ready.w_en <- 1
+    read_ready.in <- and(read_state, not(read_ready.out))
 
     // 번호 비교
     x -> x_vs_g.a
@@ -369,7 +377,7 @@ wire StackControl {
         xor(gather_step.sum[1], fill_count.out[1]),
         xor(gather_step.sum[2], fill_count.out[2]),
     ))
-    gather_next.select <- or(and(spill_gather, r1_valid, not(spill_last)), and(fill_wait, res_ok, not(fill_last)))
+    gather_next.select <- or(and(spill_gather, read_ok, not(spill_last)), and(fill_wait, res_ok, not(fill_last)))
     gather_next.option[0] <- 0
     gather_next.option[1] <- gather_step.sum
     gather.w_en <- 1
@@ -386,10 +394,10 @@ wire StackControl {
     lane.c_in <- 0
     lane.c_out -> OPENED
     lane.sum -> lane_select.in
-    words[0].w_en <- and(spill_gather, r1_valid, lane_select.out[0])
-    words[1].w_en <- and(spill_gather, r1_valid, lane_select.out[1])
-    words[2].w_en <- and(spill_gather, r1_valid, lane_select.out[2])
-    words[3].w_en <- and(spill_gather, r1_valid, lane_select.out[3])
+    words[0].w_en <- and(spill_gather, read_ok, lane_select.out[0])
+    words[1].w_en <- and(spill_gather, read_ok, lane_select.out[1])
+    words[2].w_en <- and(spill_gather, read_ok, lane_select.out[2])
+    words[3].w_en <- and(spill_gather, read_ok, lane_select.out[3])
     r1_data => { words[0..4].in }
     mem_line_data[0..64] <- words[0].out
     mem_line_data[64..128] <- words[1].out
@@ -417,15 +425,15 @@ wire StackControl {
     alias next_spill_gather = or(
         and(check, ring_full),
         and(save_flush, not(pending_zero)),
-        and(spill_gather, or(not(r1_valid), not(spill_last))),
+        and(spill_gather, or(not(read_ok), not(spill_last))),
     )
-    alias next_spill_request = or(and(spill_gather, r1_valid, spill_last), and(spill_request, not(mem_ready)))
+    alias next_spill_request = or(and(spill_gather, read_ok, spill_last), and(spill_request, not(mem_ready)))
     alias next_spill_wait = or(and(spill_request, mem_ready), and(spill_wait, not(mem_res_valid)))
-    alias next_pop_read = or(and(enter, not(need_grow), pop), and(pop_read, not(r1_valid)))
-    alias next_pop_base = and(pop_read, r1_valid)
+    alias next_pop_read = or(and(enter, not(need_grow), pop), and(pop_read, not(read_ok)))
+    alias next_pop_base = and(pop_read, read_ok)
     alias next_fill_address = or(
         and(pop_base, pending_zero),
-        and(pop_hole, r1_valid, hole_needs_fill),
+        and(pop_hole, read_ok, hole_needs_fill),
         and(unsave_done, phase_global, index_at_g),
         and(unsave_locals, not(index_zero)),
     )
@@ -433,8 +441,8 @@ wire StackControl {
     // FILL_WAIT는 응답 라인을 붙잡은 채 한 클록에 한 칸씩 ring에 쓴다.
     alias fill_done = and(fill_wait, res_ok, fill_last)
     alias next_fill_wait = or(and(fill_request, mem_ready), and(fill_wait, not(mem_res_valid)), and(fill_wait, res_ok, not(fill_last)))
-    alias next_pop_hole = or(and(pop_base, not(pending_zero)), and(fill_done, not(unsave)), and(pop_hole, not(r1_valid)))
-    alias next_pop_commit = and(pop_hole, r1_valid, not(hole_needs_fill))
+    alias next_pop_hole = or(and(pop_base, not(pending_zero)), and(fill_done, not(unsave)), and(pop_hole, not(read_ok)))
+    alias next_pop_commit = and(pop_hole, read_ok, not(hole_needs_fill))
     alias next_push_commit = or(
         and(enter, not(need_grow), push, not(push_global)),
         and(check, not(ring_full), push_global),
@@ -446,7 +454,7 @@ wire StackControl {
     alias next_save_hole = or(and(check, not(ring_full), save), and(spill_wait, res_ok, save, l_nonzero))
     alias next_save_flush = or(save_hole, and(spill_wait, res_ok, save, not(l_nonzero)))
     // 저장할 값(글로벌은 읽기 포트 1, 특수 레지스터는 버스)이 최신일 때만 요청한다.
-    alias save_ready = or(and(phase_global, r1_valid), and(phase_special, special_valid), phase_pack)
+    alias save_ready = or(and(or(phase_global, phase_special), read_ok), phase_pack)
     alias next_save_request = or(
         and(save_flush, pending_zero),
         and(save_request, not(and(save_armed.out, mem_ready))),
@@ -458,8 +466,8 @@ wire StackControl {
     alias next_unsave_address = or(unsave_base, and(unsave_done, not(and(phase_global, index_at_g))))
     alias next_unsave_request = or(unsave_address, and(unsave_request, not(mem_ready)))
     alias next_unsave_wait = or(and(unsave_request, mem_ready), and(unsave_wait, not(mem_res_valid)))
-    alias next_unsave_hole = or(and(fill_done, unsave, phase_global), and(unsave_hole, not(r1_valid)))
-    alias next_unsave_locals = or(and(unsave_hole, r1_valid), and(fill_done, unsave, not(phase_global)))
+    alias next_unsave_hole = or(and(fill_done, unsave, phase_global), and(unsave_hole, not(read_ok)))
+    alias next_unsave_locals = or(and(unsave_hole, read_ok), and(fill_done, unsave, not(phase_global)))
     alias next_unsave_commit = and(unsave_locals, index_zero)
     alias trap_enter = and(enter, trap)
     alias next_trap_step = or(trap_enter, and(trap_step, not(step6)))
@@ -541,9 +549,9 @@ wire StackControl {
     y_source.select <- and(or(x[0..8]), x_at_most_l)
     y_source.option[0] <- 0
     y_source.option[1] <- r1_data
-    y.w_en <- and(pop_read, r1_valid)
+    y.w_en <- and(pop_read, read_ok)
     y_source.selected -> y.in
-    k.w_en <- and(or(pop_hole, unsave_hole), r1_valid)
+    k.w_en <- and(or(pop_hole, unsave_hole), read_ok)
     k.in <- [ r1_data[0..8] ]
 
     // PUSH: 칸 수 = X+1 또는 L. SAVE: L. POP: k+1.
@@ -607,7 +615,7 @@ wire StackControl {
     index_source.option[4] <- 27
     index_source.option[5] <- [ r1_data[0..8] ]
     index_source.selected -> index.in
-    index.w_en <- or(index_to_g, save_done, unsave_done, and(unsave_hole, r1_valid), and(unsave_locals, not(index_zero)), trap_enter, and(trap_step, trap_ready))
+    index.w_en <- or(index_to_g, save_done, unsave_done, and(unsave_hole, read_ok), and(unsave_locals, not(index_zero)), trap_enter, and(trap_step, trap_ready))
 
     phase.w_en <- or(
         index_to_g,
@@ -616,7 +624,7 @@ wire StackControl {
         unsave_base,
         index_to_27,
         and(unsave_done, phase_special, index_zero),
-        and(unsave_hole, r1_valid),
+        and(unsave_hole, read_ok),
     )
     phase.in[0] <- or(and(save_done, phase_global), index_to_27, unsave_hole)
     phase.in[1] <- or(and(save_done, phase_special), unsave_base)
@@ -653,7 +661,7 @@ wire StackControl {
     trap_register.option[5] <- 7   // 이 단계는 버스를 쓰지 않는다
     trap_register.option[6] <- 15  // rK
     // step2($Y)와 step4($255)는 읽기 포트 1의 값이 최신일 때만 진행한다.
-    alias trap_ready = or(not(or(step2, step4)), r1_valid)
+    alias trap_ready = or(not(or(step2, step4)), read_ok)
     alias trap_special = and(trap_step, not(step5), trap_ready)
     special_write <- or(and(unsave_done, not(phase_global)), trap_special)
     special_en <- or(and(save_request, not(phase_global)), and(unsave_done, not(phase_global)), trap_special)
