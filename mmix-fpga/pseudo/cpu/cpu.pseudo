@@ -31,7 +31,6 @@ seq Cpu {
     ex_value_mux: Mux<2,WORD_SIZE>  // EX 결과: ALU / 주소
     store_data_mux: Mux<2,WORD_SIZE>
     special_source: Mux<2,WORD_SIZE>
-    special_select: Mux<2,5>  // SAVE/UNSAVE는 StackControl이 번호를 지정
     special_drive: Mux<2,WORD_SIZE>  // 특수 레지스터 쓰기 데이터: PUT 값, StackControl의 쓰기 값
     special_access: ::reg::SpecialAccess
     id_decode: InstructionDecode  // ID 단계: 페치 응답
@@ -113,7 +112,7 @@ wire Cpu {
     post_decode.control.save -> control.post_save
     post_decode.control.unsave -> control.post_unsave
     post_decode.control.trap -> control.post_trap
-    special_access.allowed -> control.post_allowed
+    post_decode.control.w_sel -> OPENED
     post_decode.control.valid -> OPENED
     post_decode.control.unsupported -> OPENED
     post_decode.control.store_constant -> OPENED
@@ -161,26 +160,27 @@ wire Cpu {
     control.stack_w_slot -> reg.general.stack_w_sel
     control.stack_w_data -> reg.general.stack_w_data
 
-    // GET/PUT/SAVE의 허용 범위는 POST 명령의 번호와 값으로 판정한다.
+    // GET/PUT/SAVE의 허용 범위는 PRE 명령의 번호와 값으로 판정한다.
+    // rL·rG는 단독 실행 명령만 바꾸고, 이 명령들은 앞 명령이 모두 끝난 뒤 PRE를 떠난다.
     reg.stack.rG_out -> special_access.g
     reg.stack.rL_out -> special_access.l
-    post_decode.control.save -> special_access.save
-    post_decode.control.w_sel -> special_access.x
-    post_decode.control.special_get -> special_access.get
-    post_decode.control.special_put -> special_access.put
-    post_decode.control.special_index -> special_access.index
-    control.post_special_value -> special_access.value
+    pre_decode.control.save -> special_access.save
+    pre_decode.control.w_sel -> special_access.x
+    pre_decode.control.special_get -> special_access.get
+    pre_decode.control.special_put -> special_access.put
+    pre_decode.control.special_index -> special_access.index
+    special_source.selected -> special_access.value
+    special_access.allowed -> control.pre_allowed
+    pre_decode.control.special_index -> control.decoded_special_index
+    post_decode.control.special_index -> control.post_special_index
     // PUT 값은 PRE에서 고르고 EX·POST로 넘긴다.
     special_source.select <- pre_decode.control.special_immediate
     special_source.option[0] <- control.pre_value_r2
     special_source.option[1] <- pre_decode.control.imm_z
-    // 특수 레지스터 버스는 POST가 쓴다.
-    reg.special.enable <- or(control.special_get_en, control.special_put_en, control.stack_special_en)
-    special_select.select <- control.stack_special_en
-    special_select.option[0] <- post_decode.control.special_index
-    special_select.option[1] <- control.stack_special_sel
-    special_select.selected -> reg.special.sel
-    reg.special.rw <- and(not(post_decode.control.special_put), not(control.stack_special_write))
+    // 특수 레지스터 버스의 번호·읽기/쓰기·허용은 Control이 정한다.
+    control.special_enable -> reg.special.enable
+    control.special_sel -> reg.special.sel
+    control.special_rw -> reg.special.rw
     special_drive.select <- control.stack_special_write
     special_drive.option[0] <- control.post_special_value
     special_drive.option[1] <- control.stack_special_value

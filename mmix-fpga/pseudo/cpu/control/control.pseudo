@@ -67,6 +67,8 @@ seq Control {
     pub decoded_op: In<bit,4>
     pub decoded_arg1_reg: In<bit,1>  // 첫 피연산자가 $r1이다(즉치·0이 아님)
     pub decoded_arg2_reg: In<bit,1>  // 둘째 피연산자가 $r2다
+    pub decoded_special_index: In<bit,5>  // GET으로 읽을 특수 레지스터 번호
+    pub pre_allowed: In<bit,1>  // SpecialAccess: GET/PUT/SAVE의 번호·값이 허용 범위
 
     // CPU가 즉치를 반영해 고른 PRE 피연산자
     pub pre_arg1: WordIn
@@ -116,7 +118,7 @@ seq Control {
     pub post_save: In<bit,1>
     pub post_unsave: In<bit,1>
     pub post_trap: In<bit,1>
-    pub post_allowed: In<bit,1>  // SpecialAccess: GET/PUT/SAVE의 번호·값이 허용 범위
+    pub post_special_index: In<bit,5>  // PUT으로 쓸 특수 레지스터 번호
     pub post_special_value: WordOut  // POST 명령의 PUT 값, UNSAVE의 $Z
 
     // POST 상태 쓰기
@@ -128,8 +130,10 @@ seq Control {
     pub rr_out: WordOut
     pub rr_w_en: Out<bit,1>
     pub trip: Out<bit,1>  // POST의 유효한 ALU 명령이 trip을 일으킨다
-    pub special_get_en: Out<bit,1>
-    pub special_put_en: Out<bit,1>
+    // 특수 레지스터 버스. GET은 PRE에서 번호를 내고 EX에서 값을 받으며, PUT은 POST에서 쓴다.
+    pub special_enable: Out<bit,1>
+    pub special_rw: Out<bit,1>  // r=1, w=0
+    pub special_sel: Out<bit,5>
     pub stack_regs: *reg::StackDirectIO
     pub stack_r1_physical: Out<bit,1>
     pub stack_r1_slot: Out<bit,9>
@@ -137,10 +141,8 @@ seq Control {
     pub stack_w_en: Out<bit,1>
     pub stack_w_slot: Out<bit,9>
     pub stack_w_data: WordOut
-    pub stack_special_en: Out<bit,1>
-    pub stack_special_write: Out<bit,1>
-    pub stack_special_sel: Out<bit,5>
-    pub stack_special_data: WordIn  // 특수 레지스터 버스. GET 값도 여기서 읽는다
+    pub stack_special_write: Out<bit,1>  // 쓰기 데이터로 StackControl 값을 고른다
+    pub stack_special_data: WordIn  // 특수 레지스터 읽기 데이터. GET 값도 여기서 읽는다
     pub stack_special_value: WordOut
 
     // WB 레지스터 쓰기
@@ -201,6 +203,8 @@ seq Control {
     mut ex_alu: reg::ValueReg<1>
     mut ex_load: reg::ValueReg<1>
     mut ex_mem: reg::ValueReg<1>  // load/store
+    mut ex_get: reg::ValueReg<1>  // GET: 특수 레지스터 값을 받는다
+    mut ex_sidx: reg::ValueReg<5>  // GET으로 읽을 번호
     mut ex_geta: reg::ValueReg<1>
     mut ex_go: reg::ValueReg<1>
     mut ex_writes: reg::ValueReg<1>  // EX 결과를 $X에 쓸 수 있는 명령(ALU·GETA·GO)
@@ -248,7 +252,6 @@ seq Control {
     mut post_store_data: reg::ValueReg<WORD_SIZE>
     mut post_next: reg::ValueReg<WORD_SIZE>  // 명령 PC + 4
     mut post_special: reg::ValueReg<WORD_SIZE>  // PUT 값, UNSAVE의 $Z
-    mut post_read: reg::ValueReg<1>  // 단독 실행 명령이 POST에서 레지스터·특수 레지스터를 읽는 한 클록을 지났다
     mut post_stack: reg::ValueReg<1>  // StackControl 실행 중
 
     // WB 단계
@@ -301,7 +304,9 @@ seq Control {
     branch: Branch
     address_source: Mux<2,WORD_SIZE>  // GETA 목표, GO의 복귀 주소
     aux_source: Mux<2,WORD_SIZE>  // rH 값, rR 값
-    post_result: Mux<3,WORD_SIZE>  // POST가 WB로 넘기는 값: EX 값, GET 값, SAVE의 컨텍스트 주소
+    post_result: Mux<2,WORD_SIZE>  // POST가 WB로 넘기는 값: EX 값(GET 값 포함), SAVE의 컨텍스트 주소
+    ex_result: Mux<2,WORD_SIZE>  // EX 값: ALU·주소 결과, GET으로 읽은 값
+    special_sel_mux: Mux<4,5>  // 0: GET 읽기 주소(PRE), 1: GET 읽기(EX), 2: PUT 쓰기(POST), 3: StackControl
     redirect_pc: Mux<5,WORD_SIZE>
     memory_address: Mux<2,WORD_SIZE>
     memory_data: Mux<2,WORD_SIZE>
@@ -318,7 +323,7 @@ wire Control {
         pre_full.clock, pre_pc.clock, pre_instruction_q.clock, pre_error.clock, pre_r1.clock, pre_r2.clock, pre_x.clock,
         pv_r1.clock, pv_r2.clock, pv_x.clock,
         ex_full.clock, ex_pc.clock, ex_instruction_q.clock, ex_error.clock, ex_invalid.clock, ex_unsupported.clock, ex_skip.clock,
-        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_load.clock, ex_mem.clock,
+        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_load.clock, ex_mem.clock, ex_get.clock, ex_sidx.clock,
         ex_geta.clock, ex_go.clock, ex_writes.clock, ex_alu_sel_q.clock, ex_op_q.clock, ex_branch.clock, ex_unconditional.clock,
         ex_condition.clock, ex_offset.clock, ex_base.clock, ex_arg1.clock, ex_arg2.clock, ex_store.clock, ex_special.clock,
         ex_fwd1.clock, ex_fwd2.clock, ex_fwdx.clock,
@@ -326,7 +331,7 @@ wire Control {
         post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock, post_mem.clock, post_new.clock,
         post_write.clock, post_value.clock, post_aux.clock, post_rh.clock, post_rr.clock, post_v.clock, post_d.clock,
         post_taken.clock, post_target.clock, post_address.clock, post_store_data.clock, post_next.clock, post_special.clock,
-        post_read.clock, post_stack.clock,
+        post_stack.clock,
         wb_valid.clock, wb_pc.clock, wb_dest.clock, wb_write.clock, wb_value.clock, wb_mem.clock, wb_load.clock,
         stack.clock,
     }
@@ -336,7 +341,7 @@ wire Control {
         pre_full.reset, pre_pc.reset, pre_instruction_q.reset, pre_error.reset, pre_r1.reset, pre_r2.reset, pre_x.reset,
         pv_r1.reset, pv_r2.reset, pv_x.reset,
         ex_full.reset, ex_pc.reset, ex_instruction_q.reset, ex_error.reset, ex_invalid.reset, ex_unsupported.reset, ex_skip.reset,
-        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_load.reset, ex_mem.reset,
+        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_load.reset, ex_mem.reset, ex_get.reset, ex_sidx.reset,
         ex_geta.reset, ex_go.reset, ex_writes.reset, ex_alu_sel_q.reset, ex_op_q.reset, ex_branch.reset, ex_unconditional.reset,
         ex_condition.reset, ex_offset.reset, ex_base.reset, ex_arg1.reset, ex_arg2.reset, ex_store.reset, ex_special.reset,
         ex_fwd1.reset, ex_fwd2.reset, ex_fwdx.reset,
@@ -344,7 +349,7 @@ wire Control {
         post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset, post_mem.reset, post_new.reset,
         post_write.reset, post_value.reset, post_aux.reset, post_rh.reset, post_rr.reset, post_v.reset, post_d.reset,
         post_taken.reset, post_target.reset, post_address.reset, post_store_data.reset, post_next.reset, post_special.reset,
-        post_read.reset, post_stack.reset,
+        post_stack.reset,
         wb_valid.reset, wb_pc.reset, wb_dest.reset, wb_write.reset, wb_value.reset, wb_mem.reset, wb_load.reset,
         stack.reset,
     }
@@ -386,7 +391,7 @@ wire Control {
     alias p_mem = and(post_mem.out, not(p_serial))
     alias p_alu = post_alu.out
     alias p_fetch_error = post_error.out
-    alias p_invalid = or(post_invalid.out, not(post_allowed))
+    alias p_invalid = post_invalid.out
     alias p_unsupported = post_unsupported.out
     alias p_trip = and(p_alu, exc.trip_req)
     alias p_bad = or(p_fetch_error, p_invalid, p_unsupported, p_trip)
@@ -395,7 +400,8 @@ wire Control {
     alias normal_leave = and(post_run, not(p_serial), not(p_bad), or(not(p_mem), memory.req_ready))
     alias mem_issue = and(post_run, p_mem, not(p_bad))
     // 단독 실행: 첫 클록에 POST가 자기 번호로 레지스터·특수 레지스터를 읽고 다음 클록부터 실행한다.
-    alias serial_ready = and(post_run, p_serial, not(p_bad), post_read.out)
+    // 단독 실행 명령은 POST에 들어온 클록부터 실행한다. GET 값은 EX에서 받아 왔다.
+    alias serial_ready = and(post_run, p_serial, not(p_bad))
     alias getput_retire = and(serial_ready, or(post_get, post_put), not(post_required.out))
     alias halt_exec = and(serial_ready, post_halt)
     alias stack_start = and(serial_ready, post_required.out)
@@ -437,8 +443,22 @@ wire Control {
     rr_w_en <- and(alu_retire, post_rr.out)
     trip <- and(post_full.out, p_alu, not(p_fetch_error), not(p_invalid), exc.trip_req)
 
-    special_get_en <- and(getput_retire, post_get)
-    special_put_en <- and(getput_retire, post_put)
+    // ---- 특수 레지스터 버스 ----
+    // GET: PRE가 EX로 넘기는 클록에 번호를 내고(블록 RAM 동기 읽기), EX에서 같은 번호로 값을 받는다.
+    // PUT: POST에서 쓴다. StackControl(SAVE·UNSAVE·TRAP)은 단독 실행 중에만 버스를 쓴다.
+    // GET은 앞 명령이 모두 끝나고 StackControl의 쓰기도 남지 않았을 때만 PRE를 떠나므로 버스를 함께 쓰는 명령이 없다.
+    alias get_read = and(ex_full.out, ex_get.out)
+    alias put_write = and(getput_retire, post_put)
+    alias stack_bus = stack.special_en
+    special_sel_mux.select[0] <- or(get_read, stack_bus)
+    special_sel_mux.select[1] <- or(put_write, stack_bus)
+    special_sel_mux.option[0] <- decoded_special_index
+    special_sel_mux.option[1] <- ex_sidx.out
+    special_sel_mux.option[2] <- post_special_index
+    special_sel_mux.option[3] <- stack.special_sel
+    special_sel_mux.selected -> special_sel
+    special_enable <- or(get_read, put_write, stack_bus)
+    special_rw <- not(or(put_write, stack.special_write))
 
     // ---- EX ----
     // EX는 PRE가 담아 둔 값으로 연산만 한다. MUL·DIV는 결과가 나올 때까지(alu.ready) EX에 머문다.
@@ -486,7 +506,7 @@ wire Control {
     // rD는 단독 실행 명령(PUT, UNSAVE)만 바꾸고 그 뒤 명령은 비우므로 PRE에서 읽은 값이 실행 시점의 값이다.
     alias divu = and(not(decoded_alu_sel[0]), decoded_alu_sel[1], not(decoded_alu_sel[2]), decoded_op[0])
     alias unsupported = and(alu_op, divu, or(rD[0..WORD_SIZE]))
-    alias invalid = not(decoded_valid)
+    alias invalid = or(not(decoded_valid), not(pre_allowed))
     alias reads_x = and(decoded_store, not(decoded_store_constant))
 
     // load 결과는 WB에서야 나오므로 EX·POST·WB의 load가 쓰는 번호를 읽는 PRE 명령은
@@ -496,7 +516,7 @@ wire Control {
     alias wb_load_use = and(wb_valid.out, wb_load.out, not(memory.res_valid), or(match_wb_r1.same, match_wb_r2.same, and(reads_x, match_wb_x.same)))
     alias load_use = or(ex_load_use, post_load_use, wb_load_use)
     // 단독 실행 명령은 앞 명령이 모두 끝난 뒤(EX·POST·WB가 빈 뒤) EX로 넘어간다.
-    alias serial_wait = and(serial, or(ex_full.out, post_full.out, wb_valid.out))
+    alias serial_wait = and(serial, or(ex_full.out, post_full.out, wb_valid.out, stack.special_write))
 
     // ---- 단계 진행 ----
     // hold가 0이면 한 칸 나아가고, 1이면 그대로 있는다(비어 있어도 받지 않는다).
@@ -531,7 +551,7 @@ wire Control {
     ex_full.in <- or(pre_advance, and(ex_full.out, not(ex_advance), not(kill)))
     {
         ex_pc.w_en, ex_instruction_q.w_en, ex_error.w_en, ex_invalid.w_en, ex_unsupported.w_en, ex_skip.w_en,
-        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_load.w_en, ex_mem.w_en,
+        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_load.w_en, ex_mem.w_en, ex_get.w_en, ex_sidx.w_en,
         ex_geta.w_en, ex_go.w_en, ex_writes.w_en, ex_alu_sel_q.w_en, ex_op_q.w_en, ex_branch.w_en, ex_unconditional.w_en,
         ex_condition.w_en, ex_offset.w_en, ex_base.w_en, ex_arg1.w_en, ex_arg2.w_en, ex_store.w_en, ex_special.w_en,
         ex_fwd1.w_en, ex_fwd2.w_en, ex_fwdx.w_en,
@@ -550,6 +570,8 @@ wire Control {
     alu_op -> ex_alu.in
     ex_load.in <- and(decoded_memory, not(decoded_store))
     decoded_memory -> ex_mem.in
+    decoded_get -> ex_get.in
+    decoded_special_index -> ex_sidx.in
     decoded_geta -> ex_geta.in
     decoded_go -> ex_go.in
     ex_writes.in <- or(alu_op, decoded_geta, decoded_go)
@@ -599,7 +621,10 @@ wire Control {
     post_new.w_en <- 1
     post_new.in <- ex_advance
     post_write.in <- or(and(ex_alu.out, alu_write), ex_geta.out, ex_go.out)
-    ex_value -> post_value.in
+    ex_result.select <- ex_get.out
+    ex_result.option[0] <- ex_value
+    ex_result.option[1] <- stack_special_data
+    ex_result.selected -> post_value.in
     aux_source.select <- alu_rR_write
     aux_source.option[0] <- alu_rH
     aux_source.option[1] <- alu_rR
@@ -614,8 +639,6 @@ wire Control {
     store_mux.selected -> post_store_data.in
     pc_add.sum -> post_next.in
     ex_special.out -> post_special.in
-    post_read.w_en <- 1
-    post_read.in <- and(not(ex_advance), post_full.out, not(post_advance), or(post_read.out, and(post_run, p_serial)))
     post_stack.w_en <- 1
     post_stack.in <- or(stack_start, and(post_stack.out, not(or(stack.retire, stack.retry, stack.access_fault))))
 
@@ -630,12 +653,10 @@ wire Control {
         and(getput_retire, post_get),
         stack.save_write,
     )
-    // 0: EX 값, 1: GET 값(특수 레지스터 버스), 2: SAVE의 컨텍스트 주소
-    post_result.select[0] <- and(getput_retire, post_get)
-    post_result.select[1] <- stack.save_write
+    // 0: EX 값(GET 값 포함), 1: SAVE의 컨텍스트 주소
+    post_result.select <- stack.save_write
     post_result.option[0] <- post_value.out
-    post_result.option[1] <- stack_special_data
-    post_result.option[2] <- stack.save_address
+    post_result.option[1] <- stack.save_address
     post_result.selected -> wb_value.in
     wb_mem.in <- mem_issue
     wb_load.in <- and(mem_issue, not(post_store))
@@ -800,9 +821,7 @@ wire Control {
     post_next.out -> stack.pc_next
     post_instruction_q.out -> stack.instruction
     stack.special_value -> stack_special_value
-    stack.special_en -> stack_special_en
     stack.special_write -> stack_special_write
-    stack.special_sel -> stack_special_sel
     stack_special_data -> stack.special_data
     post_dest.out -> stack.x
     post_special.out -> stack.value
