@@ -867,7 +867,9 @@ wire Control {
     request_pc.option[1] <- redirect_pc.selected
     fetch.req_valid <- and(run, or(redirect, and(not(fetch_sent.out), not(fetch_stop.out))))
     request_pc.selected -> fetch.req_pc
-    fetch.flush <- and(active, redirect)
+    // 정지(HALT·fault)한 뒤에도 flush를 준다. 정지 직전에 받아들여진 앞선 요청이 캐시 미스로
+    // AXI 읽기를 시작하지 않는다(이미 낸 읽기는 끝까지 받고, done/fault는 그 뒤에 1이 된다).
+    fetch.flush <- and(active, or(redirect, not(run)))
     fetch_pc_source.select <- redirect
     fetch_pc_source.option[0] <- next_fetch.selected
     fetch_pc_source.option[1] <- redirect_pc.selected
