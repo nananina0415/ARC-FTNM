@@ -887,14 +887,14 @@ wire StackPrep {
     step[F_MEM] <- or(spill_write, fill_read, save_store, unsave_read)
     step[F_STORE] <- or(spill_write, save_store)
     step[F_LINE] <- or(spill_write, fill_read)
-    // 쓰기 마스크: 라인 안 위치 p .. p+spill_count-1
+    // 쓰기 마스크: 라인 안 octa i는 p <= i < end(= p+spill_count, 1..4)일 때 쓴다.
     alias end0 = spill_end.sum[0]
     alias end1 = spill_end.sum[1]
-    alias end2 = spill_end.sum[2]
-    step[F_MASK] <- or(end0, end1, end2)
-    step[F_MASK+1] <- and(or(p0, p1), or(end1, end2))
-    step[F_MASK+2] <- and(p1, or(end2, and(end0, end1)))
-    step[F_MASK+3] <- and(p0, p1, end2)
+    alias end2 = spill_end.sum[2]  // end = 4
+    step[F_MASK] <- and(not(p0), not(p1))
+    step[F_MASK+1] <- and(not(p1), or(end1, end2))
+    step[F_MASK+2] <- and(not(and(p0, p1)), or(end2, and(end0, end1)))
+    step[F_MASK+3] <- end2
     step[F_ADDRNEW] <- or(fill_read, unsave_read)
     step[F_WSNOW] <- or(fill_read, unsave_base, unsave_read)
     step[F_WSRESP] <- or(spill_write, save_store)
