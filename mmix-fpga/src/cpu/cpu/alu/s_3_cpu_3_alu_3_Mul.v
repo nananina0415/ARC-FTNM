@@ -38,11 +38,13 @@ wire net_560;
 wire net_561;
 wire net_566;
 wire net_567;
+wire net_568;
 wire net_569;
-wire net_570;
 wire net_571;
 wire net_572;
 wire net_573;
+wire net_574;
+wire net_575;
 assign {net_539, net_538, net_537} = 3'd0;
 assign net_550 = 1'd0;
 assign net_551 = 1'd0;
@@ -54,13 +56,15 @@ assign net_561 = ~(net_560);
 assign net_540 = (s_4_port_2_go[0] & net_561);
 assign net_566 = ~(net_532);
 assign net_567 = ~(net_531);
-assign s_4_port_5_ready[0] = (net_533 & net_566 & net_567);
-assign net_569 = (s_4_port_2_rH[0] & s_4_port_2_rH[1] & s_4_port_2_rH[2] & s_4_port_2_rH[3] & s_4_port_2_rH[4] & s_4_port_2_rH[5] & s_4_port_2_rH[6] & s_4_port_2_rH[7] & s_4_port_2_rH[8] & s_4_port_2_rH[9] & s_4_port_2_rH[10] & s_4_port_2_rH[11] & s_4_port_2_rH[12] & s_4_port_2_rH[13] & s_4_port_2_rH[14] & s_4_port_2_rH[15] & s_4_port_2_rH[16] & s_4_port_2_rH[17] & s_4_port_2_rH[18] & s_4_port_2_rH[19] & s_4_port_2_rH[20] & s_4_port_2_rH[21] & s_4_port_2_rH[22] & s_4_port_2_rH[23] & s_4_port_2_rH[24] & s_4_port_2_rH[25] & s_4_port_2_rH[26] & s_4_port_2_rH[27] & s_4_port_2_rH[28] & s_4_port_2_rH[29] & s_4_port_2_rH[30] & s_4_port_2_rH[31] & s_4_port_2_rH[32] & s_4_port_2_rH[33] & s_4_port_2_rH[34] & s_4_port_2_rH[35] & s_4_port_2_rH[36] & s_4_port_2_rH[37] & s_4_port_2_rH[38] & s_4_port_2_rH[39] & s_4_port_2_rH[40] & s_4_port_2_rH[41] & s_4_port_2_rH[42] & s_4_port_2_rH[43] & s_4_port_2_rH[44] & s_4_port_2_rH[45] & s_4_port_2_rH[46] & s_4_port_2_rH[47] & s_4_port_2_rH[48] & s_4_port_2_rH[49] & s_4_port_2_rH[50] & s_4_port_2_rH[51] & s_4_port_2_rH[52] & s_4_port_2_rH[53] & s_4_port_2_rH[54] & s_4_port_2_rH[55] & s_4_port_2_rH[56] & s_4_port_2_rH[57] & s_4_port_2_rH[58] & s_4_port_2_rH[59] & s_4_port_2_rH[60] & s_4_port_2_rH[61] & s_4_port_2_rH[62] & s_4_port_2_rH[63] & s_4_port_3_res[63]);
-assign net_570 = (s_4_port_2_rH[0] | s_4_port_2_rH[1] | s_4_port_2_rH[2] | s_4_port_2_rH[3] | s_4_port_2_rH[4] | s_4_port_2_rH[5] | s_4_port_2_rH[6] | s_4_port_2_rH[7] | s_4_port_2_rH[8] | s_4_port_2_rH[9] | s_4_port_2_rH[10] | s_4_port_2_rH[11] | s_4_port_2_rH[12] | s_4_port_2_rH[13] | s_4_port_2_rH[14] | s_4_port_2_rH[15] | s_4_port_2_rH[16] | s_4_port_2_rH[17] | s_4_port_2_rH[18] | s_4_port_2_rH[19] | s_4_port_2_rH[20] | s_4_port_2_rH[21] | s_4_port_2_rH[22] | s_4_port_2_rH[23] | s_4_port_2_rH[24] | s_4_port_2_rH[25] | s_4_port_2_rH[26] | s_4_port_2_rH[27] | s_4_port_2_rH[28] | s_4_port_2_rH[29] | s_4_port_2_rH[30] | s_4_port_2_rH[31] | s_4_port_2_rH[32] | s_4_port_2_rH[33] | s_4_port_2_rH[34] | s_4_port_2_rH[35] | s_4_port_2_rH[36] | s_4_port_2_rH[37] | s_4_port_2_rH[38] | s_4_port_2_rH[39] | s_4_port_2_rH[40] | s_4_port_2_rH[41] | s_4_port_2_rH[42] | s_4_port_2_rH[43] | s_4_port_2_rH[44] | s_4_port_2_rH[45] | s_4_port_2_rH[46] | s_4_port_2_rH[47] | s_4_port_2_rH[48] | s_4_port_2_rH[49] | s_4_port_2_rH[50] | s_4_port_2_rH[51] | s_4_port_2_rH[52] | s_4_port_2_rH[53] | s_4_port_2_rH[54] | s_4_port_2_rH[55] | s_4_port_2_rH[56] | s_4_port_2_rH[57] | s_4_port_2_rH[58] | s_4_port_2_rH[59] | s_4_port_2_rH[60] | s_4_port_2_rH[61] | s_4_port_2_rH[62] | s_4_port_2_rH[63] | s_4_port_3_res[63]);
-assign net_571 = ~(net_570);
-assign net_572 = (net_569 | net_571);
+assign net_568 = (net_533 & net_566 & net_567);
+assign net_569 = ~(s_4_port_3_new[0]);
+assign s_4_port_5_ready[0] = (net_568 & net_569);
+assign net_571 = (s_4_port_2_rH[0] & s_4_port_2_rH[1] & s_4_port_2_rH[2] & s_4_port_2_rH[3] & s_4_port_2_rH[4] & s_4_port_2_rH[5] & s_4_port_2_rH[6] & s_4_port_2_rH[7] & s_4_port_2_rH[8] & s_4_port_2_rH[9] & s_4_port_2_rH[10] & s_4_port_2_rH[11] & s_4_port_2_rH[12] & s_4_port_2_rH[13] & s_4_port_2_rH[14] & s_4_port_2_rH[15] & s_4_port_2_rH[16] & s_4_port_2_rH[17] & s_4_port_2_rH[18] & s_4_port_2_rH[19] & s_4_port_2_rH[20] & s_4_port_2_rH[21] & s_4_port_2_rH[22] & s_4_port_2_rH[23] & s_4_port_2_rH[24] & s_4_port_2_rH[25] & s_4_port_2_rH[26] & s_4_port_2_rH[27] & s_4_port_2_rH[28] & s_4_port_2_rH[29] & s_4_port_2_rH[30] & s_4_port_2_rH[31] & s_4_port_2_rH[32] & s_4_port_2_rH[33] & s_4_port_2_rH[34] & s_4_port_2_rH[35] & s_4_port_2_rH[36] & s_4_port_2_rH[37] & s_4_port_2_rH[38] & s_4_port_2_rH[39] & s_4_port_2_rH[40] & s_4_port_2_rH[41] & s_4_port_2_rH[42] & s_4_port_2_rH[43] & s_4_port_2_rH[44] & s_4_port_2_rH[45] & s_4_port_2_rH[46] & s_4_port_2_rH[47] & s_4_port_2_rH[48] & s_4_port_2_rH[49] & s_4_port_2_rH[50] & s_4_port_2_rH[51] & s_4_port_2_rH[52] & s_4_port_2_rH[53] & s_4_port_2_rH[54] & s_4_port_2_rH[55] & s_4_port_2_rH[56] & s_4_port_2_rH[57] & s_4_port_2_rH[58] & s_4_port_2_rH[59] & s_4_port_2_rH[60] & s_4_port_2_rH[61] & s_4_port_2_rH[62] & s_4_port_2_rH[63] & s_4_port_3_res[63]);
+assign net_572 = (s_4_port_2_rH[0] | s_4_port_2_rH[1] | s_4_port_2_rH[2] | s_4_port_2_rH[3] | s_4_port_2_rH[4] | s_4_port_2_rH[5] | s_4_port_2_rH[6] | s_4_port_2_rH[7] | s_4_port_2_rH[8] | s_4_port_2_rH[9] | s_4_port_2_rH[10] | s_4_port_2_rH[11] | s_4_port_2_rH[12] | s_4_port_2_rH[13] | s_4_port_2_rH[14] | s_4_port_2_rH[15] | s_4_port_2_rH[16] | s_4_port_2_rH[17] | s_4_port_2_rH[18] | s_4_port_2_rH[19] | s_4_port_2_rH[20] | s_4_port_2_rH[21] | s_4_port_2_rH[22] | s_4_port_2_rH[23] | s_4_port_2_rH[24] | s_4_port_2_rH[25] | s_4_port_2_rH[26] | s_4_port_2_rH[27] | s_4_port_2_rH[28] | s_4_port_2_rH[29] | s_4_port_2_rH[30] | s_4_port_2_rH[31] | s_4_port_2_rH[32] | s_4_port_2_rH[33] | s_4_port_2_rH[34] | s_4_port_2_rH[35] | s_4_port_2_rH[36] | s_4_port_2_rH[37] | s_4_port_2_rH[38] | s_4_port_2_rH[39] | s_4_port_2_rH[40] | s_4_port_2_rH[41] | s_4_port_2_rH[42] | s_4_port_2_rH[43] | s_4_port_2_rH[44] | s_4_port_2_rH[45] | s_4_port_2_rH[46] | s_4_port_2_rH[47] | s_4_port_2_rH[48] | s_4_port_2_rH[49] | s_4_port_2_rH[50] | s_4_port_2_rH[51] | s_4_port_2_rH[52] | s_4_port_2_rH[53] | s_4_port_2_rH[54] | s_4_port_2_rH[55] | s_4_port_2_rH[56] | s_4_port_2_rH[57] | s_4_port_2_rH[58] | s_4_port_2_rH[59] | s_4_port_2_rH[60] | s_4_port_2_rH[61] | s_4_port_2_rH[62] | s_4_port_2_rH[63] | s_4_port_3_res[63]);
 assign net_573 = ~(net_572);
-assign s_4_port_1_v[0] = (net_265 & net_573);
+assign net_574 = (net_571 | net_573);
+assign net_575 = ~(net_574);
+assign s_4_port_1_v[0] = (net_265 & net_575);
 s_8_$builtin_7_Decoder_args_cf4dabed2ce0f4fc293425d4063a8c54df5e1164a6d4a6d85712e0f491ea08c8 s_8_instance_6_sel_op (
     .s_4_port_2_in(s_4_port_2_op[0]),
     .s_4_port_3_out({s_4_port_7_rH_w_en[0], net_265})

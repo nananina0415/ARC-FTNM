@@ -11497,7 +11497,7 @@
         },
         {
           "nets": [
-            3
+            568
           ],
           "operation": "and",
           "source": {
@@ -11510,6 +11510,28 @@
           "nets": [
             569
           ],
+          "operation": "not",
+          "source": {
+            "column": 30,
+            "file": "cpu/alu/mul.pseudo",
+            "line": 56
+          }
+        },
+        {
+          "nets": [
+            3
+          ],
+          "operation": "and",
+          "source": {
+            "column": 14,
+            "file": "cpu/alu/mul.pseudo",
+            "line": 56
+          }
+        },
+        {
+          "nets": [
+            571
+          ],
           "operation": "and",
           "source": {
             "column": 25,
@@ -11519,7 +11541,7 @@
         },
         {
           "nets": [
-            570
+            572
           ],
           "operation": "or",
           "source": {
@@ -11530,7 +11552,7 @@
         },
         {
           "nets": [
-            571
+            573
           ],
           "operation": "not",
           "source": {
@@ -11541,24 +11563,24 @@
         },
         {
           "nets": [
-            572
+            574
           ],
           "operation": "or",
           "source": {
             "column": 35,
             "file": "cpu/alu/mul.pseudo",
-            "line": 62
+            "line": 63
           }
         },
         {
           "nets": [
-            573
+            575
           ],
           "operation": "not",
           "source": {
             "column": 31,
             "file": "cpu/alu/mul.pseudo",
-            "line": 62
+            "line": 63
           }
         },
         {
@@ -11569,7 +11591,7 @@
           "source": {
             "column": 10,
             "file": "cpu/alu/mul.pseudo",
-            "line": 62
+            "line": 63
           }
         }
       ],
@@ -204160,11 +204182,11 @@
         },
         {
           "nets": [
-            547
+            6135
           ],
-          "operation": "or",
+          "operation": "not",
           "source": {
-            "column": 21,
+            "column": 25,
             "file": "cpu/control/stack.pseudo",
             "line": 894
           }
@@ -204173,7 +204195,29 @@
           "nets": [
             6136
           ],
-          "operation": "or",
+          "operation": "not",
+          "source": {
+            "column": 34,
+            "file": "cpu/control/stack.pseudo",
+            "line": 894
+          }
+        },
+        {
+          "nets": [
+            547
+          ],
+          "operation": "and",
+          "source": {
+            "column": 21,
+            "file": "cpu/control/stack.pseudo",
+            "line": 894
+          }
+        },
+        {
+          "nets": [
+            6138
+          ],
+          "operation": "not",
           "source": {
             "column": 27,
             "file": "cpu/control/stack.pseudo",
@@ -204182,11 +204226,11 @@
         },
         {
           "nets": [
-            6137
+            6139
           ],
           "operation": "or",
           "source": {
-            "column": 39,
+            "column": 36,
             "file": "cpu/control/stack.pseudo",
             "line": 895
           }
@@ -204204,22 +204248,44 @@
         },
         {
           "nets": [
-            6139
+            6141
           ],
           "operation": "and",
           "source": {
-            "column": 40,
+            "column": 31,
             "file": "cpu/control/stack.pseudo",
             "line": 896
           }
         },
         {
           "nets": [
-            6140
+            6142
+          ],
+          "operation": "not",
+          "source": {
+            "column": 27,
+            "file": "cpu/control/stack.pseudo",
+            "line": 896
+          }
+        },
+        {
+          "nets": [
+            6143
+          ],
+          "operation": "and",
+          "source": {
+            "column": 54,
+            "file": "cpu/control/stack.pseudo",
+            "line": 896
+          }
+        },
+        {
+          "nets": [
+            6144
           ],
           "operation": "or",
           "source": {
-            "column": 31,
+            "column": 45,
             "file": "cpu/control/stack.pseudo",
             "line": 896
           }
@@ -204233,17 +204299,6 @@
             "column": 23,
             "file": "cpu/control/stack.pseudo",
             "line": 896
-          }
-        },
-        {
-          "nets": [
-            550
-          ],
-          "operation": "and",
-          "source": {
-            "column": 23,
-            "file": "cpu/control/stack.pseudo",
-            "line": 897
           }
         },
         {
@@ -204325,7 +204380,7 @@
         },
         {
           "nets": [
-            6150
+            6153
           ],
           "operation": "and",
           "source": {
@@ -204347,7 +204402,7 @@
         },
         {
           "nets": [
-            6152
+            6155
           ],
           "operation": "not",
           "source": {
@@ -204358,7 +204413,7 @@
         },
         {
           "nets": [
-            6153
+            6156
           ],
           "operation": "and",
           "source": {
@@ -204380,7 +204435,7 @@
         },
         {
           "nets": [
-            6155
+            6158
           ],
           "operation": "and",
           "source": {
@@ -204391,7 +204446,7 @@
         },
         {
           "nets": [
-            6156
+            6159
           ],
           "operation": "and",
           "source": {
@@ -204413,7 +204468,7 @@
         },
         {
           "nets": [
-            6203
+            6206
           ],
           "operation": "not",
           "source": {
@@ -204424,7 +204479,7 @@
         },
         {
           "nets": [
-            6204
+            6207
           ],
           "operation": "not",
           "source": {
@@ -204435,7 +204490,7 @@
         },
         {
           "nets": [
-            6205
+            6208
           ],
           "operation": "and",
           "source": {
@@ -204446,7 +204501,7 @@
         },
         {
           "nets": [
-            6206
+            6209
           ],
           "operation": "not",
           "source": {
@@ -204457,7 +204512,7 @@
         },
         {
           "nets": [
-            6207
+            6210
           ],
           "operation": "and",
           "source": {
@@ -204479,7 +204534,7 @@
         },
         {
           "nets": [
-            6209
+            6212
           ],
           "operation": "or",
           "source": {
@@ -204490,7 +204545,7 @@
         },
         {
           "nets": [
-            6210
+            6213
           ],
           "operation": "not",
           "source": {
@@ -204501,7 +204556,7 @@
         },
         {
           "nets": [
-            6211
+            6214
           ],
           "operation": "and",
           "source": {
@@ -204512,7 +204567,7 @@
         },
         {
           "nets": [
-            6212
+            6215
           ],
           "operation": "not",
           "source": {
@@ -204523,7 +204578,7 @@
         },
         {
           "nets": [
-            6213
+            6216
           ],
           "operation": "not",
           "source": {
@@ -204534,7 +204589,7 @@
         },
         {
           "nets": [
-            6214
+            6217
           ],
           "operation": "and",
           "source": {
@@ -204556,7 +204611,7 @@
         },
         {
           "nets": [
-            6216
+            6219
           ],
           "operation": "not",
           "source": {
@@ -204567,7 +204622,7 @@
         },
         {
           "nets": [
-            6217
+            6220
           ],
           "operation": "and",
           "source": {
@@ -204578,7 +204633,7 @@
         },
         {
           "nets": [
-            6218
+            6221
           ],
           "operation": "not",
           "source": {
@@ -204589,7 +204644,7 @@
         },
         {
           "nets": [
-            6219
+            6222
           ],
           "operation": "and",
           "source": {
@@ -204611,7 +204666,7 @@
         },
         {
           "nets": [
-            6501
+            6504
           ],
           "operation": "or",
           "source": {
@@ -204622,7 +204677,7 @@
         },
         {
           "nets": [
-            6502
+            6505
           ],
           "operation": "not",
           "source": {
@@ -204633,7 +204688,7 @@
         },
         {
           "nets": [
-            6503
+            6506
           ],
           "operation": "and",
           "source": {
@@ -204644,46 +204699,13 @@
         },
         {
           "nets": [
-            6504
-          ],
-          "operation": "not",
-          "source": {
-            "column": 34,
-            "file": "cpu/control/stack.pseudo",
-            "line": 413
-          }
-        },
-        {
-          "nets": [
-            6505
-          ],
-          "operation": "not",
-          "source": {
-            "column": 67,
-            "file": "cpu/control/stack.pseudo",
-            "line": 413
-          }
-        },
-        {
-          "nets": [
-            6506
-          ],
-          "operation": "and",
-          "source": {
-            "column": 19,
-            "file": "cpu/control/stack.pseudo",
-            "line": 413
-          }
-        },
-        {
-          "nets": [
             6507
           ],
           "operation": "not",
           "source": {
             "column": 34,
             "file": "cpu/control/stack.pseudo",
-            "line": 414
+            "line": 413
           }
         },
         {
@@ -204692,9 +204714,9 @@
           ],
           "operation": "not",
           "source": {
-            "column": 53,
+            "column": 67,
             "file": "cpu/control/stack.pseudo",
-            "line": 414
+            "line": 413
           }
         },
         {
@@ -204705,12 +204727,45 @@
           "source": {
             "column": 19,
             "file": "cpu/control/stack.pseudo",
-            "line": 414
+            "line": 413
           }
         },
         {
           "nets": [
             6510
+          ],
+          "operation": "not",
+          "source": {
+            "column": 34,
+            "file": "cpu/control/stack.pseudo",
+            "line": 414
+          }
+        },
+        {
+          "nets": [
+            6511
+          ],
+          "operation": "not",
+          "source": {
+            "column": 53,
+            "file": "cpu/control/stack.pseudo",
+            "line": 414
+          }
+        },
+        {
+          "nets": [
+            6512
+          ],
+          "operation": "and",
+          "source": {
+            "column": 19,
+            "file": "cpu/control/stack.pseudo",
+            "line": 414
+          }
+        },
+        {
+          "nets": [
+            6513
           ],
           "operation": "or",
           "source": {
@@ -204721,7 +204776,7 @@
         },
         {
           "nets": [
-            6511
+            6514
           ],
           "operation": "not",
           "source": {
@@ -204732,7 +204787,7 @@
         },
         {
           "nets": [
-            6512
+            6515
           ],
           "operation": "not",
           "source": {
@@ -204743,7 +204798,7 @@
         },
         {
           "nets": [
-            6513
+            6516
           ],
           "operation": "and",
           "source": {
@@ -204754,7 +204809,7 @@
         },
         {
           "nets": [
-            6514
+            6517
           ],
           "operation": "not",
           "source": {
@@ -204776,7 +204831,7 @@
         },
         {
           "nets": [
-            6516
+            6519
           ],
           "operation": "or",
           "source": {
@@ -204787,7 +204842,7 @@
         },
         {
           "nets": [
-            6517
+            6520
           ],
           "operation": "not",
           "source": {
@@ -204798,7 +204853,7 @@
         },
         {
           "nets": [
-            6518
+            6521
           ],
           "operation": "not",
           "source": {
@@ -208446,7 +208501,7 @@
           "nets": [
             1082,
             1083,
-            1084
+            550
           ],
           "owner": "s_8_instance_9_spill_end",
           "path": [
