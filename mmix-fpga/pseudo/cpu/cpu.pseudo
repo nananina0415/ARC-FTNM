@@ -280,6 +280,7 @@ wire Cpu {
     control.ex_op -> alu.op
     control.arg1 -> alu.arg1
     control.arg2 -> alu.arg2
+    control.arg_x -> alu.x
     read1_slot.select <- control.stack_r1_physical
     read1_slot.option[0][0..8] <- control.read_r1_sel
     read1_slot.option[0][8] <- 0

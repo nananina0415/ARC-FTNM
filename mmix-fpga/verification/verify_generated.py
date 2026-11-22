@@ -121,7 +121,7 @@ class Checks:
             vectors += [(rng.getrandbits(64), rng.getrandbits(64)) for _ in range(64)]
             for a, b in vectors:
                 # DIVU's 128-bit dividend (rD != 0) is rejected by Control's PRE stage; the ALU divides 64 bits.
-                mask = rng.getrandbits(64)
+                mask, old_x = rng.getrandbits(64), rng.getrandbits(64)
                 result, overflow, divide_zero, write, high, rem = 0, False, False, True, 0, 0
                 sa, sb = signed(a), signed(b)
                 if unit == 0:
@@ -156,10 +156,10 @@ class Checks:
                         result = (sa >> min(b, 64)) if op == 2 else (a >> min(b, 64))
                 else:
                     condition = [sa < 0, a == 0, sa > 0, bool(a & 1), sa >= 0, a != 0, sa <= 0, not(a & 1)][op & 7]
-                    result, write = b if condition else 0, bool(condition or op & 8)
+                    result, write = b if condition else 0 if op & 8 else old_x, bool(condition or op & 8)
                 lines += [f"@(negedge {clock});",
                           assign(("alu_sel",), unit, 3), assign(("op",), op, 4), assign(("arg1",), a), assign(("arg2",), b),
-                          assign(("rM",), mask),
+                          assign(("rM",), mask), assign(("x",), old_x),
                           f"{new}=1; {go}=1; {div_go}={int(unit == 2)}; #1; wait_limit=0;",
                           f"while ({ready} !== 1'b1) begin @(posedge {clock}); #1; {new}=0; wait_limit=wait_limit+1;"
                           f" if (wait_limit > 200) $fatal(1, \"ALU case {cases}: no ready\"); end"]

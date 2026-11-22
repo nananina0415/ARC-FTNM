@@ -39,6 +39,7 @@ seq Alu {
     pub op: In<bit,4>  // 선택된 하위 유닛 안의 연산
     pub arg1: WordIn
     pub arg2: WordIn
+    pub x: WordIn  // 옛 $X. 거짓 조건의 CS*는 이 값을 결과로 낸다
     pub res:  WordOut
     pub res_w_en: Out<bit,1>  // res를 $X에 쓰는 연산이면 1(거짓 조건의 CS*는 0)
 
@@ -114,6 +115,7 @@ wire Alu {
         shift.arg2,
         cond.arg2,
     }
+    x -> cond.x
 
     alu_sel[0,1,2] -> sel_alu_op.in[0,1,2]
     sel_alu_op.out[COMP,BITWISE,COND,7] -> OPENED

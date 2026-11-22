@@ -81,6 +81,7 @@ seq Control {
     pub ex_op: Out<bit,4>
     pub arg1: WordOut  // 바로 앞 명령의 POST 값을 반영한 EX 피연산자
     pub arg2: WordOut
+    pub arg_x: WordOut  // EX의 $X 값: store 데이터, CS*의 옛 $X
     pub effective_address: WordIn  // arg1 + arg2
     pub alu_go: Out<bit,1>      // EX의 ALU 명령을 실행하는 클록
     // EX에 DIV·DIVU가 있는 클록. 무효·미지원·정지 클록에도 시작할 수 있으나 그 결과는 POST가 쓰지 않는다.
@@ -498,18 +499,20 @@ wire Control {
     alu_new <- ex_new.out
     ex_alu_sel_q.out -> ex_alu_sel
     ex_op_q.out -> ex_op
-    // 바로 앞 명령은 EX를 떠나 POST에 있다. PRE가 정한 대로 그 결과를 쓴다(거짓 조건의 CS*면 받아 둔 값).
-    arg1_mux.select <- and(ex_fwd1.out, post_write.out)
+    // 바로 앞 명령은 EX를 떠나 POST에 있다. PRE가 정한 대로 그 결과를 쓴다.
+    // 거짓 조건의 CS*도 결과가 옛 $X라서 선택에 쓰기 여부(post_write)가 끼어들지 않는다.
+    ex_fwd1.out -> arg1_mux.select
     arg1_mux.option[0] <- ex_arg1.out
     arg1_mux.option[1] <- post_value.out
     arg1_mux.selected -> arg1
-    arg2_mux.select <- and(ex_fwd2.out, post_write.out)
+    ex_fwd2.out -> arg2_mux.select
     arg2_mux.option[0] <- ex_arg2.out
     arg2_mux.option[1] <- post_value.out
     arg2_mux.selected -> arg2
-    store_mux.select <- and(ex_fwdx.out, post_write.out)
+    ex_fwdx.out -> store_mux.select
     store_mux.option[0] <- ex_store.out
     store_mux.option[1] <- post_value.out
+    store_mux.selected -> arg_x
 
     pc_add.a <- ex_pc.out
     { pc_add.b[0,1,3..WORD_SIZE] } <= 0
@@ -539,7 +542,9 @@ wire Control {
     alias divu = and(div_unit, decoded_op[0])
     alias unsupported = and(alu_op, divu, or(rD[0..WORD_SIZE]))
     alias invalid = or(not(decoded_valid), not(pre_allowed))
-    alias reads_x = and(decoded_store, not(decoded_store_constant))
+    // $X를 읽는 명령: store 데이터와 CS*의 옛 $X(Cond 유닛, op[3]=0)
+    alias cs_keep = and(alu_op, not(decoded_alu_sel[0]), decoded_alu_sel[1], decoded_alu_sel[2], not(decoded_op[3]))
+    alias reads_x = or(and(decoded_store, not(decoded_store_constant)), cs_keep)
 
     // load 결과는 WB에서야 나오므로 EX·POST·WB의 load가 쓰는 번호를 읽는 PRE 명령은
     // 그 값이 WB에 나올 때까지 기다린다(그동안 받아 둔다).
