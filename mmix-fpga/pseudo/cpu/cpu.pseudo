@@ -95,7 +95,7 @@ wire Cpu {
     control.post_instruction -> post_decode.instruction
     post_decode.instruction_valid <- and(control.post_valid, not(reset))
     post_decode.control.halt -> control.post_halt
-    post_decode.control.memory -> control.post_memory
+    post_decode.control.memory -> OPENED
     post_decode.control.store -> control.post_store
     post_decode.control.memory_size -> control.post_memory_size
     post_decode.control.load_unsigned -> control.post_load_unsigned

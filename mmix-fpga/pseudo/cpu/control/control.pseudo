@@ -99,7 +99,6 @@ seq Control {
     pub post_instruction: Out<bit,32>
     pub post_valid: Out<bit,1>  // POST에 페치 오류 없는 명령이 있으면 1
     pub post_halt: In<bit,1>
-    pub post_memory: In<bit,1>
     pub post_store: In<bit,1>
     pub post_memory_size: In<bit,2>
     pub post_load_unsigned: In<bit,1>
@@ -201,6 +200,7 @@ seq Control {
     mut ex_required: reg::ValueReg<1>
     mut ex_alu: reg::ValueReg<1>
     mut ex_load: reg::ValueReg<1>
+    mut ex_mem: reg::ValueReg<1>  // load/store
     mut ex_geta: reg::ValueReg<1>
     mut ex_go: reg::ValueReg<1>
     mut ex_writes: reg::ValueReg<1>  // EX 결과를 $X에 쓸 수 있는 명령(ALU·GETA·GO)
@@ -233,6 +233,7 @@ seq Control {
     mut post_required: reg::ValueReg<1>  // StackControl로 실행할 명령
     mut post_alu: reg::ValueReg<1>  // ALU 명령
     mut post_load: reg::ValueReg<1>
+    mut post_mem: reg::ValueReg<1>  // load/store
     mut post_write: reg::ValueReg<1>  // post_value를 $X에 쓴다(ALU·GETA·GO)
     mut post_value: reg::ValueReg<WORD_SIZE>
     mut post_aux: reg::ValueReg<WORD_SIZE>  // rH 또는 rR에 쓸 값
@@ -316,12 +317,12 @@ wire Control {
         pre_full.clock, pre_pc.clock, pre_instruction_q.clock, pre_error.clock, pre_r1.clock, pre_r2.clock, pre_x.clock,
         pv_r1.clock, pv_r2.clock, pv_x.clock,
         ex_full.clock, ex_pc.clock, ex_instruction_q.clock, ex_error.clock, ex_invalid.clock, ex_unsupported.clock, ex_skip.clock,
-        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_load.clock,
+        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_load.clock, ex_mem.clock,
         ex_geta.clock, ex_go.clock, ex_writes.clock, ex_alu_sel_q.clock, ex_op_q.clock, ex_branch.clock, ex_unconditional.clock,
         ex_condition.clock, ex_offset.clock, ex_base.clock, ex_arg1.clock, ex_arg2.clock, ex_store.clock, ex_special.clock,
         ex_fwd1.clock, ex_fwd2.clock, ex_fwdx.clock,
         post_full.clock, post_pc.clock, post_instruction_q.clock, post_error.clock, post_invalid.clock, post_unsupported.clock,
-        post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock,
+        post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock, post_mem.clock,
         post_write.clock, post_value.clock, post_aux.clock, post_rh.clock, post_rr.clock, post_v.clock, post_d.clock,
         post_taken.clock, post_target.clock, post_address.clock, post_store_data.clock, post_next.clock, post_special.clock,
         post_read.clock, post_stack.clock,
@@ -334,12 +335,12 @@ wire Control {
         pre_full.reset, pre_pc.reset, pre_instruction_q.reset, pre_error.reset, pre_r1.reset, pre_r2.reset, pre_x.reset,
         pv_r1.reset, pv_r2.reset, pv_x.reset,
         ex_full.reset, ex_pc.reset, ex_instruction_q.reset, ex_error.reset, ex_invalid.reset, ex_unsupported.reset, ex_skip.reset,
-        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_load.reset,
+        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_load.reset, ex_mem.reset,
         ex_geta.reset, ex_go.reset, ex_writes.reset, ex_alu_sel_q.reset, ex_op_q.reset, ex_branch.reset, ex_unconditional.reset,
         ex_condition.reset, ex_offset.reset, ex_base.reset, ex_arg1.reset, ex_arg2.reset, ex_store.reset, ex_special.reset,
         ex_fwd1.reset, ex_fwd2.reset, ex_fwdx.reset,
         post_full.reset, post_pc.reset, post_instruction_q.reset, post_error.reset, post_invalid.reset, post_unsupported.reset,
-        post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset,
+        post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset, post_mem.reset,
         post_write.reset, post_value.reset, post_aux.reset, post_rh.reset, post_rr.reset, post_v.reset, post_d.reset,
         post_taken.reset, post_target.reset, post_address.reset, post_store_data.reset, post_next.reset, post_special.reset,
         post_read.reset, post_stack.reset,
@@ -351,8 +352,25 @@ wire Control {
     // WB는 레지스터 쓰기와 메모리 응답만 처리한다. 데이터 접근 오류는 응답을 받는 여기서 난다.
     alias mem_fault = and(run, wb_valid.out, wb_mem.out, memory.res_valid, memory.error)
     alias wb_done = and(wb_valid.out, or(not(wb_mem.out), and(memory.res_valid, not(memory.error))))
-    alias wb_free = or(not(wb_valid.out), wb_done)  // 이번 클록이 끝나면 WB가 빈다
     alias wb_forward = and(wb_valid.out, wb_write.out)
+
+    // ---- 락: 기다리는 단계는 락을 잡고, 기다리던 신호가 오면 저절로 풀린다 ----
+    // 락은 그 단계에 기다리는 일이 있는 명령이 들어와 있다는 레지스터 값이다.
+    // 각 단계는 앞(출구 쪽) 단계들의 대기를 OR한 hold로만 멈춘다. 멈춘 동안 빈칸은 채우지 않는다.
+    // WB: 메모리 명령은 응답(res_valid)을 기다린다. 오류 응답도 도착이며 정지는 mem_fault가 한다.
+    alias wb_wait = and(wb_valid.out, wb_mem.out, not(memory.res_valid))
+    // POST: load/store는 요청 수락(req_ready)을, 단독 실행 명령은 완료를 기다린다.
+    alias post_mem_wait = and(post_full.out, post_mem.out, not(post_serial.out), not(memory.req_ready))
+    alias post_serial_wait = and(post_full.out, post_serial.out, not(or(getput_retire, stack_retire, stack_retry)))
+    alias post_wait = or(post_mem_wait, post_serial_wait)
+    // EX: MUL·DIV는 결과(alu.ready)를 기다린다.
+    alias ex_wait = and(ex_full.out, ex_alu.out, not(ex_skip.out), not(alu_ready))
+    // PRE: load-use는 그 load의 응답을, 단독 실행 명령은 앞 단계가 모두 비기를 기다린다.
+    alias pre_wait = and(pre_full.out, or(load_use, serial_wait))
+    alias hold_post = wb_wait
+    alias hold_ex = or(wb_wait, post_wait)
+    alias hold_pre = or(wb_wait, post_wait, ex_wait)
+    alias hold_rf = or(wb_wait, post_wait, ex_wait, pre_wait)
     wb_data_mux.select <- wb_load.out
     wb_data_mux.option[0] <- wb_value.out
     wb_data_mux.option[1] <- memory.read_data
@@ -364,14 +382,14 @@ wire Control {
     // POST는 EX의 연산 결과를 받아 상태를 쓰고, 판정 결과에 따라 정지·방향 전환을 처리한다.
     // 앞 명령(WB)이 끝나는 클록에만 처리하므로 WB의 데이터 접근 오류가 뒤 명령보다 먼저 정지시킨다.
     alias p_serial = post_serial.out
-    alias p_mem = and(post_memory, not(p_serial))
+    alias p_mem = and(post_mem.out, not(p_serial))
     alias p_alu = post_alu.out
     alias p_fetch_error = post_error.out
     alias p_invalid = or(post_invalid.out, not(post_allowed))
     alias p_unsupported = post_unsupported.out
     alias p_trip = and(p_alu, exc.trip_req)
     alias p_bad = or(p_fetch_error, p_invalid, p_unsupported, p_trip)
-    alias post_run = and(run, post_full.out, wb_free, not(mem_fault))
+    alias post_run = and(run, post_full.out, not(hold_post), not(mem_fault))
 
     alias normal_leave = and(post_run, not(p_serial), not(p_bad), or(not(p_mem), memory.req_ready))
     alias mem_issue = and(post_run, p_mem, not(p_bad))
@@ -420,8 +438,7 @@ wire Control {
 
     // ---- EX ----
     // EX는 PRE가 담아 둔 값으로 연산만 한다. MUL·DIV는 결과가 나올 때까지(alu.ready) EX에 머문다.
-    alias post_accept = or(not(post_full.out), post_advance)
-    alias ex_advance = and(run, ex_full.out, post_accept, not(kill), or(not(ex_alu.out), ex_skip.out, alu_ready))
+    alias ex_advance = and(run, ex_full.out, not(hold_ex), not(ex_wait), not(kill))
     alu_go <- and(run, ex_full.out, ex_alu.out, not(ex_skip.out))
     alu_new <- ex_new.out
     ex_alu_sel_q.out -> ex_alu_sel
@@ -472,19 +489,17 @@ wire Control {
     // 그 값이 WB에 나올 때까지 기다린다(그동안 받아 둔다).
     alias ex_load_use = and(ex_full.out, ex_load.out, or(match_ex_r1.same, match_ex_r2.same, and(reads_x, match_ex_x.same)))
     alias post_load_use = and(post_full.out, post_load.out, or(match_post_r1.same, match_post_r2.same, and(reads_x, match_post_x.same)))
-    alias wb_load_use = and(wb_valid.out, wb_load.out, not(wb_done), or(match_wb_r1.same, match_wb_r2.same, and(reads_x, match_wb_x.same)))
+    alias wb_load_use = and(wb_valid.out, wb_load.out, not(memory.res_valid), or(match_wb_r1.same, match_wb_r2.same, and(reads_x, match_wb_x.same)))
     alias load_use = or(ex_load_use, post_load_use, wb_load_use)
     // 단독 실행 명령은 앞 명령이 모두 끝난 뒤(EX·POST·WB가 빈 뒤) EX로 넘어간다.
     alias serial_wait = and(serial, or(ex_full.out, post_full.out, wb_valid.out))
 
     // ---- 단계 진행 ----
-    alias ex_accept = or(not(ex_full.out), ex_advance)
-    alias pre_advance = and(run, pre_full.out, ex_accept, not(load_use), not(serial_wait), not(kill))
-    alias pre_accept = or(not(pre_full.out), pre_advance)
-    alias rf_advance = and(run, rf_valid.out, pre_accept, not(kill))
+    // hold가 0이면 한 칸 나아가고, 1이면 그대로 있는다(비어 있어도 받지 않는다).
+    alias pre_advance = and(run, pre_full.out, not(hold_pre), not(pre_wait), not(kill))
+    alias rf_advance = and(run, rf_valid.out, not(hold_rf), not(kill))
     alias rf_stay = and(rf_valid.out, not(rf_advance), not(kill))
-    alias rf_accept = or(not(rf_valid.out), rf_advance)
-    alias id_consume = and(run, fetch.res_valid, rf_accept, not(kill))
+    alias id_consume = and(run, fetch.res_valid, not(hold_rf), not(kill))
 
     rf_valid.w_en <- 1
     rf_valid.in <- or(id_consume, rf_stay)
@@ -512,7 +527,7 @@ wire Control {
     ex_full.in <- or(pre_advance, and(ex_full.out, not(ex_advance), not(kill)))
     {
         ex_pc.w_en, ex_instruction_q.w_en, ex_error.w_en, ex_invalid.w_en, ex_unsupported.w_en, ex_skip.w_en,
-        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_load.w_en,
+        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_load.w_en, ex_mem.w_en,
         ex_geta.w_en, ex_go.w_en, ex_writes.w_en, ex_alu_sel_q.w_en, ex_op_q.w_en, ex_branch.w_en, ex_unconditional.w_en,
         ex_condition.w_en, ex_offset.w_en, ex_base.w_en, ex_arg1.w_en, ex_arg2.w_en, ex_store.w_en, ex_special.w_en,
         ex_fwd1.w_en, ex_fwd2.w_en, ex_fwdx.w_en,
@@ -530,6 +545,7 @@ wire Control {
     required.required -> ex_required.in
     alu_op -> ex_alu.in
     ex_load.in <- and(decoded_memory, not(decoded_store))
+    decoded_memory -> ex_mem.in
     decoded_geta -> ex_geta.in
     decoded_go -> ex_go.in
     ex_writes.in <- or(alu_op, decoded_geta, decoded_go)
@@ -559,7 +575,7 @@ wire Control {
     post_full.in <- or(ex_advance, and(post_full.out, not(post_advance)))
     {
         post_pc.w_en, post_instruction_q.w_en, post_error.w_en, post_invalid.w_en, post_unsupported.w_en,
-        post_r1.w_en, post_r2.w_en, post_dest.w_en, post_serial.w_en, post_required.w_en, post_alu.w_en, post_load.w_en,
+        post_r1.w_en, post_r2.w_en, post_dest.w_en, post_serial.w_en, post_required.w_en, post_alu.w_en, post_load.w_en, post_mem.w_en,
         post_write.w_en, post_value.w_en, post_aux.w_en, post_rh.w_en, post_rr.w_en, post_v.w_en, post_d.w_en,
         post_taken.w_en, post_target.w_en, post_address.w_en, post_store_data.w_en, post_next.w_en, post_special.w_en,
     } <= ex_advance
@@ -575,6 +591,7 @@ wire Control {
     ex_required.out -> post_required.in
     ex_alu.out -> post_alu.in
     ex_load.out -> post_load.in
+    ex_mem.out -> post_mem.in
     post_write.in <- or(and(ex_alu.out, alu_write), ex_geta.out, ex_go.out)
     ex_value -> post_value.in
     aux_source.select <- alu_rR_write
