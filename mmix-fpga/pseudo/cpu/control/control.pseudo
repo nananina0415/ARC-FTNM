@@ -8,7 +8,7 @@
 // 예측 실패·trip 판정, fault·HALT·방향 전환 처리(CPU의 POST 해독기).
 // WB: 레지스터 쓰기. load·store는 이 단계에서 메모리 응답을 받는다.
 // 분기 예측: ID에서 PB*와 JMP는 taken으로 목표를 바로 요청하고 B*는 다음 명령을 요청한다.
-// 틀린 예측은 그 분기가 POST를 떠나는 클록에 비운다.
+// 틀린 예측과 GO는 그 명령이 POST에 들어온 첫 클록에 비운다.
 // 레지스터 스택·GET/PUT·HALT·L을 늘리는 쓰기는 앞 명령이 모두 끝난 뒤 POST에서 단독으로 실행하고,
 // 끝나면 뒤 명령을 비운다.
 seq Control {
@@ -234,6 +234,7 @@ seq Control {
     mut post_alu: reg::ValueReg<1>  // ALU 명령
     mut post_load: reg::ValueReg<1>
     mut post_mem: reg::ValueReg<1>  // load/store
+    mut post_new: reg::ValueReg<1>  // POST 명령이 들어온 첫 클록
     mut post_write: reg::ValueReg<1>  // post_value를 $X에 쓴다(ALU·GETA·GO)
     mut post_value: reg::ValueReg<WORD_SIZE>
     mut post_aux: reg::ValueReg<WORD_SIZE>  // rH 또는 rR에 쓸 값
@@ -322,7 +323,7 @@ wire Control {
         ex_condition.clock, ex_offset.clock, ex_base.clock, ex_arg1.clock, ex_arg2.clock, ex_store.clock, ex_special.clock,
         ex_fwd1.clock, ex_fwd2.clock, ex_fwdx.clock,
         post_full.clock, post_pc.clock, post_instruction_q.clock, post_error.clock, post_invalid.clock, post_unsupported.clock,
-        post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock, post_mem.clock,
+        post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock, post_mem.clock, post_new.clock,
         post_write.clock, post_value.clock, post_aux.clock, post_rh.clock, post_rr.clock, post_v.clock, post_d.clock,
         post_taken.clock, post_target.clock, post_address.clock, post_store_data.clock, post_next.clock, post_special.clock,
         post_read.clock, post_stack.clock,
@@ -340,7 +341,7 @@ wire Control {
         ex_condition.reset, ex_offset.reset, ex_base.reset, ex_arg1.reset, ex_arg2.reset, ex_store.reset, ex_special.reset,
         ex_fwd1.reset, ex_fwd2.reset, ex_fwdx.reset,
         post_full.reset, post_pc.reset, post_instruction_q.reset, post_error.reset, post_invalid.reset, post_unsupported.reset,
-        post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset, post_mem.reset,
+        post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset, post_mem.reset, post_new.reset,
         post_write.reset, post_value.reset, post_aux.reset, post_rh.reset, post_rr.reset, post_v.reset, post_d.reset,
         post_taken.reset, post_target.reset, post_address.reset, post_store_data.reset, post_next.reset, post_special.reset,
         post_read.reset, post_stack.reset,
@@ -404,9 +405,12 @@ wire Control {
     alias post_fault = or(and(post_run, p_bad), stack_fault)
     alias post_advance = or(normal_leave, getput_retire, stack_retire, stack_retry)
 
+    // 분기 예측 실패와 GO는 그 명령이 POST에 들어온 첫 클록에 방향을 바꾼다. 앞 명령(WB)을 기다리지 않는다.
+    // 명령 자신은 WB가 끝날 때까지 POST에 남는다. 앞 명령이 오류로 정지해도 뒤 명령을 비운 것뿐이다.
     alias predicted_taken = or(post_branch_unconditional, post_instruction_q.out[28])  // PB*(opcode bit 4)와 JMP
-    alias mispredict = and(normal_leave, post_branch, xor(post_taken.out, predicted_taken))
-    alias go_exec = and(normal_leave, post_jump_go)
+    alias post_first = and(run, post_full.out, post_new.out)
+    alias mispredict = and(post_first, post_branch, xor(post_taken.out, predicted_taken))
+    alias go_exec = and(post_first, post_jump_go)
     alias redirect = or(mispredict, go_exec, getput_retire, stack_retire, stack_retry)
     // 이 클록에 POST·WB가 뒤 명령을 버린다. EX·PRE·RF의 명령은 부수효과 없이 비운다.
     alias kill = or(redirect, post_fault, halt_exec, mem_fault)
@@ -592,6 +596,8 @@ wire Control {
     ex_alu.out -> post_alu.in
     ex_load.out -> post_load.in
     ex_mem.out -> post_mem.in
+    post_new.w_en <- 1
+    post_new.in <- ex_advance
     post_write.in <- or(and(ex_alu.out, alu_write), ex_geta.out, ex_go.out)
     ex_value -> post_value.in
     aux_source.select <- alu_rR_write
