@@ -7,8 +7,9 @@
 // - z = 0: 몫 0, 나머지 y (DIV는 D 이벤트)
 // - DIV: 나머지 != 0 이고 나머지와 z의 부호가 다르면 몫 - 1, 나머지 + z (내림)
 // - DIV: -2^63 / -1은 IP 몫 -2^63, 나머지 0 그대로이며 V 이벤트
-// go인 클록에 시작하고 몫·나머지를 모두 받은 다음 클록부터 ready=1이다.
-// 그동안 arg는 바뀌지 않아야 한다(EX가 멈춰 유지한다). new는 진행 상태를 지운다.
+// go인 클록에 피연산자와 op를 받아 두고(Q_ISSUE), 다음 클록부터 받아 둔 값으로 IP를 시작한다.
+// IP의 입력은 모두 이 유닛의 레지스터라서 시작 경로에 EX 피연산자 전달이 끼어들지 않는다.
+// 몫·나머지를 모두 받은 다음 클록부터 ready=1이다. new는 진행 상태를 지운다.
 // 버려진 명령이 시작한 나눗셈이 IP에 남아 있으면 IP가 빌 때까지(divider.idle) 기다렸다가 시작한다.
 
 seq Div {
@@ -30,6 +31,9 @@ seq Div {
     sel_op:  Decoder<1,2>
     mut divider: IterDivider<WORD_SIZE>
     mut state: reg::ValueReg<3>
+    mut y_q: reg::ValueReg<WORD_SIZE>  // 받아 둔 arg1
+    mut z_q: reg::ValueReg<WORD_SIZE>  // 받아 둔 arg2
+    mut op_q: reg::ValueReg<1>
     mut quotient: reg::ValueReg<WORD_SIZE>
     mut remainder: reg::ValueReg<WORD_SIZE>
 
@@ -51,16 +55,17 @@ wire Div {
         R_ISSUE = 2
         R_WAIT = 3
         DONE = 4
+        Q_ISSUE = 5
     }
-    alias sy = arg1[WORD_MSB]  // y 부호
-    alias sz = arg2[WORD_MSB]  // z 부호
-    alias z_zero = not(or(arg2[0..WORD_SIZE]))
-    alias y_min  = and(sy, not(or(arg1[0..WORD_MSB])))  // y = -2^63
-    alias z_m1   = and(arg2[0..WORD_SIZE])              // z = -1
+    alias sy = y_q.out[WORD_MSB]  // y 부호
+    alias sz = z_q.out[WORD_MSB]  // z 부호
+    alias z_zero = not(or(z_q.out[0..WORD_SIZE]))
+    alias y_min  = and(sy, not(or(y_q.out[0..WORD_MSB])))  // y = -2^63
+    alias z_m1   = and(z_q.out[0..WORD_SIZE])              // z = -1
 
-    clock => { divider.clock, state.clock, quotient.clock, remainder.clock }
-    reset => { divider.reset, state.reset, quotient.reset, remainder.reset }
-    op -> sel_op.in
+    clock => { divider.clock, state.clock, y_q.clock, z_q.clock, op_q.clock, quotient.clock, remainder.clock }
+    reset => { divider.reset, state.reset, y_q.reset, z_q.reset, op_q.reset, quotient.reset, remainder.reset }
+    op_q.out -> sel_op.in
     sel_op.out[DIVU] -> OPENED
 
     // 상태. new인 클록은 이전 명령의 상태를 IDLE로 본다.
@@ -68,12 +73,14 @@ wire Div {
     alias s1 = state.out[1]
     alias s2 = state.out[2]
     alias fsm_idle = or(new, and(not(s0), not(s1), not(s2)))
+    alias q_issue = and(not(new), s0, not(s1), s2)
     alias q_wait = and(not(new), s0, not(s1), not(s2))
     alias r_issue = and(not(new), not(s0), s1, not(s2))
     alias r_wait = and(not(new), s0, s1, not(s2))
     alias done = and(not(new), not(s0), not(s1), s2)
 
-    alias start_q = and(go, fsm_idle, divider.idle)
+    alias accept = and(go, fsm_idle)
+    alias start_q = and(q_issue, divider.idle)
     alias start_r = and(r_issue, divider.idle)
     alias got_q = and(q_wait, divider.done)
     alias got_r = and(r_wait, divider.done)
@@ -81,18 +88,23 @@ wire Div {
     divider.start <- or(start_q, start_r)
     divider.remainder <- r_issue
     divider.signed <- sel_op.out[DIV]
-    arg1 -> divider.dividend
-    arg2 -> divider.divisor
+    y_q.out -> divider.dividend
+    z_q.out -> divider.divisor
+    { y_q.w_en, z_q.w_en, op_q.w_en } <= accept
+    arg1 -> y_q.in
+    arg2 -> z_q.in
+    op -> op_q.in
 
-    // 다음 상태: IDLE -> Q_WAIT -> R_ISSUE -> R_WAIT -> DONE
+    // 다음 상태: IDLE -> Q_ISSUE -> Q_WAIT -> R_ISSUE -> R_WAIT -> DONE
+    alias next_q_issue = or(accept, and(q_issue, not(start_q)))
     alias next_q_wait = or(start_q, and(q_wait, not(got_q)))
     alias next_r_issue = or(got_q, and(r_issue, not(start_r)))
     alias next_r_wait = or(start_r, and(r_wait, not(got_r)))
     alias next_done = or(got_r, done)
     state.w_en <- 1
-    state.in[0] <- or(next_q_wait, next_r_wait)
+    state.in[0] <- or(next_q_issue, next_q_wait, next_r_wait)
     state.in[1] <- or(next_r_issue, next_r_wait)
-    state.in[2] <- next_done
+    state.in[2] <- or(next_q_issue, next_done)
 
     quotient.w_en <- got_q
     divider.result -> quotient.in
@@ -109,7 +121,7 @@ wire Div {
     q_adj.c_out -> OPENED
     r_add.select <- adjust
     r_add.option[0] <- 0
-    r_add.option[1] <- arg2
+    r_add.option[1] <- z_q.out
     remainder.out -> r_adj.a
     r_add.selected -> r_adj.b
     r_adj.c_in <- 0
@@ -122,7 +134,7 @@ wire Div {
     res_mux.selected -> res
     rR_mux.select <- z_zero
     rR_mux.option[0] <- r_adj.sum
-    rR_mux.option[1] <- arg1
+    rR_mux.option[1] <- y_q.out
     rR_mux.selected -> rR
 
     rR_w_en <- 1
