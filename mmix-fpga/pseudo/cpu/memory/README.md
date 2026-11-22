@@ -1,4 +1,4 @@
-﻿# 데이터 접근과 L1 D-cache
+# 데이터 접근과 L1 D-cache
 
 `MemoryAccess`는 주소·접근 폭·부호 확장 여부·store 데이터의 ready/valid 요청을 받아
 한 번에 하나의 접근을 처리한다. 명령어 해석과 주소 계산은 CPU/Control이 담당한다.
@@ -20,9 +20,12 @@ signed 부분 저장 STB/STW/STT의 overflow/V 처리는 아직 구현하지 않
 캡처하므로 AXI 대기 중에도 payload가 유지된다.
 
 [캐시 구성](../cache/README.md)은 32바이트 라인 512개(16KB)다. 요청을 받은 클록에
-캐시를 읽고, load는 다음 클록에 적중이면 바로 응답한다. 미스는 AXI에서 라인을 채운 뒤
-캐시를 다시 읽어 응답한다. load 값과 `line_read_data`는 캐시 읽기 결과를 LoadLane과
-LineSwap에 통과시킨 값이며 별도 응답 레지스터는 없다.
+캐시를 읽고, load는 다음 클록(조회 클록)에 적중 여부를 본다. 적중이면 응답을 `full`에 담아
+그다음 클록부터 낸다. 미스는 AXI에서 라인을 채운 뒤 캐시를 다시 읽어 같은 방식으로 응답한다.
+load 값은 조회 클록에 캐시 읽기 결과를 LoadLane에 통과시켜 `read_value`에 담은 값이다.
+응답 신호와 값이 레지스터에서 나오므로 CPU의 대기·전달 경로에 캐시 태그 비교와 BRAM 출력이 끼어들지 않는다.
+`line_read_data`는 캐시 읽기 결과를 LineSwap에 통과시킨 값이다. 응답을 받기 전에는 다음 요청을 받지 않으므로
+캐시가 그 값을 유지한다.
 쓰기는 write-through/no-write-allocate이며 정상 B 응답 뒤 적중 라인의 해당 바이트만
 갱신한다. 오류 B 응답이면 그 라인을 무효화한다. store 응답 때 그 주소를
 `instruction_invalidate_address`로 내보내 I-cache의 같은 라인을 무효화한다.
