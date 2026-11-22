@@ -1,5 +1,5 @@
 // 7단계 파이프라인 제어: IF -> ID -> RF -> PRE -> EX -> POST -> WB. 단계마다 진행/멈춤/비움을 정한다.
-// IF: Fetch가 PC로 I-cache를 읽는다. ID: 페치 응답을 해독해 레지스터 읽기 번호를 낸다(CPU의 ID 해독기).
+// IF: Fetch가 PC로 I-cache를 읽어 두 명령을 페치 버퍼에 넣는다. ID: 버퍼 첫 칸을 해독해 레지스터 읽기 번호를 낸다(CPU의 ID 해독기).
 // RF: 레지스터 블록 RAM 값이 나온다.
 // PRE(연산 전처리): 해독(CPU의 PRE 해독기), 단독 실행·load-use·미지원 판정, 피연산자 수집과 즉치 선택,
 // EX 피연산자의 전달 경로 선택. 결과는 모두 레지스터에 담아 EX로 넘긴다.
@@ -7,7 +7,7 @@
 // POST(연산 후처리): rA·rH·rR·rJ·특수 레지스터 쓰기, 레지스터 스택 명령, load/store 요청,
 // 예측 실패·trip 판정, fault·HALT·방향 전환 처리(CPU의 POST 해독기).
 // WB: 레지스터 쓰기. load·store는 이 단계에서 메모리 응답을 받는다.
-// 분기 예측: ID에서 PB*와 JMP는 taken으로 목표를 바로 요청하고 B*는 다음 명령을 요청한다.
+// 분기 예측: 페치 버퍼에 넣을 때 PB*와 JMP는 taken으로 목표를 다음 요청 주소로 정하고 B*는 다음 명령을 정한다.
 // 틀린 예측과 GO는 그 명령이 POST에 들어온 첫 클록에 비운다.
 // 레지스터 스택·GET/PUT·HALT·L을 늘리는 쓰기는 앞 명령이 모두 끝난 뒤 POST에서 단독으로 실행하고,
 // 끝나면 뒤 명령을 비운다.
@@ -17,13 +17,12 @@ seq Control {
     pub fetch: *fetch::FetchIO
     pub memory: *memory::MemoryIO
 
-    // ID 단계 명령(페치 응답)의 해독 결과
+    // ID 단계 명령(페치 버퍼 첫 칸). CPU의 ID 해독기가 읽기 번호를 낸다.
+    pub id_instruction: Out<bit,32>
+    pub id_valid: Out<bit,1>
     pub id_r1_sel: In<bit,8>
     pub id_r2_sel: In<bit,8>
     pub id_x_sel: In<bit,8>
-    pub id_branch: In<bit,1>
-    pub id_unconditional: In<bit,1>
-    pub id_offset: WordIn
 
     // 레지스터 읽기 번호(논리)와 그 다음 클록에 나오는 값
     pub read_r1_sel: Out<bit,8>
@@ -164,6 +163,15 @@ seq Control {
     // IF: 다음에 요청할 주소. fetch_sent=0이면 아직 요청하지 않았다.
     mut fetch_pc: reg::ValueReg<WORD_SIZE>
     mut fetch_sent: reg::ValueReg<1>
+    mut fetch_stop: reg::ValueReg<1>  // 페치 오류 응답 뒤로는 방향 전환까지 요청하지 않는다
+    // 페치 버퍼 2칸. 첫 칸이 ID 단계 명령이다.
+    mut fb0_valid: reg::ValueReg<1>
+    mut fb0_pc: reg::ValueReg<WORD_SIZE>
+    mut fb0_instruction: reg::ValueReg<32>
+    mut fb0_error: reg::ValueReg<1>
+    mut fb1_valid: reg::ValueReg<1>
+    mut fb1_pc: reg::ValueReg<WORD_SIZE>
+    mut fb1_instruction: reg::ValueReg<32>
 
     // RF 단계
     mut rf_valid: reg::ValueReg<1>
@@ -271,10 +279,15 @@ seq Control {
     required: StackRequired
     exc: alu::ExcCheck
 
-    id_next: Adder<WORD_SIZE>  // ID 명령 PC + 4
-    id_target: RelativeAddress
-    predict: Mux<2,WORD_SIZE>
-    request_pc: Mux<3,WORD_SIZE>  // 0: fetch_pc, 1: 예측 주소, 2: POST의 방향 전환
+    predict0: BranchPredict  // 페치 응답 첫 명령
+    predict1: BranchPredict  // 페치 응답 둘째 명령
+    fetch_pc4: Adder<WORD_SIZE>  // 응답 PC + 4
+    fetch_pc8: Adder<WORD_SIZE>  // 응답 PC + 8
+    next_fetch: Mux<4,WORD_SIZE>  // 다음에 요청할 주소
+    fetch_pc_source: Mux<2,WORD_SIZE>  // 0: 예측한 다음 주소, 1: POST의 방향 전환
+    request_pc: Mux<2,WORD_SIZE>  // 0: fetch_pc, 1: POST의 방향 전환
+    fb0_pc_source: Mux<2,WORD_SIZE>
+    fb0_instruction_source: Mux<2,32>
     read_r1: Mux<2,8>  // 0: ID, 1: POST(단독 실행)
     read_r2: Mux<2,8>
     read_x: Mux<2,8>
@@ -328,7 +341,7 @@ wire Control {
     alias run = and(active, not(halted.out), not(failed.out))
 
     clock => {
-        pc.clock, reason.clock, halted.clock, failed.clock, fetch_pc.clock, fetch_sent.clock,
+        pc.clock, reason.clock, halted.clock, failed.clock, fetch_pc.clock, fetch_sent.clock, fetch_stop.clock, fb0_valid.clock, fb0_pc.clock, fb0_instruction.clock, fb0_error.clock, fb1_valid.clock, fb1_pc.clock, fb1_instruction.clock,
         rf_valid.clock, rf_pc.clock, rf_instruction.clock, rf_error.clock, rf_r1.clock, rf_r2.clock, rf_x.clock, rf_new.clock, rv_r1.clock, rv_r2.clock, rv_x.clock,
         pre_full.clock, pre_pc.clock, pre_instruction_q.clock, pre_error.clock, pre_r1.clock, pre_r2.clock, pre_x.clock,
         pv_r1.clock, pv_r2.clock, pv_x.clock,
@@ -346,7 +359,7 @@ wire Control {
         stack.clock,
     }
     reset => {
-        pc.reset, reason.reset, halted.reset, failed.reset, fetch_pc.reset, fetch_sent.reset,
+        pc.reset, reason.reset, halted.reset, failed.reset, fetch_pc.reset, fetch_sent.reset, fetch_stop.reset, fb0_valid.reset, fb0_pc.reset, fb0_instruction.reset, fb0_error.reset, fb1_valid.reset, fb1_pc.reset, fb1_instruction.reset,
         rf_valid.reset, rf_pc.reset, rf_instruction.reset, rf_error.reset, rf_r1.reset, rf_r2.reset, rf_x.reset, rf_new.reset, rv_r1.reset, rv_r2.reset, rv_x.reset,
         pre_full.reset, pre_pc.reset, pre_instruction_q.reset, pre_error.reset, pre_r1.reset, pre_r2.reset, pre_x.reset,
         pv_r1.reset, pv_r2.reset, pv_x.reset,
@@ -534,14 +547,14 @@ wire Control {
     alias pre_advance = and(run, pre_full.out, not(hold_pre), not(pre_wait), not(kill))
     alias rf_advance = and(run, rf_valid.out, not(hold_rf), not(kill))
     alias rf_stay = and(rf_valid.out, not(rf_advance), not(kill))
-    alias id_consume = and(run, fetch.res_valid, not(hold_rf), not(kill))
+    alias id_consume = and(run, fb0_valid.out, not(hold_rf), not(kill))
 
     rf_valid.w_en <- 1
     rf_valid.in <- or(id_consume, rf_stay)
     { rf_pc.w_en, rf_instruction.w_en, rf_error.w_en, rf_r1.w_en, rf_r2.w_en, rf_x.w_en } <= id_consume
-    fetch.res_pc -> rf_pc.in
-    fetch.instruction -> rf_instruction.in
-    fetch.error -> rf_error.in
+    fb0_pc.out -> rf_pc.in
+    fb0_instruction.out -> rf_instruction.in
+    fb0_error.out -> rf_error.in
     id_r1_sel -> rf_r1.in
     id_r2_sel -> rf_r2.in
     id_x_sel -> rf_x.in
@@ -789,35 +802,80 @@ wire Control {
     value_x_mux.option[2] <- post_value.out
     value_x_mux.selected -> pre_value_x
 
-    // ---- IF: 요청 주소 ----
-    // ID 명령을 RF로 넘기는 클록에 그 다음 주소(예측)를 요청한다. 방향 전환이 우선이다.
+    // ---- IF: 페치 버퍼와 요청 주소 ----
+    // 한 번에 두 명령(PC, 같은 라인이면 PC+4)을 받아 페치 버퍼 2칸에 넣는다. 넣는 클록에 두 명령의 예측
+    // (PB*·JMP는 taken)으로 다음에 요청할 주소를 계산해 fetch_pc에 담고, 다음 클록에 그 주소를 요청한다.
+    // 덧셈이 다음 페치 주소 경로에 들어가지 않는다. 첫 명령이 taken으로 예측되면 둘째는 버린다.
+    // ID는 버퍼 첫 칸을 한 클록에 하나씩 가져간다. 버퍼는 두 칸을 한꺼번에 채우므로 빈 뒤에만 채운다.
     // 페치 오류 명령 뒤는 요청하지 않는다(그 명령이 POST에서 fault를 내거나 앞 명령의 방향 전환으로 비워진다).
-    alias id_taken = and(id_branch, or(id_unconditional, fetch.instruction[28]))
-    alias id_follow = and(id_consume, not(fetch.error))
     alias fetch_accept = and(fetch.req_valid, fetch.req_ready)
-    id_next.a <- fetch.res_pc
-    { id_next.b[0,1,3..WORD_SIZE] } <= 0
-    id_next.b[2] <- 1
-    id_next.c_in <- 0
-    id_next.c_out -> OPENED
-    fetch.res_pc -> id_target.base
-    id_offset -> id_target.offset
-    predict.select <- id_taken
-    predict.option[0] <- id_next.sum
-    predict.option[1] <- id_target.target
-    request_pc.select[0] <- id_follow
-    request_pc.select[1] <- redirect
+    alias fb_room = or(not(fb0_valid.out), and(id_consume, not(fb1_valid.out)))
+    alias fb_load = and(run, fetch.res_valid, fb_room, not(kill))
+    predict0.instruction <- fetch.instruction
+    fetch.res_pc -> predict0.pc
+    predict1.instruction <- fetch.instruction2
+    fetch_pc4.a <- fetch.res_pc
+    { fetch_pc4.b[0,1,3..WORD_SIZE] } <= 0
+    fetch_pc4.b[2] <- 1
+    fetch_pc4.c_in <- 0
+    fetch_pc4.c_out -> OPENED
+    fetch_pc4.sum -> predict1.pc
+    fetch_pc8.a <- fetch.res_pc
+    { fetch_pc8.b[0,1,2,4..WORD_SIZE] } <= 0
+    fetch_pc8.b[3] <- 1
+    fetch_pc8.c_in <- 0
+    fetch_pc8.c_out -> OPENED
+    alias second = and(fetch.pair, not(fetch.error), not(predict0.taken))
+    // 0: PC+4, 1: PC+8, 2: 첫 명령의 목표, 3: 둘째 명령의 목표
+    next_fetch.select[0] <- and(not(predict0.taken), second)
+    next_fetch.select[1] <- or(predict0.taken, and(second, predict1.taken))
+    next_fetch.option[0] <- fetch_pc4.sum
+    next_fetch.option[1] <- fetch_pc8.sum
+    next_fetch.option[2] <- predict0.target
+    next_fetch.option[3] <- predict1.target
+
+    // 버퍼: kill이면 비우고, 채우면 두 칸을 새로 쓰고, ID가 가져가면 둘째 칸을 첫 칸으로 옮긴다.
+    alias fb_shift = and(id_consume, not(fb_load))
+    fb0_valid.w_en <- 1
+    fb0_valid.in <- and(not(kill), or(fb_load, and(fb0_valid.out, not(id_consume)), and(fb_shift, fb1_valid.out)))
+    fb1_valid.w_en <- 1
+    fb1_valid.in <- and(not(kill), or(and(fb_load, second), and(fb1_valid.out, not(id_consume), not(fb_load))))
+    { fb0_pc.w_en, fb0_instruction.w_en, fb0_error.w_en } <= or(fb_load, fb_shift)
+    fb0_pc_source.select <- fb_load
+    fb0_pc_source.option[0] <- fb1_pc.out
+    fb0_pc_source.option[1] <- fetch.res_pc
+    fb0_pc_source.selected -> fb0_pc.in
+    fb0_instruction_source.select <- fb_load
+    fb0_instruction_source.option[0] <- fb1_instruction.out
+    fb0_instruction_source.option[1] <- fetch.instruction
+    fb0_instruction_source.selected -> fb0_instruction.in
+    fb0_error.in <- and(fb_load, fetch.error)
+    { fb1_pc.w_en, fb1_instruction.w_en } <= fb_load
+    fetch_pc4.sum -> fb1_pc.in
+    fetch.instruction2 -> fb1_instruction.in
+    fetch.res_ready <- fb_load
+
+    // ID: 버퍼 첫 칸
+    fb0_instruction.out -> id_instruction
+    id_valid <- and(fb0_valid.out, not(fb0_error.out))
+
+    // 요청: 방향 전환이 우선이고, 그 밖에는 fetch_pc를 한 번 요청한다. 버퍼를 채우면 새 fetch_pc를 담는다.
+    request_pc.select <- redirect
     request_pc.option[0] <- fetch_pc.out
-    request_pc.option[1] <- predict.selected
-    request_pc.option[2] <- redirect_pc.selected
-    fetch.req_valid <- and(run, or(redirect, id_follow, not(fetch_sent.out)))
+    request_pc.option[1] <- redirect_pc.selected
+    fetch.req_valid <- and(run, or(redirect, and(not(fetch_sent.out), not(fetch_stop.out))))
     request_pc.selected -> fetch.req_pc
-    fetch.res_ready <- id_consume
     fetch.flush <- and(active, redirect)
-    fetch_pc.w_en <- or(redirect, id_follow)
-    request_pc.selected -> fetch_pc.in
+    fetch_pc_source.select <- redirect
+    fetch_pc_source.option[0] <- next_fetch.selected
+    fetch_pc_source.option[1] <- redirect_pc.selected
+    fetch_pc.w_en <- or(redirect, fb_load)
+    fetch_pc_source.selected -> fetch_pc.in
     fetch_sent.w_en <- 1
-    fetch_sent.in <- or(fetch_accept, and(fetch_sent.out, not(redirect), not(id_follow)))
+    fetch_sent.in <- or(fetch_accept, and(fetch_sent.out, not(redirect), not(fb_load)))
+    // 페치 오류 응답을 버퍼에 넣으면 방향 전환까지 요청하지 않는다.
+    fetch_stop.w_en <- or(redirect, fb_load)
+    fetch_stop.in <- and(not(redirect), fetch.error)
 
     // ---- PRE: 단독 실행 판정 ----
     decoded_writes_x -> required.writes_x
@@ -979,4 +1037,26 @@ wire StackRequired {
     x_vs_l.b <- not(rL)
     x_vs_l.c_in <- 1
     x_vs_l.sum -> OPENED
+}
+
+// 페치 응답 명령의 분기 예측: PB*(opcode bit 4)와 JMP는 taken. 목표는 명령 PC + 상대 오프셋.
+comb BranchPredict {
+    pub instruction: In<bit,32>
+    pub pc: WordIn
+    pub taken: Out<bit,1>
+    pub target: WordOut
+    offset: decode::RelativeOffset
+    address: RelativeAddress
+}
+
+wire BranchPredict {
+    alias conditional = and(not(instruction[31]), instruction[30], not(instruction[29]))  // #40~#5F
+    alias jump = and(instruction[31], instruction[30], instruction[29], instruction[28], not(instruction[27]), not(instruction[26]), not(instruction[25]))  // #F0, #F1
+    taken <- or(jump, and(conditional, instruction[28]))
+    instruction[0..24] -> offset.value
+    offset.wide <- jump
+    offset.backward <- instruction[24]
+    pc -> address.base
+    offset.out -> address.offset
+    address.target -> target
 }

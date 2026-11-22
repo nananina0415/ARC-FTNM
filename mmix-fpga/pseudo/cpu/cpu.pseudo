@@ -186,15 +186,15 @@ wire Cpu {
     special_drive.option[1] <- control.stack_special_value
     special_drive.selected -> reg.special.w_data
 
-    // ID 해독기는 레지스터 읽기 번호와 분기 예측에, PRE 해독기는 EX 제어와 판정에 쓴다.
-    fetch.control.instruction -> id_decode.instruction
-    id_decode.instruction_valid <- and(fetch.control.res_valid, not(fetch.control.error), not(reset))
+    // ID 해독기는 페치 버퍼 첫 칸에서 레지스터 읽기 번호를, PRE 해독기는 EX 제어와 판정을 낸다.
+    control.id_instruction -> id_decode.instruction
+    id_decode.instruction_valid <- and(control.id_valid, not(reset))
     id_decode.control.r1_sel -> control.id_r1_sel
     id_decode.control.r2_sel -> control.id_r2_sel
     id_decode.control.w_sel -> control.id_x_sel
-    id_decode.control.branch -> control.id_branch
-    id_decode.control.branch_unconditional -> control.id_unconditional
-    id_decode.control.branch_offset -> control.id_offset
+    id_decode.control.branch -> OPENED
+    id_decode.control.branch_unconditional -> OPENED
+    id_decode.control.branch_offset -> OPENED
     id_decode.control.valid -> OPENED
     id_decode.control.unsupported -> OPENED
     id_decode.control.halt -> OPENED
@@ -342,6 +342,8 @@ wire Cpu {
     control.fetch.res_ready -> fetch.control.res_ready
     fetch.control.res_pc -> control.fetch.res_pc
     fetch.control.instruction -> control.fetch.instruction
+    fetch.control.instruction2 -> control.fetch.instruction2
+    fetch.control.pair -> control.fetch.pair
     fetch.control.error -> control.fetch.error
     control.fetch.flush -> fetch.control.flush
     fetch.control.busy -> control.fetch.busy
