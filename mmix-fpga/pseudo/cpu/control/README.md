@@ -13,8 +13,23 @@ reset vector 0에서 시작하며 HALT와 FAULT에서는 reset까지 정지한 �
 | POST(연산 후처리) | `post_*`, CPU의 POST 해독기 | rA·rH·rR·rJ·특수 레지스터 쓰기, 레지스터 스택 명령, load/store 요청, 예측 실패·trip 판정, fault·HALT·방향 전환 |
 | WB | `wb_*` | 레지스터 쓰기. load·store는 메모리 응답을 여기서 기다린다 |
 
-뒤 단계가 비지 않으면 앞 단계는 멈춘다. WB가 메모리 응답을 기다리면 POST가 멈추고,
-POST가 멈추면 EX, PRE, RF, ID(Fetch 응답) 순서로 멈춘다. MUL·DIV는 ALU 결과가 나올 때까지(`alu.ready`) EX에 머문다.
+## 흐름 제어: 락
+
+기다리는 단계는 락을 잡고, 기다리던 신호가 오면 락이 저절로 풀린다. 락은 "그 단계에 기다리는 일이 있는
+명령이 들어와 있다"는 레지스터 값이고, 대기는 `락 AND NOT(도착 신호)`다. 진행 여부를 단계마다 다시 판단하지 않는다.
+
+| 단계 | 락 | 도착 신호 |
+|---|---|---|
+| WB | 메모리 명령(`wb_mem`) | `memory.res_valid` (오류 응답 포함. 정지는 `mem_fault`가 한다) |
+| POST | load/store(`post_mem`) | `memory.req_ready` |
+| POST | 단독 실행 명령(`post_serial`) | GET/PUT 완료, StackControl retire/retry |
+| EX | ALU 명령(`ex_alu`, 미지원·무효 제외) | `alu.ready` |
+| PRE | load-use(읽을 번호를 EX·POST·WB의 load가 씀) | 그 load의 `res_valid` |
+| PRE | 단독 실행 명령 | EX·POST·WB가 빔 |
+
+각 단계는 앞(출구 쪽) 단계들의 대기를 OR한 `hold_*`로만 멈춘다(`hold_post`=WB, `hold_ex`=WB·POST,
+`hold_pre`=WB·POST·EX, `hold_rf`=WB·POST·EX·PRE. ID 소비도 `hold_rf`). hold가 0이면 한 칸 나아가고
+1이면 그대로 있으며, 비어 있어도 뒤 명령을 받지 않는다. HALT와 fault는 정지로 끝나므로 락이 풀리지 않는다.
 
 ## 책임 분리: EX는 연산만
 
@@ -35,8 +50,10 @@ ID에서 PB*(opcode bit 4)와 JMP는 taken으로 예측해 ID 명령 PC + 오프
 B*와 그 밖의 명령은 ID 명령 PC + 4를 요청한다. ID 명령을 RF로 넘기는 클록에 다음 주소를
 요청하므로 taken 예측에도 버리는 명령이 없다.
 
-POST가 다음 경우를 판정하고, 그 명령이 POST를 떠나는 클록에 방향을 바꾸며 EX·PRE·RF·ID를 비운다.
-예측 실패는 EX가 낸 분기 조건 결과(`post_taken`)와 예측(PB*·JMP는 taken)을 POST에서 비교한다.
+POST가 다음 경우에 방향을 바꾸며 EX·PRE·RF·ID를 비운다. 예측 실패는 EX가 낸 분기 조건 결과(`post_taken`)와
+예측(PB*·JMP는 taken)을 POST에서 비교한다. 예측 실패와 GO는 그 명령이 POST에 들어온 첫 클록(`post_new`)에
+바꾸며 앞 명령(WB)을 기다리지 않는다. 명령 자신은 WB가 끝날 때까지 POST에 남는다. 단독 실행 명령은
+완료하는 클록에 바꾼다(앞 명령은 이미 모두 끝났다).
 
 | 경우 | 새 주소 |
 |---|---|
@@ -69,7 +86,7 @@ PRE → EX로 넘기는 클록을 기준으로 앞 명령의 위치에 따라 �
 - 같은 번호를 여러 앞 명령이 쓰면 가까운 쪽(EX > POST > WB) 값을 쓴다. 거짓 조건의 CS*처럼 실제로
   쓰지 않는 명령은 `post_write`/`wb_write`가 0이라 그 앞 값이 남는다.
 - load 결과는 WB에서 나오므로, EX·POST의 load나 응답을 받지 못한 WB의 load가 쓰는 번호를 읽는
-  PRE 명령은 기다린다(load-use). load 바로 뒤 명령은 2클록 멈춘다.
+  PRE 명령은 기다린다(load-use). 응답이 온 클록에 그 값을 받아 EX로 넘긴다.
   비교 대상은 읽기 포트 r1, r2 번호와 일반 store의 $X다.
 
 ## 단독 실행
