@@ -277,6 +277,7 @@ seq StackPrep {
     mut count: reg::ValueReg<3>  // 이번 fill이 가져오는 칸 수
     mut k: reg::ValueReg<8>  // hole이 기록한 PUSH 칸 수 - 1
     mut dirty: reg::ValueReg<1>  // 넘긴 칸 중 레지스터 칸 쓰기가 끝나지 않았을 수 있다
+    mut push_g: reg::ValueReg<1>  // 시작할 때 판정한 X >= G인 PUSH(G는 명령 동안 바뀌지 않는다)
     sel: Decoder<5,32>
 
     x_vs_g: Adder<8>
@@ -368,8 +369,8 @@ wire StackPrep {
         TRAP_STEP=28
         RETRY=29
     }
-    clock => { state.clock, lp.clock, gp.clock, o9.clock, s9.clock, index.clock, phase.clock, gather.clock, count.clock, k.clock, dirty.clock }
-    reset => { state.reset, lp.reset, gp.reset, o9.reset, s9.reset, index.reset, phase.reset, gather.reset, count.reset, k.reset, dirty.reset }
+    clock => { state.clock, lp.clock, gp.clock, o9.clock, s9.clock, index.clock, phase.clock, gather.clock, count.clock, k.clock, dirty.clock, push_g.clock }
+    reset => { state.reset, lp.reset, gp.reset, o9.reset, s9.reset, index.reset, phase.reset, gather.reset, count.reset, k.reset, dirty.reset, push_g.reset }
 
     state.out -> sel.in
     alias idle = sel.out[IDLE]
@@ -432,6 +433,11 @@ wire StackPrep {
     alias need_grow = and(writes_x, not(x_global), not(x_local))
     alias push_global = and(push, x_global)
     alias hole_path = or(push_global, save)  // L을 한 칸 늘린 뒤 그 칸에 hole을 쓴다
+    // 시작 뒤의 판단과 슬롯·칸 수 계산은 받아 둔 값을 쓴다. 지금 rG 비교가 읽기 슬롯 선으로 이어지지 않는다.
+    push_g.w_en <- e_start
+    push_global -> push_g.in
+    alias push_global_q = push_g.out
+    alias hole_path_q = or(push_g.out, save)
     lp.out -> l_vs_x.a
     l_vs_x.b <- not(x)
     l_vs_x.c_in <- 1
@@ -546,8 +552,8 @@ wire StackPrep {
     minus_one.c_in <- 0
     minus_one.c_out -> OPENED
     // 0: L(GROW), 1: X(PUSH hole), 2: minus_one(PUSH X>=G·SAVE의 hole L-1, POP의 X-1), 3: 255(POP의 hole alpha-1)
-    offset.select[0] <- or(and(push_commit, not(push_global)), pop_hole, pop_commit)
-    offset.select[1] <- or(and(push_commit, push_global), save_hole, pop_read, pop_hole, pop_commit)
+    offset.select[0] <- or(and(push_commit, not(push_global_q)), pop_hole, pop_commit)
+    offset.select[1] <- or(and(push_commit, push_global_q), save_hole, pop_read, pop_hole, pop_commit)
     offset.option[0] <- lp.out
     offset.option[1] <- x
     offset.option[2] <- minus_one.sum
@@ -576,7 +582,7 @@ wire StackPrep {
     x -> increment.a
     increment.b <- 0
     increment.c_in <- 1
-    push_count.select <- push_global
+    push_count.select <- push_global_q
     push_count.option[0][0..8] <- increment.sum
     push_count.option[0][8] <- increment.c_out
     push_count.option[1][0..8] <- lp.out
@@ -701,8 +707,8 @@ wire StackPrep {
     alias to_spill_write = and(e_spill_read, spill_last)
     alias to_push_commit = or(
         and(e_start, push, not(need_grow), not(push_global)),
-        and(e_check, not(ring_full), push_global),
-        and(e_spill_write, push_global),
+        and(e_check, not(ring_full), push_global_q),
+        and(e_spill_write, push_global_q),
     )
     alias to_pop_read = and(e_start, pop)
     alias to_pop_base = e_pop_read
@@ -732,7 +738,7 @@ wire StackPrep {
     alias to_unsave_locals = or(e_unsave_hwait, and(fill_done, unsave, not(phase_global)))
     alias to_unsave_commit = and(e_unsave_locals, index_zero)
     alias to_trap = and(e_start, trap)
-    alias to_retry = or(and(e_check, not(ring_full), not(hole_path)), and(e_spill_write, not(hole_path)))
+    alias to_retry = or(and(e_check, not(ring_full), not(hole_path_q)), and(e_spill_write, not(hole_path_q)))
     alias to_idle = or(e_push, e_pop_commit, e_g_commit, e_save_commit, e_unsave_commit, and(e_trap, step6), e_retry)
 
     state.w_en <- or(
