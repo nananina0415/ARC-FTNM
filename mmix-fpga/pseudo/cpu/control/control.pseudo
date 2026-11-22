@@ -257,7 +257,7 @@ seq Control {
     mut post_new: reg::ValueReg<1>  // POST 명령이 들어온 첫 클록
     mut post_write: reg::ValueReg<1>  // post_value를 $X에 쓴다(ALU·GETA·GO)
     mut post_value: reg::ValueReg<WORD_SIZE>
-    mut post_aux: reg::ValueReg<WORD_SIZE>  // rH 또는 rR에 쓸 값
+    mut post_aux: reg::ValueReg<WORD_SIZE>  // rH 또는 rR에 쓸 값, GET으로 읽은 값
     mut post_rh: reg::ValueReg<1>
     mut post_rr: reg::ValueReg<1>
     mut post_v: reg::ValueReg<1>
@@ -330,9 +330,8 @@ seq Control {
     pc_add: Adder<WORD_SIZE>  // EX 명령 PC + 4
     branch: Branch
     address_source: Mux<2,WORD_SIZE>  // GETA 목표, GO의 복귀 주소
-    aux_source: Mux<2,WORD_SIZE>  // rH 값, rR 값
-    post_result: Mux<2,WORD_SIZE>  // POST가 WB로 넘기는 값: EX 값(GET 값 포함), SAVE의 컨텍스트 주소
-    ex_result: Mux<2,WORD_SIZE>  // EX 값: ALU·주소 결과, GET으로 읽은 값
+    aux_source: Mux<4,WORD_SIZE>  // rH 값, rR 값, GET으로 읽은 값
+    post_result: Mux<3,WORD_SIZE>  // POST가 WB로 넘기는 값: EX 값, SAVE의 컨텍스트 주소, GET 값
     special_sel_mux: Mux<4,5>  // 0: GET 읽기 주소(PRE), 1: GET 읽기(EX), 2: PUT 쓰기(POST), 3: StackControl
     redirect_pc: Mux<5,WORD_SIZE>
     memory_address: Mux<2,WORD_SIZE>
@@ -659,13 +658,15 @@ wire Control {
     post_new.w_en <- 1
     post_new.in <- ex_advance
     post_write.in <- or(and(ex_alu.out, alu_write), ex_geta.out, ex_go.out)
-    ex_result.select <- ex_get.out
-    ex_result.option[0] <- ex_value
-    ex_result.option[1] <- stack_special_data
-    ex_result.selected -> post_value.in
-    aux_source.select <- alu_rR_write
+    ex_value -> post_value.in
+    // GET 값은 post_value가 아니라 post_aux로 받는다. GET은 뒤 명령을 비우므로 POST에서 전달할 일이 없고,
+    // post_value 경로(EX 연산 결과)에 선택이 끼어들지 않는다.
+    aux_source.select[0] <- alu_rR_write
+    aux_source.select[1] <- ex_get.out
     aux_source.option[0] <- alu_rH
     aux_source.option[1] <- alu_rR
+    aux_source.option[2] <- stack_special_data
+    aux_source.option[3] <- stack_special_data
     aux_source.selected -> post_aux.in
     post_rh.in <- and(ex_alu.out, alu_rH_write)
     post_rr.in <- and(ex_alu.out, alu_rR_write)
@@ -691,10 +692,12 @@ wire Control {
         and(getput_retire, post_get),
         stack.save_write,
     )
-    // 0: EX 값(GET 값 포함), 1: SAVE의 컨텍스트 주소
-    post_result.select <- stack.save_write
+    // 0: EX 값, 1: SAVE의 컨텍스트 주소, 2: GET 값
+    post_result.select[0] <- stack.save_write
+    post_result.select[1] <- post_get
     post_result.option[0] <- post_value.out
     post_result.option[1] <- stack.save_address
+    post_result.option[2] <- post_aux.out
     post_result.selected -> wb_value.in
     wb_mem.in <- mem_issue
     wb_load.in <- and(mem_issue, not(post_store))
