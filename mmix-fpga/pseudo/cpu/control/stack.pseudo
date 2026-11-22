@@ -1,8 +1,52 @@
-// 레지스터 스택과 TRAP의 여러 클록 동작을 수행한다. StackRequired가 판정한 명령이 POST에서
-// 단독 실행될 때 start=1인 에지부터 이 FSM이 진행한다.
+// 레지스터 스택 명령(L 늘리기, PUSHJ/PUSHGO, POP, PUT rG, SAVE, UNSAVE)과 TRAP의 여러 클록 동작.
+// StackRequired가 판정한 명령이 POST에서 단독 실행될 때 start=1인 클록부터 진행한다.
+// 명령의 일은 칸(step) 단위로 나누고, 각 칸을 세 유닛이 차례로 처리한다.
+//   준비 StackPrep(PRE 몫): 다음 칸을 정하고 슬롯·특수 레지스터 번호·칸 수를 계산해 읽기 번호를 낸다.
+//   실행 StackExec(EX 몫): 읽은 값으로 쓸 값을 만들고 새 rO·rS와 메모리 주소를 계산한다.
+//   완료 StackCommit(POST 몫): 레지스터 칸·특수 레지스터·rL·rO·rS·rG를 쓰고 메모리를 요청한다.
+// 유닛 사이에는 레지스터가 있어 세 칸이 동시에 진행한다. 완료 유닛이 메모리를 기다리면 앞 유닛이 멈추고,
+// 준비 유닛은 다음 칸을 정하는 데 결과가 필요할 때(POP의 k, 메모리 응답)와 방금 쓴 칸을 읽을 때
+// 앞 칸이 모두 끝날 때까지(drain) 기다린다.
 // retry: 같은 명령을 다시 실행, retire: 명령 완료, access_fault: 정지.
 // 로컬 ring은 슬롯 0..255(크기 256), 글로벌 $k는 슬롯 256+k다(reg/stack.pseudo).
 // alpha = rO[3..11], gamma = rS[3..11]이며 8비트 덧셈이 그대로 mod 256이다.
+
+// 칸 기록(준비 -> 실행 -> 완료)의 비트 배치
+alias STEP_W = 75
+alias F_RD = 0        // 레지스터 읽기 포트 1의 값을 받는다
+alias F_SRD = 1       // 특수 레지스터 값을 받는다
+alias F_VAL = 2       // [2..5] 쓸 값: 0 레지스터, 1 특수 레지스터, 2 상수, 3 (rG,rA) 묶음, 4 응답 워드, 5 응답 라인의 octa, 6 y
+alias F_CAPY = 5      // POP의 y를 받아 둔다
+alias F_YZERO = 6     // y는 0이다
+alias F_CAPW = 7      // spill 라인의 octa로 받아 둔다
+alias F_LANE = 8      // [8..10] 라인 안 octa 위치
+alias F_WSLOT = 10    // 레지스터 칸을 쓴다
+alias F_SLOT = 11     // [11..20] 읽기·쓰기 슬롯
+alias F_SWR = 20      // 특수 레지스터를 쓴다
+alias F_SIDX = 21     // [21..26] 특수 레지스터 번호
+alias F_MEM = 26      // 메모리 요청
+alias F_STORE = 27
+alias F_LINE = 28
+alias F_MASK = 29     // [29..33] 라인 쓰기 마스크
+alias F_ADDRNEW = 33  // 메모리 주소는 새 rS
+alias F_WSNOW = 34    // rS를 이 칸에서 쓴다
+alias F_WSRESP = 35   // rS를 메모리 응답이 성공한 뒤 쓴다
+alias F_SVAL = 36     // 새 rS의 기준은 상수(UNSAVE의 $Z)를 8로 정렬한 값
+alias F_SDOWN = 37
+alias F_SAMT = 38     // [38..41] rS를 옮길 칸 수
+alias F_WO = 41
+alias F_OFROMS = 42   // rO <- rS
+alias F_ODOWN = 43
+alias F_OCNT = 44     // [44..53] rO를 옮길 칸 수
+alias F_WL = 53
+alias F_LVAL = 54     // [54..62]
+alias F_WG = 62
+alias F_GVAL = 63     // [63..71]
+alias F_WJ = 71       // rJ <- PC+4 (PUSH)
+alias F_SAVEW = 72    // $X <- 새 rS (SAVE)
+alias F_RETIRE = 73
+alias F_RETRY = 74
+
 seq StackControl {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
@@ -11,7 +55,7 @@ seq StackControl {
     pub push: In<bit,1>
     pub pop: In<bit,1>
     pub put_g: In<bit,1>
-    pub put_l: In<bit,1>  // PUT rL 완료 에지. 여러 클록이 필요 없다
+    pub put_l: In<bit,1>  // PUT rL 완료 클록. 여러 클록이 필요 없다
     pub save: In<bit,1>
     pub unsave: In<bit,1>
     pub trap: In<bit,1>
@@ -38,7 +82,7 @@ seq StackControl {
     pub retry: Out<bit,1>
     pub retire: Out<bit,1>
     pub push_retire: Out<bit,1>
-    pub save_write: Out<bit,1>  // SAVE 완료 에지. $X에 save_address를 쓴다
+    pub save_write: Out<bit,1>  // SAVE 완료 클록. $X에 save_address를 쓴다
     pub save_address: WordOut
     pub access_fault: Out<bit,1>
 
@@ -48,7 +92,7 @@ seq StackControl {
     pub w_slot: Out<bit,9>
     pub w_data: WordOut
 
-    // SAVE/UNSAVE가 특수 레지스터를 옮길 때 쓰는 GET/PUT 버스 제어
+    // SAVE/UNSAVE/TRAP이 특수 레지스터를 옮길 때 쓰는 GET/PUT 버스 제어
     pub special_en: Out<bit,1>
     pub special_write: Out<bit,1>
     pub special_sel: Out<bit,5>
@@ -57,6 +101,7 @@ seq StackControl {
 
     pub mem_valid: Out<bit,1>
     pub mem_store: Out<bit,1>
+    pub mem_address: WordOut
     pub mem_write_data: WordOut
     pub mem_ready: In<bit,1>
     pub mem_res_valid: In<bit,1>
@@ -69,208 +114,311 @@ seq StackControl {
     pub mem_line_data: Out<bit,256>
     pub mem_line_read: In<bit,256>
 
+    mut prep: StackPrep
+    mut exec: StackExec
+    mut commit: StackCommit
+    special_sel_source: Mux<4,5>  // 0: 준비 유닛의 읽기 번호, 1: 실행 유닛의 읽기, 2: 완료 유닛의 쓰기
+    l_source: Mux<2,8>
+    value_vs_l: Adder<8>
+}
+
+wire StackControl {
+    clock => { prep.clock, exec.clock, commit.clock }
+    reset => { prep.reset, exec.reset, commit.reset }
+
+    // ---- 준비 ----
+    start => { prep.start, exec.init }
+    writes_x -> prep.writes_x
+    push -> prep.push
+    pop -> prep.pop
+    put_g -> prep.put_g
+    save -> prep.save
+    unsave -> prep.unsave
+    trap -> prep.trap
+    x -> prep.x
+    value -> prep.value
+    rJ -> prep.rJ
+    pc_next -> prep.pc_next
+    instruction -> prep.instruction
+    rG -> prep.rG
+    rL -> prep.rL
+    rO -> prep.rO
+    rS -> prep.rS
+    exec.free -> prep.exec_free
+    prep.drain <- and(not(exec.busy), not(commit.busy))
+    exec.last_rdata -> prep.last_rdata
+    exec.reading_special -> prep.exec_reading_special
+    commit.resp_word -> prep.resp_word
+    prep.r1_physical -> r1_physical
+    prep.r1_slot -> r1_slot
+
+    // ---- 실행 ----
+    prep.issue -> exec.issue
+    prep.step -> exec.step
+    prep.const_value -> exec.const_value
+    rO -> exec.rO
+    rS -> exec.rS
+    r1_data -> exec.r1_data
+    special_data -> exec.special_data
+    commit.resp_word -> exec.resp_word
+    commit.resp_line -> exec.resp_line
+    commit.free -> exec.commit_free
+
+    // ---- 완료 ----
+    exec.pass -> commit.pass
+    exec.step_out -> commit.step
+    exec.value -> commit.value
+    exec.address -> commit.address
+    exec.snew -> commit.snew
+    exec.onew -> commit.onew
+    exec.words -> commit.words
+    mem_ready -> commit.mem_ready
+    mem_res_valid -> commit.mem_res_valid
+    mem_error -> commit.mem_error
+    mem_read_data -> commit.mem_read_data
+    mem_line_read -> commit.mem_line_read
+
+    commit.w_en -> w_en
+    commit.w_slot -> w_slot
+    commit.w_data -> w_data
+    commit.rG_in -> rG_in
+    commit.rG_w_en -> rG_w_en
+    commit.rO_in -> rO_in
+    commit.rO_w_en -> rO_w_en
+    commit.rS_in -> rS_in
+    commit.rS_w_en -> rS_w_en
+    commit.retry -> retry
+    commit.retire -> retire
+    commit.push_retire -> push_retire
+    commit.save_write -> save_write
+    commit.save_address -> save_address
+    commit.access_fault -> access_fault
+    commit.mem_valid -> mem_valid
+    commit.mem_store -> mem_store
+    commit.mem_address -> mem_address
+    commit.mem_write_data -> mem_write_data
+    commit.mem_res_ready -> mem_res_ready
+    commit.mem_line -> mem_line
+    commit.mem_line_mask -> mem_line_mask
+    commit.mem_line_data -> mem_line_data
+
+    // PUT rL: 값이 지금 L보다 작을 때만 L을 줄인다(사양: 값이 L 이상이면 L을 유지).
+    value_vs_l.a <- [ value[0..8] ]
+    value_vs_l.b <- not(rL)
+    value_vs_l.c_in <- 1
+    value_vs_l.sum -> OPENED
+    alias value_below_l = and(not(or(value[8..WORD_SIZE])), not(value_vs_l.c_out))
+    l_source.select <- put_l
+    l_source.option[0] <- commit.rL_in
+    l_source.option[1] <- [ value[0..8] ]
+    l_source.selected -> rL_in
+    rL_w_en <- or(commit.rL_w_en, and(put_l, value_below_l))
+
+    // 특수 레지스터 버스: 완료 유닛의 쓰기 > 실행 유닛의 읽기(값을 받는 클록) > 준비 유닛의 읽기 번호.
+    // SAVE만 특수 레지스터를 읽고 UNSAVE·TRAP만 쓰므로 읽기와 쓰기가 겹치지 않는다.
+    special_sel_source.select[0] <- and(exec.special_read, not(commit.special_write))
+    special_sel_source.select[1] <- commit.special_write
+    special_sel_source.option[0] <- prep.special_sel
+    special_sel_source.option[1] <- exec.special_sel
+    special_sel_source.option[2] <- commit.special_sel
+    special_sel_source.option[3] <- commit.special_sel
+    special_sel_source.selected -> special_sel
+    special_en <- or(prep.special_read, exec.special_read, commit.special_write)
+    commit.special_write -> special_write
+    commit.special_value -> special_value
+}
+
+// ======== 준비 유닛 (PRE 몫) ========
+// 명령을 칸으로 나눠 매 클록 한 칸을 실행 유닛으로 넘긴다. L·G·rO·rS는 자기가 넘긴 칸까지 반영한
+// 예정 값(lp, gp, o9 = rO[3..12], s9 = rS[3..12])으로 계산하므로 완료를 기다리지 않는다.
+// 읽기 칸은 넘기는 클록에 읽기 번호를 낸다(값은 다음 클록, 실행 유닛에서 나온다).
+seq StackPrep {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub start: In<bit,1>
+    pub writes_x: In<bit,1>
+    pub push: In<bit,1>
+    pub pop: In<bit,1>
+    pub put_g: In<bit,1>
+    pub save: In<bit,1>
+    pub unsave: In<bit,1>
+    pub trap: In<bit,1>
+    pub x: In<bit,8>
+    pub value: WordIn
+    pub rJ: WordIn
+    pub pc_next: WordIn
+    pub instruction: In<bit,32>
+    pub rG: In<bit,8>
+    pub rL: In<bit,8>
+    pub rO: WordIn
+    pub rS: WordIn
+    pub exec_free: In<bit,1>  // 이번 클록에 실행 유닛이 새 칸을 받을 수 있다
+    pub drain: In<bit,1>  // 넘긴 칸이 모두 끝났다
+    pub last_rdata: WordIn  // 실행 유닛이 마지막으로 받은 레지스터 값
+    pub exec_reading_special: In<bit,1>  // 실행 유닛이 이번 클록에 특수 레지스터 값을 받는다
+    pub resp_word: WordIn  // 완료 유닛이 받은 메모리 응답 워드
+
+    pub issue: Out<bit,1>
+    pub step: Out<bit,STEP_W>
+    pub const_value: WordOut
+    pub r1_physical: Out<bit,1>
+    pub r1_slot: Out<bit,9>
+    pub special_read: Out<bit,1>
+    pub special_sel: Out<bit,5>
+
     mut state: reg::ValueReg<5>
-    mut y: reg::ValueReg<WORD_SIZE>  // POP이 hole로 옮길 값
+    mut lp: reg::ValueReg<8>
+    mut gp: reg::ValueReg<8>
+    mut o9: reg::ValueReg<9>
+    mut s9: reg::ValueReg<9>
+    mut index: reg::ValueReg<8>  // SAVE/UNSAVE가 옮기는 레지스터 번호, UNSAVE의 남은 로컬 수, PUT rG의 칸, TRAP 단계
+    mut phase: reg::ValueReg<2>  // 0: 글로벌, 1: 특수 레지스터(UNSAVE 로컬 복원 중에도 1), 2: (rG,rA)
+    mut gather: reg::ValueReg<3>  // spill·fill에서 옮긴 칸 수
+    mut count: reg::ValueReg<3>  // 이번 fill이 가져오는 칸 수
     mut k: reg::ValueReg<8>  // hole이 기록한 PUSH 칸 수 - 1
-    mut index: reg::ValueReg<8>  // SAVE/UNSAVE가 옮기는 레지스터 번호, UNSAVE의 남은 로컬 수
-    mut phase: reg::ValueReg<2>  // 0: 글로벌, 1: 특수 레지스터, 2: (rG,rA)
-    mut gather: reg::ValueReg<3>  // spill에서 모은 칸 수, fill에서 ring에 쓴 칸 수
-    mut fill_count: reg::ValueReg<3>  // 이번 fill이 가져오는 칸 수
-    mut words: [reg::ValueReg<WORD_SIZE>; 4]  // spill로 내보낼 라인의 octa
-    mut save_word: reg::ValueReg<WORD_SIZE>  // SAVE가 저장할 값. 받아 둔 다음 클록에 요청한다
-    mut save_armed: reg::ValueReg<1>  // save_word에 이번 칸의 값이 있다
-    // 읽기 상태에서 직전 클록에 낸 번호의 값이 나와 있다. 읽기 상태의 첫 클록은 번호만 내고(0),
-    // 다음 클록에 값을 쓴다(1). 상태는 값을 쓰는 클록에만 바뀌므로 새 읽기 상태의 첫 클록은 항상 0이다.
-    mut read_ready: reg::ValueReg<1>
-    mut spw_en: reg::ValueReg<1>  // 이번 클록에 특수 레지스터를 쓴다(직전 클록에 정한 쓰기)
-    mut spw_sel: reg::ValueReg<5>
-    mut spw_value: reg::ValueReg<WORD_SIZE>
-    special_sel_source: Mux<2,5>  // 0: 읽을 번호(SAVE), 1: 쓸 번호
+    mut dirty: reg::ValueReg<1>  // 넘긴 칸 중 레지스터 칸 쓰기가 끝나지 않았을 수 있다
     sel: Decoder<5,32>
 
     x_vs_g: Adder<8>
     x_vs_l: Adder<8>
     l_vs_x: Adder<8>
-    value_vs_g: Adder<8>
-    value_vs_l: Adder<8>
     pending: Adder<9>  // (rO-rS)/8. rS가 잠시 rO를 넘는 경우까지 구분한다
     fill_level: Adder<8>
     hole_vs_pending: Adder<9>
-
-    // 묶음 크기. p = (rS/8) mod 4는 rS가 라인 안에서 몇 번째 octa인지다.
-    to_boundary: Adder<3>  // 4 - p: rS부터 라인 끝까지 칸 수
-    pending_cap: Mux<2,3>  // min(pending, 4)
+    to_boundary: Adder<3>
+    pending_cap: Mux<2,3>
     spill_cmp: Adder<3>
-    spill_count: Mux<2,3>  // min(pending, 4 - p)
-    spill_end: Adder<3>  // p + spill_count
-    fill_bound: Mux<2,3>  // 라인 시작부터 rS 앞까지 칸 수: p, p=0이면 4
-    free_slots: Adder<8>  // -(pending + L) mod 256: ring 빈칸 수
-    free_cap: Mux<3,3>  // min(빈칸, 4). pending+L=0이면 4, ring이 가득이면 1
+    spill_count: Mux<2,3>
+    spill_end: Adder<3>
+    fill_bound: Mux<2,3>
+    free_slots: Adder<8>
+    free_cap: Mux<3,3>
     fill_cmp: Adder<3>
     fill_min: Mux<2,3>
-    fill_source: Mux<2,3>  // UNSAVE는 1칸씩
+    fill_source: Mux<2,3>
     gather_step: Adder<3>
-    gather_next: Mux<2,3>
-    gather_ring: Adder<8>  // gamma + gather
-    lane: Adder<2>  // (p + gather) mod 4: 라인 안 octa 위치
-    lane_select: Decoder<2,4>
-    line_word: Mux<4,WORD_SIZE>
-    s_amount: Mux<3,3>  // rS를 옮길 칸 수
-
-    minus_one_source: Mux<4,8>
+    lane: Adder<2>
+    minus_one_source: Mux<2,8>
     minus_one: Adder<8>
-    offset: Mux<3,8>
+    offset: Mux<4,8>
     ring_add: Adder<8>
-    slot: Mux<4,8>
-    data: Mux<6,WORD_SIZE>
-    y_source: Mux<2,WORD_SIZE>
-
-    increment_source: Mux<2,8>
-    increment: Adder<8>
-    count: Mux<2,8>
+    gamma_add: Adder<8>
+    slot: Mux<4,9>
+    increment: Adder<8>  // X + 1
+    push_count: Mux<2,9>
     l_increment: Adder<8>
     l_subtract: Adder<8>
-
     pop_x: Mux<2,8>
     pop_sum: Adder<8>
     pop_vs_g: Adder<8>
     pop_l: Mux<2,8>
     k_vs_l: Adder<8>
-
-    l_source: Mux<4,8>
+    k_plus_one: Adder<8>
+    o_count: Mux<4,9>
+    l_value: Mux<4,8>
     g_load: Mux<2,8>
-    g_source: Mux<3,8>
-    o_count: Mux<2,8>
-    o_add: Adder<WORD_SIZE>
-    o_source: Mux<2,WORD_SIZE>
-    s_base: Mux<2,WORD_SIZE>
-    s_add: Adder<WORD_SIZE>
-
+    g_value: Mux<4,8>
+    o_hole: Adder<9>  // SAVE의 hole: rO + 8L
+    s_amount: Mux<4,3>
+    s_base: Mux<2,9>
+    s_step: Adder<9>
+    s_source: Mux<2,9>
+    l_next: Mux<4,8>
+    g_next: Mux<2,8>
+    o_next: Mux<2,9>
     index_step: Adder<8>
-    index_source: Mux<7,8>
     index_vs_g: Adder<8>
-    store_source: Mux<3,WORD_SIZE>
-    special_index: Mux<3,5>
-    trap_register: Mux<7,5>
-    special_source: Mux<6,WORD_SIZE>
+    start_index: Mux<2,8>
+    index_source: Mux<8,8>
+    trap_register: Mux<8,5>
+    special_index: Mux<4,5>
+    const_source: Mux<8,WORD_SIZE>
 }
 
-wire StackControl {
+wire StackPrep {
     alias {
         IDLE=0
         GROW=1
         CHECK=2
-        SPILL_REQUEST=3
-        SPILL_WAIT=4
-        POP_READ=5
-        POP_BASE=6
-        FILL_ADDRESS=7
-        FILL_REQUEST=8
-        FILL_WAIT=9
-        POP_HOLE=10
-        POP_COMMIT=11
-        PUSH_COMMIT=12
-        G_CLEAR=13
+        SPILL_READ=3
+        SPILL_WRITE=4
+        PUSH_COMMIT=5
+        POP_READ=6
+        POP_BASE=7
+        POP_HOLE=8
+        POP_WAIT=9
+        FILL_READ=10
+        FILL_WAIT=11
+        FILL_WRITE=12
+        POP_COMMIT=13
+        G_CLEAR=14
         G_COMMIT=15
         SAVE_HOLE=16
         SAVE_FLUSH=17
-        SAVE_REQUEST=18
-        SAVE_WAIT=19
-        SAVE_COMMIT=20
-        UNSAVE_BASE=21
-        UNSAVE_ADDRESS=22
-        UNSAVE_REQUEST=23
-        UNSAVE_WAIT=24
-        UNSAVE_HOLE=25
+        SAVE_STORE=18
+        SAVE_COMMIT=19
+        UNSAVE_BASE=20
+        UNSAVE_READ=21
+        UNSAVE_WAIT=22
+        UNSAVE_PUT=23
+        UNSAVE_HOLE=24
+        UNSAVE_HWAIT=25
         UNSAVE_LOCALS=26
         UNSAVE_COMMIT=27
         TRAP_STEP=28
-        SPILL_GATHER=29
+        RETRY=29
     }
+    clock => { state.clock, lp.clock, gp.clock, o9.clock, s9.clock, index.clock, phase.clock, gather.clock, count.clock, k.clock, dirty.clock }
+    reset => { state.reset, lp.reset, gp.reset, o9.reset, s9.reset, index.reset, phase.reset, gather.reset, count.reset, k.reset, dirty.reset }
+
+    state.out -> sel.in
     alias idle = sel.out[IDLE]
     alias grow = sel.out[GROW]
     alias check = sel.out[CHECK]
-    alias spill_request = sel.out[SPILL_REQUEST]
-    alias spill_wait = sel.out[SPILL_WAIT]
+    alias spill_read = sel.out[SPILL_READ]
+    alias spill_write = sel.out[SPILL_WRITE]
+    alias push_commit = sel.out[PUSH_COMMIT]
     alias pop_read = sel.out[POP_READ]
     alias pop_base = sel.out[POP_BASE]
-    alias fill_address = sel.out[FILL_ADDRESS]
-    alias fill_request = sel.out[FILL_REQUEST]
-    alias fill_wait = sel.out[FILL_WAIT]
     alias pop_hole = sel.out[POP_HOLE]
+    alias pop_wait = sel.out[POP_WAIT]
+    alias fill_read = sel.out[FILL_READ]
+    alias fill_wait = sel.out[FILL_WAIT]
+    alias fill_write = sel.out[FILL_WRITE]
     alias pop_commit = sel.out[POP_COMMIT]
-    alias push_commit = sel.out[PUSH_COMMIT]
     alias g_clear = sel.out[G_CLEAR]
     alias g_commit = sel.out[G_COMMIT]
     alias save_hole = sel.out[SAVE_HOLE]
     alias save_flush = sel.out[SAVE_FLUSH]
-    alias save_request = sel.out[SAVE_REQUEST]
-    alias save_wait = sel.out[SAVE_WAIT]
+    alias save_store = sel.out[SAVE_STORE]
     alias save_commit = sel.out[SAVE_COMMIT]
     alias unsave_base = sel.out[UNSAVE_BASE]
-    alias unsave_address = sel.out[UNSAVE_ADDRESS]
-    alias unsave_request = sel.out[UNSAVE_REQUEST]
+    alias unsave_read = sel.out[UNSAVE_READ]
     alias unsave_wait = sel.out[UNSAVE_WAIT]
+    alias unsave_put = sel.out[UNSAVE_PUT]
     alias unsave_hole = sel.out[UNSAVE_HOLE]
+    alias unsave_hwait = sel.out[UNSAVE_HWAIT]
     alias unsave_locals = sel.out[UNSAVE_LOCALS]
     alias unsave_commit = sel.out[UNSAVE_COMMIT]
     alias trap_step = sel.out[TRAP_STEP]
-    alias spill_gather = sel.out[SPILL_GATHER]
-    sel.out[14] -> OPENED
+    alias retry_state = sel.out[RETRY]
     sel.out[30..32] -> OPENED
 
+    alias alpha = [ o9.out[0..8] ]
+    alias gamma = [ s9.out[0..8] ]
+    alias p0 = s9.out[0]  // rS가 라인 안에서 몇 번째 octa인지 (p = rS/8 mod 4)
+    alias p1 = s9.out[1]
+
     // TRAP 단계: 0 rWW, 1 rXX, 2 rYY, 3 rZZ, 4 rBB, 5 $255, 6 rK와 PC.
-    alias step0 = and(trap_step, not(index.out[0]), not(index.out[1]), not(index.out[2]))
-    alias step1 = and(trap_step, index.out[0], not(index.out[1]), not(index.out[2]))
     alias step2 = and(trap_step, not(index.out[0]), index.out[1], not(index.out[2]))
-    alias step3 = and(trap_step, index.out[0], index.out[1], not(index.out[2]))
     alias step4 = and(trap_step, not(index.out[0]), not(index.out[1]), index.out[2])
     alias step5 = and(trap_step, index.out[0], not(index.out[1]), index.out[2])
     alias step6 = and(trap_step, not(index.out[0]), index.out[1], index.out[2])
+    alias step0 = and(trap_step, not(or(index.out[0..3])))
+    alias step1 = and(trap_step, index.out[0], not(index.out[1]), not(index.out[2]))
+    alias step3 = and(trap_step, index.out[0], index.out[1], not(index.out[2]))
 
-    alias x_global = x_vs_g.c_out
-    alias x_local = not(x_vs_l.c_out)
-    alias need_grow = and(writes_x, not(x_global), not(x_local))
-    alias push_global = and(push, x_global)
-    alias hole_path = or(push_global, save)  // L을 한 칸 늘린 뒤 그 칸에 hole을 쓴다
-    alias hole_commit = or(push_commit, save_hole)
-
-    alias g_above = not(value_vs_g.c_out)
-    alias value_below_l = and(not(or(value[8..WORD_SIZE])), not(value_vs_l.c_out))
-
-    alias pending_zero = not(or(pending.sum[0..9]))
-    // L <= G <= 255이므로 L, hole의 k, POP·UNSAVE의 새 L은 ring(256칸)을 넘지 않는다.
-    alias ring_full = not(or(fill_level.sum[0..8]))
-    alias hole_needs_fill = hole_vs_pending.c_out  // 미저장 칸 수 <= k
-    alias x_at_most_l = l_vs_x.c_out
-    alias pop_writes_hole = not(k_vs_l.c_out)
-    alias res_ok = and(mem_res_valid, not(mem_error))
-    alias l_nonzero = or(rL[0..8])
-
-    alias phase_global = not(or(phase.out[0..2]))
-    alias phase_special = phase.out[0]
-    alias phase_pack = phase.out[1]
-    alias index_max = and(index.out[0..8])
-    alias index_zero = not(or(index.out[0..8]))
-    alias index_6 = and(not(index.out[0]), index.out[1], index.out[2], not(or(index.out[3..8])))
-    alias index_23 = and(index.out[0], index.out[1], index.out[2], not(index.out[3]), index.out[4], not(or(index.out[5..8])))
-    alias index_27 = and(index.out[0], index.out[1], not(index.out[2]), index.out[3], index.out[4], not(or(index.out[5..8])))
-    alias index_at_g = not(or(index_vs_g.sum[0..8]))
-    alias save_done = and(save_wait, res_ok)
-    alias unsave_done = and(unsave_wait, res_ok)
-    alias slot_is_index = and(phase_global, or(save_request, unsave_wait))
-
-    clock => { state.clock, y.clock, k.clock, index.clock, phase.clock, gather.clock, fill_count.clock, words[0..4].clock, save_word.clock, save_armed.clock, read_ready.clock, spw_en.clock, spw_sel.clock, spw_value.clock }
-    reset => { state.reset, y.reset, k.reset, index.reset, phase.reset, gather.reset, fill_count.reset, words[0..4].reset, save_word.reset, save_armed.reset, read_ready.reset, spw_en.reset, spw_sel.reset, spw_value.reset }
-
-    // 읽기 상태: 레지스터 읽기 포트 1(슬롯 또는 TRAP의 $Y)이나 블록 RAM의 특수 레지스터를 읽는다.
-    // (rG,rA)는 직접 레지스터라 같은 클록에 읽힌다.
-    alias read_state = or(spill_gather, pop_read, pop_hole, unsave_hole, and(save_request, or(phase_global, phase_special)), step2, step4)
-    alias read_ok = read_ready.out
-    read_ready.w_en <- 1
-    read_ready.in <- and(read_state, not(read_ready.out))
-
-    // 번호 비교
+    // 번호 비교. 시작 판정은 지금 rL·rG로 한다(시작하는 클록에 예정 값을 지금 값으로 채운다).
     x -> x_vs_g.a
     x_vs_g.b <- not(rG)
     x_vs_g.c_in <- 1
@@ -279,42 +427,43 @@ wire StackControl {
     x_vs_l.b <- not(rL)
     x_vs_l.c_in <- 1
     x_vs_l.sum -> OPENED
-    rL -> l_vs_x.a
+    alias x_global = x_vs_g.c_out
+    alias x_local = not(x_vs_l.c_out)
+    alias need_grow = and(writes_x, not(x_global), not(x_local))
+    alias push_global = and(push, x_global)
+    alias hole_path = or(push_global, save)  // L을 한 칸 늘린 뒤 그 칸에 hole을 쓴다
+    lp.out -> l_vs_x.a
     l_vs_x.b <- not(x)
     l_vs_x.c_in <- 1
     l_vs_x.sum -> OPENED
-    value_vs_g.a <- [ value[0..8] ]
-    value_vs_g.b <- not(rG)
-    value_vs_g.c_in <- 1
-    value_vs_g.sum -> OPENED
-    value_vs_l.a <- [ value[0..8] ]
-    value_vs_l.b <- not(rL)
-    value_vs_l.c_in <- 1
-    value_vs_l.sum -> OPENED
-    index.out -> index_vs_g.a
-    index_vs_g.b <- not(rG)
-    index_vs_g.c_in <- 1
-    index_vs_g.c_out -> OPENED
+    alias x_at_most_l = l_vs_x.c_out
+    alias lp_nonzero = or(lp.out[0..8])
 
     // ring에 있고 메모리에는 없는 칸 수
-    pending.a <- [ rO[3..12] ]
-    pending.b <- not([ rS[3..12] ])
+    o9.out -> pending.a
+    pending.b <- not(s9.out)
     pending.c_in <- 1
     pending.c_out -> OPENED
+    alias pending_zero = not(or(pending.sum[0..9]))
     fill_level.a <- [ pending.sum[0..8] ]
-    fill_level.b <- rL
+    lp.out -> fill_level.b
     fill_level.c_in <- 0
     fill_level.c_out -> OPENED
-    hole_vs_pending.a[0..8] <- [ r1_data[0..8] ]
+    // L <= G <= 255이므로 L, hole의 k, POP·UNSAVE의 새 L은 ring(256칸)을 넘지 않는다.
+    alias ring_full = not(or(fill_level.sum[0..8]))
+    // 미저장 칸 수 <= k (k는 방금 받은 hole 값)
+    hole_vs_pending.a[0..8] <- [ last_rdata[0..8] ]
     hole_vs_pending.a[8] <- 0
     hole_vs_pending.b <- not(pending.sum)
     hole_vs_pending.c_in <- 1
     hole_vs_pending.sum -> OPENED
+    alias hole_needs_fill = hole_vs_pending.c_out
 
     // spill 칸 수 = min(pending, 4 - p). rS가 정렬돼 있고 pending이 4 이상이면 4칸이다.
     { to_boundary.a[0,1] } <= 0
     to_boundary.a[2] <- 1
-    to_boundary.b[0..2] <- not([ rS[3..5] ])
+    to_boundary.b[0] <- not(p0)
+    to_boundary.b[1] <- not(p1)
     to_boundary.b[2] <- 1
     to_boundary.c_in <- 1
     to_boundary.c_out -> OPENED
@@ -329,15 +478,17 @@ wire StackControl {
     spill_count.select <- spill_cmp.c_out
     spill_count.option[0] <- pending_cap.selected
     spill_count.option[1] <- to_boundary.sum
-    spill_end.a[0..2] <- [ rS[3..5] ]
+    spill_end.a[0] <- p0
+    spill_end.a[1] <- p1
     spill_end.a[2] <- 0
     spill_end.b <- spill_count.selected
     spill_end.c_in <- 0
     spill_end.c_out -> OPENED
 
     // fill 칸 수 = min(fill_bound, 빈칸). UNSAVE는 1칸.
-    fill_bound.select <- not(or(rS[3], rS[4]))
-    fill_bound.option[0][0..2] <- [ rS[3..5] ]
+    fill_bound.select <- not(or(p0, p1))
+    fill_bound.option[0][0] <- p0
+    fill_bound.option[0][1] <- p1
     fill_bound.option[0][2] <- 0
     fill_bound.option[1] <- 4
     free_slots.a <- not(fill_level.sum)
@@ -345,7 +496,7 @@ wire StackControl {
     free_slots.c_in <- 1
     free_slots.c_out -> OPENED
     // pending+L이 256이면 8비트로 0이 되므로 비어 있는지는 두 값을 직접 본다.
-    alias fill_level_zero = and(pending_zero, not(l_nonzero))
+    alias fill_level_zero = and(pending_zero, not(lp_nonzero))
     alias free_big = or(free_slots.sum[2..8])
     free_cap.select[0] <- or(free_big, fill_level_zero)
     free_cap.select[1] <- and(ring_full, not(fill_level_zero))
@@ -363,10 +514,8 @@ wire StackControl {
     fill_source.select <- unsave
     fill_source.option[0] <- fill_min.selected
     fill_source.option[1] <- 1
-    fill_count.w_en <- fill_address
-    fill_source.selected -> fill_count.in
 
-    // gather: spill은 모은 칸 수, fill은 ring에 쓴 칸 수. 그 밖에는 0이다.
+    // gather: spill은 읽은 칸 수, fill은 ring에 쓴 칸 수
     gather_step.a <- gather.out
     gather_step.b <- 0
     gather_step.c_in <- 1
@@ -377,209 +526,71 @@ wire StackControl {
         xor(gather_step.sum[2], spill_count.selected[2]),
     ))
     alias fill_last = not(or(
-        xor(gather_step.sum[0], fill_count.out[0]),
-        xor(gather_step.sum[1], fill_count.out[1]),
-        xor(gather_step.sum[2], fill_count.out[2]),
+        xor(gather_step.sum[0], count.out[0]),
+        xor(gather_step.sum[1], count.out[1]),
+        xor(gather_step.sum[2], count.out[2]),
     ))
-    gather_next.select <- or(and(spill_gather, read_ok, not(spill_last)), and(fill_wait, res_ok, not(fill_last)))
-    gather_next.option[0] <- 0
-    gather_next.option[1] <- gather_step.sum
-    gather.w_en <- 1
-    gather_next.selected -> gather.in
-    gather_ring.a <- [ rS[3..11] ]
-    gather_ring.b[0..3] <- gather.out
-    { gather_ring.b[3..8] } <= 0
-    gather_ring.c_in <- 0
-    gather_ring.c_out -> OPENED
-
-    // 라인 안 octa 위치. spill은 모은 값을 그 위치에 두고, fill은 그 위치의 값을 ring에 쓴다.
-    lane.a <- [ rS[3..5] ]
+    // 라인 안 octa 위치 (p + gather) mod 4
+    lane.a[0] <- p0
+    lane.a[1] <- p1
     lane.b <- [ gather.out[0..2] ]
     lane.c_in <- 0
     lane.c_out -> OPENED
-    lane.sum -> lane_select.in
-    words[0].w_en <- and(spill_gather, read_ok, lane_select.out[0])
-    words[1].w_en <- and(spill_gather, read_ok, lane_select.out[1])
-    words[2].w_en <- and(spill_gather, read_ok, lane_select.out[2])
-    words[3].w_en <- and(spill_gather, read_ok, lane_select.out[3])
-    r1_data => { words[0..4].in }
-    mem_line_data[0..64] <- words[0].out
-    mem_line_data[64..128] <- words[1].out
-    mem_line_data[128..192] <- words[2].out
-    mem_line_data[192..256] <- words[3].out
-    line_word.select <- lane.sum
-    line_word.option[0] <- mem_line_read[0..64]
-    line_word.option[1] <- mem_line_read[64..128]
-    line_word.option[2] <- mem_line_read[128..192]
-    line_word.option[3] <- mem_line_read[192..256]
 
-    // 쓰기 마스크: 라인 안 위치 p .. p+spill_count-1
-    alias end0 = spill_end.sum[0]
-    alias end1 = spill_end.sum[1]
-    alias end2 = spill_end.sum[2]
-    mem_line_mask[0] <- or(end0, end1, end2)
-    mem_line_mask[1] <- and(or(rS[3], rS[4]), or(end1, end2))
-    mem_line_mask[2] <- and(rS[4], or(end2, and(end0, end1)))
-    mem_line_mask[3] <- and(rS[3], rS[4], end2)
-
-    // 다음 상태
-    alias enter = and(idle, start)
-    alias next_grow = and(enter, or(need_grow, hole_path))
-    alias next_check = grow
-    alias next_spill_gather = or(
-        and(check, ring_full),
-        and(save_flush, not(pending_zero)),
-        and(spill_gather, or(not(read_ok), not(spill_last))),
-    )
-    alias next_spill_request = or(and(spill_gather, read_ok, spill_last), and(spill_request, not(mem_ready)))
-    alias next_spill_wait = or(and(spill_request, mem_ready), and(spill_wait, not(mem_res_valid)))
-    alias next_pop_read = or(and(enter, not(need_grow), pop), and(pop_read, not(read_ok)))
-    alias next_pop_base = and(pop_read, read_ok)
-    alias next_fill_address = or(
-        and(pop_base, pending_zero),
-        and(pop_hole, read_ok, hole_needs_fill),
-        and(unsave_done, phase_global, index_at_g),
-        and(unsave_locals, not(index_zero)),
-    )
-    alias next_fill_request = or(fill_address, and(fill_request, not(mem_ready)))
-    // FILL_WAIT는 응답 라인을 붙잡은 채 한 클록에 한 칸씩 ring에 쓴다.
-    alias fill_done = and(fill_wait, res_ok, fill_last)
-    alias next_fill_wait = or(and(fill_request, mem_ready), and(fill_wait, not(mem_res_valid)), and(fill_wait, res_ok, not(fill_last)))
-    alias next_pop_hole = or(and(pop_base, not(pending_zero)), and(fill_done, not(unsave)), and(pop_hole, not(read_ok)))
-    alias next_pop_commit = and(pop_hole, read_ok, not(hole_needs_fill))
-    alias next_push_commit = or(
-        and(enter, not(need_grow), push, not(push_global)),
-        and(check, not(ring_full), push_global),
-        and(spill_wait, res_ok, push_global),
-    )
-    // PUT rG는 ring 크기를 바꾸지 않으므로 spill 없이 새로 글로벌이 된 칸만 0으로 만든다.
-    alias next_g_clear = or(and(enter, put_g), and(g_clear, g_above))
-    alias next_g_commit = and(g_clear, not(g_above))
-    alias next_save_hole = or(and(check, not(ring_full), save), and(spill_wait, res_ok, save, l_nonzero))
-    alias next_save_flush = or(save_hole, and(spill_wait, res_ok, save, not(l_nonzero)))
-    // 저장할 값(글로벌은 읽기 포트 1, 특수 레지스터는 버스)이 최신일 때만 요청한다.
-    alias save_ready = or(and(or(phase_global, phase_special), read_ok), phase_pack)
-    alias next_save_request = or(
-        and(save_flush, pending_zero),
-        and(save_request, not(and(save_armed.out, mem_ready))),
-        and(save_done, not(phase_pack)),
-    )
-    alias next_save_wait = or(and(save_request, save_armed.out, mem_ready), and(save_wait, not(mem_res_valid)))
-    alias next_save_commit = and(save_done, phase_pack)
-    alias next_unsave_base = and(enter, unsave)
-    alias next_unsave_address = or(unsave_base, and(unsave_done, not(and(phase_global, index_at_g))))
-    alias next_unsave_request = or(unsave_address, and(unsave_request, not(mem_ready)))
-    alias next_unsave_wait = or(and(unsave_request, mem_ready), and(unsave_wait, not(mem_res_valid)))
-    alias next_unsave_hole = or(and(fill_done, unsave, phase_global), and(unsave_hole, not(read_ok)))
-    alias next_unsave_locals = or(and(unsave_hole, read_ok), and(fill_done, unsave, not(phase_global)))
-    alias next_unsave_commit = and(unsave_locals, index_zero)
-    alias trap_enter = and(enter, trap)
-    alias next_trap_step = or(trap_enter, and(trap_step, not(step6)))
-
-    state.w_en <- 1
-    state.out -> sel.in
-    state.in[0] <- or(next_grow, next_spill_request, next_pop_read, next_fill_address, next_fill_wait, next_pop_commit, next_g_clear, next_g_commit, next_save_flush, next_save_wait, next_unsave_base, next_unsave_request, next_unsave_hole, next_unsave_commit, next_spill_gather)
-    state.in[1] <- or(next_check, next_spill_request, next_pop_base, next_fill_address, next_pop_hole, next_pop_commit, next_g_commit, next_save_request, next_save_wait, next_unsave_address, next_unsave_request, next_unsave_locals, next_unsave_commit)
-    state.in[2] <- or(next_spill_wait, next_pop_read, next_pop_base, next_fill_address, next_push_commit, next_g_clear, next_g_commit, next_save_commit, next_unsave_base, next_unsave_address, next_unsave_request, next_trap_step, next_spill_gather)
-    state.in[3] <- or(next_fill_request, next_fill_wait, next_pop_hole, next_pop_commit, next_push_commit, next_g_clear, next_g_commit, next_unsave_wait, next_unsave_hole, next_unsave_locals, next_unsave_commit, next_trap_step, next_spill_gather)
-    state.in[4] <- or(next_save_hole, next_save_flush, next_save_request, next_save_wait, next_save_commit, next_unsave_base, next_unsave_address, next_unsave_request, next_unsave_wait, next_unsave_hole, next_unsave_locals, next_unsave_commit, next_trap_step, next_spill_gather)
-
-    retry <- or(and(check, not(ring_full), not(hole_path)), and(spill_wait, res_ok, not(hole_path)))
-    retire <- or(push_commit, pop_commit, g_commit, save_commit, unsave_commit, step6)
-    push_commit -> push_retire
-    save_commit -> save_write
-    access_fault <- and(or(spill_wait, fill_wait, save_wait, unsave_wait), mem_res_valid, mem_error)
-
-    // 슬롯 계산. minus_one은 hole 위치(-1), X-1, L-1, G-1을 만든다.
-    minus_one_source.select[0] <- or(pop_read, g_clear)
-    minus_one_source.select[1] <- or(and(push_commit, push_global), save_hole, g_clear)
-    minus_one_source.option[0] <- 0
+    // 슬롯. minus_one은 POP의 X-1, hole 위치 L-1을 만든다.
+    minus_one_source.select <- pop_read
+    minus_one_source.option[0] <- lp.out
     minus_one_source.option[1] <- x
-    minus_one_source.option[2] <- rL
-    minus_one_source.option[3] <- rG
     minus_one_source.selected -> minus_one.a
     { minus_one.b[0..8] } <= 1
     minus_one.c_in <- 0
     minus_one.c_out -> OPENED
-
-    offset.select[0] <- and(push_commit, not(push_global))
-    offset.select[1] <- or(pop_read, pop_hole, pop_commit, and(push_commit, push_global), save_hole)
-    offset.option[0] <- rL
+    // 0: L(GROW), 1: X(PUSH hole), 2: minus_one(PUSH X>=G·SAVE의 hole L-1, POP의 X-1), 3: 255(POP의 hole alpha-1)
+    offset.select[0] <- or(and(push_commit, not(push_global)), pop_hole, pop_commit)
+    offset.select[1] <- or(and(push_commit, push_global), save_hole, pop_read, pop_hole, pop_commit)
+    offset.option[0] <- lp.out
     offset.option[1] <- x
     offset.option[2] <- minus_one.sum
-    ring_add.a <- [ rO[3..11] ]
+    offset.option[3] <- 255
+    ring_add.a <- alpha
     offset.selected -> ring_add.b
     ring_add.c_in <- 0
     ring_add.c_out -> OPENED
+    gamma_add.a <- gamma
+    gamma_add.b[0..3] <- gather.out
+    { gamma_add.b[3..8] } <= 0
+    gamma_add.c_in <- 0
+    gamma_add.c_out -> OPENED
+    // 0: 로컬 alpha+offset, 1: 로컬 gamma+gather, 2: 글로벌 index, 3: 글로벌 $255
+    slot.select[0] <- or(spill_read, fill_write, unsave_hole, trap_step)
+    slot.select[1] <- or(g_clear, save_store, unsave_put, trap_step)
+    slot.option[0][0..8] <- ring_add.sum
+    slot.option[0][8] <- 0
+    slot.option[1][0..8] <- gamma_add.sum
+    slot.option[1][8] <- 0
+    slot.option[2][0..8] <- index.out
+    slot.option[2][8] <- 1
+    slot.option[3] <- 511
 
-    // 0: ring, 1: gamma+gather, 2: minus_one(G-1, TRAP에서는 0-1=255), 3: index(글로벌 번호)
-    // 0, 1은 로컬 슬롯 {0, 값}, 2, 3은 글로벌 슬롯 {1, 번호}다.
-    alias slot_global = or(g_clear, slot_is_index, trap_step)
-    slot.select[0] <- or(spill_gather, fill_wait, unsave_hole, slot_is_index)
-    slot.select[1] <- slot_global
-    slot.option[0] <- ring_add.sum
-    slot.option[1] <- gather_ring.sum
-    slot.option[2] <- minus_one.sum
-    slot.option[3] <- index.out
-    r1_slot[0..8] <- slot.selected
-    r1_slot[8] <- slot_global
-    w_slot[0..8] <- slot.selected
-    w_slot[8] <- slot_global
-    r1_physical <- or(spill_gather, pop_read, pop_hole, unsave_hole, and(save_request, phase_global), step4)
-
-    // 내부 쓰기: GROW/G_CLEAR는 0, PUSH/SAVE는 hole 값, POP은 y, FILL은 라인의 octa, UNSAVE는 메모리 값, TRAP은 rJ.
-    w_en <- or(
-        grow,
-        hole_commit,
-        and(pop_commit, pop_writes_hole),
-        and(fill_wait, res_ok),
-        and(g_clear, g_above),
-        and(unsave_done, phase_global),
-        step5,
-    )
-    data.select[0] <- or(hole_commit, fill_wait, unsave_wait)
-    data.select[1] <- or(pop_commit, unsave_wait)
-    data.select[2] <- or(trap_step, fill_wait)
-    rJ -> data.option[4]
-    data.option[0] <- 0
-    data.option[1][0..8] <- offset.selected
-    { data.option[1][8..WORD_SIZE] } <= 0
-    y.out -> data.option[2]
-    mem_read_data -> data.option[3]
-    line_word.selected -> data.option[5]
-    data.selected -> w_data
-
-    // POP 값과 hole 내용
-    y_source.select <- and(or(x[0..8]), x_at_most_l)
-    y_source.option[0] <- 0
-    y_source.option[1] <- r1_data
-    y.w_en <- and(pop_read, read_ok)
-    y_source.selected -> y.in
-    k.w_en <- and(or(pop_hole, unsave_hole), read_ok)
-    k.in <- [ r1_data[0..8] ]
-
-    // PUSH: 칸 수 = X+1 또는 L. SAVE: L. POP: k+1.
-    increment_source.select <- pop
-    increment_source.option[0] <- x
-    increment_source.option[1] <- k.out
-    increment_source.selected -> increment.a
+    // PUSH: 칸 수 = X+1 또는 L(X >= G). SAVE의 hole: L.
+    x -> increment.a
     increment.b <- 0
     increment.c_in <- 1
-    increment.c_out -> OPENED
-    count.select <- hole_path
-    count.option[0] <- increment.sum
-    count.option[1] <- rL
-
-    l_increment.a <- rL
+    push_count.select <- push_global
+    push_count.option[0][0..8] <- increment.sum
+    push_count.option[0][8] <- increment.c_out
+    push_count.option[1][0..8] <- lp.out
+    push_count.option[1][8] <- 0
+    lp.out -> l_increment.a
     l_increment.b <- 0
     l_increment.c_in <- 1
     l_increment.c_out -> OPENED
-    l_subtract.a <- rL
-    l_subtract.b <- not(count.selected)
+    lp.out -> l_subtract.a
+    l_subtract.b <- not([ push_count.selected[0..8] ])
     l_subtract.c_in <- 1
     l_subtract.c_out -> OPENED
 
-    // POP의 새 L = min(k + (X<=L ? X : L+1), G)
+    // POP의 새 L = min(k + (X<=L ? X : L+1), G). UNSAVE는 X=0(디코더가 확인)이므로 min(k, G)다.
     pop_x.select <- x_at_most_l
     pop_x.option[0] <- l_increment.sum
     pop_x.option[1] <- x
@@ -587,74 +598,329 @@ wire StackControl {
     pop_x.selected -> pop_sum.b
     pop_sum.c_in <- 0
     pop_sum.sum -> pop_vs_g.a
-    pop_vs_g.b <- not(rG)
+    pop_vs_g.b <- not(gp.out)
     pop_vs_g.c_in <- 1
     pop_vs_g.sum -> OPENED
     pop_l.select <- or(pop_sum.c_out, pop_vs_g.c_out)
     pop_l.option[0] <- pop_sum.sum
-    pop_l.option[1] <- rG
+    pop_l.option[1] <- gp.out
     k.out -> k_vs_l.a
     k_vs_l.b <- not(pop_l.selected)
     k_vs_l.c_in <- 1
     k_vs_l.sum -> OPENED
+    alias pop_writes_hole = not(k_vs_l.c_out)
+    k.out -> k_plus_one.a
+    k_plus_one.b <- 0
+    k_plus_one.c_in <- 1
 
-    // SAVE: 글로벌 G..255, 번호 0..6, 번호 23..27, (rG,rA) 순서로 저장한다.
-    // UNSAVE: (rG,rA), 번호 27..23, 번호 6..0, 글로벌 255..G 순서로 읽는다.
-    { index_step.b[0..8] } <= unsave
-    index_step.a <- index.out
-    index_step.c_in <- not(unsave)
-    index_step.c_out -> OPENED
-    alias index_to_g = and(save_flush, pending_zero)
-    alias index_to_23 = and(save_done, phase_special, index_6)
-    alias index_to_6 = and(unsave_done, phase_special, index_23)
-    alias index_to_27 = and(unsave_done, phase_pack)
-    index_source.select[0] <- or(index_to_g, index_to_6, unsave_hole)
-    index_source.select[1] <- or(index_to_23, index_to_6, trap_enter)
-    index_source.select[2] <- or(index_to_27, unsave_hole, trap_enter)
-    index_source.option[6] <- 0
-    index_source.option[0] <- index_step.sum
-    index_source.option[1] <- rG
-    index_source.option[2] <- 23
-    index_source.option[3] <- 6
-    index_source.option[4] <- 27
-    index_source.option[5] <- [ r1_data[0..8] ]
-    index_source.selected -> index.in
-    index.w_en <- or(index_to_g, save_done, unsave_done, and(unsave_hole, read_ok), and(unsave_locals, not(index_zero)), trap_enter, and(trap_step, trap_ready))
+    // rO를 옮길 칸 수. 0: PUSH, 1: SAVE의 hole(L), 2: POP(k+1)
+    o_count.select[0] <- save_hole
+    o_count.select[1] <- pop_commit
+    o_count.option[0] <- push_count.selected
+    o_count.option[1][0..8] <- lp.out
+    o_count.option[1][8] <- 0
+    o_count.option[2][0..8] <- k_plus_one.sum
+    o_count.option[2][8] <- k_plus_one.c_out
+    o_count.option[3] <- 0
 
-    phase.w_en <- or(
-        index_to_g,
-        and(save_done, phase_global, index_max),
-        and(save_done, phase_special, index_27),
-        unsave_base,
-        index_to_27,
-        and(unsave_done, phase_special, index_zero),
-        and(unsave_hole, read_ok),
+    // 쓸 L. 0: L+1(GROW), 1: L-칸 수(PUSH), 2: pop_l(POP·UNSAVE), 3: 0(SAVE의 hole)
+    l_value.select[0] <- or(push_commit, save_hole)
+    l_value.select[1] <- or(pop_commit, unsave_commit, save_hole)
+    l_value.option[0] <- l_increment.sum
+    l_value.option[1] <- l_subtract.sum
+    l_value.option[2] <- pop_l.selected
+    l_value.option[3] <- 0
+
+    // 저장된 G가 32보다 작으면 32로 복원한다.
+    g_load.select <- or(resp_word[61..64])
+    g_load.option[0] <- 32
+    g_load.option[1] <- [ resp_word[56..64] ]
+    // 쓸 G. 0: PUT 값, 1: UNSAVE의 저장값, 2: 지금 G(SAVE의 (rG,rA) 묶음)
+    g_value.select[0] <- unsave_put
+    g_value.select[1] <- save_store
+    g_value.option[0] <- [ value[0..8] ]
+    g_value.option[1] <- g_load.selected
+    g_value.option[2] <- gp.out
+    g_value.option[3] <- gp.out
+
+    // ---- 진행 ----
+    // 읽기 칸은 넘긴 칸의 레지스터 쓰기가 남았으면 끝날 때까지 기다린다.
+    // 특수 레지스터 읽기는 실행 유닛이 앞 칸의 값을 받는 클록과 겹치지 않게 한다(버스 번호가 하나다).
+    alias read_state = or(spill_read, pop_read, pop_hole, and(save_store, phase_global), unsave_hole, step2, step4)
+    alias special_state = and(save_store, not(phase_global))
+    alias phase_global = not(or(phase.out[0..2]))
+    alias phase_special = phase.out[0]
+    alias phase_pack = phase.out[1]
+    alias blocked = or(and(read_state, dirty.out, not(drain)), and(special_state, exec_reading_special))
+    alias go = and(exec_free, not(blocked))
+    alias issuing = or(
+        grow, spill_read, spill_write, push_commit, pop_read, pop_hole, fill_read, fill_write, pop_commit,
+        and(g_clear, index_below_g), g_commit, save_hole, save_store, save_commit,
+        unsave_base, unsave_read, unsave_put, unsave_hole, unsave_commit, trap_step, retry_state,
     )
-    phase.in[0] <- or(and(save_done, phase_global), index_to_27, unsave_hole)
-    phase.in[1] <- or(and(save_done, phase_special), unsave_base)
+    issue <- and(issuing, go)
 
-    // SAVE 저장 데이터: 글로벌은 읽기 포트 1, 특수 레지스터는 버스, 마지막 칸은 (rG,rA).
-    // spill 데이터는 mem_line_data(words)로 나간다.
-    store_source.select[0] <- and(save_request, phase_special)
-    store_source.select[1] <- and(save_request, phase_pack)
-    store_source.option[0] <- r1_data
-    store_source.option[1] <- special_data
-    store_source.option[2][0..56] <- special_data[0..56]
-    store_source.option[2][56..WORD_SIZE] <- rG
-    // 값이 최신인 클록에 save_word에 받아 두고, 메모리 요청은 그 다음 클록부터 save_word로 한다.
-    // 레지스터·특수 레지스터 읽기의 valid가 같은 클록의 메모리 요청으로 이어지지 않는다.
-    alias save_arm = and(save_request, save_ready, not(save_armed.out))
-    save_word.w_en <- save_arm
-    store_source.selected -> save_word.in
-    save_word.out -> mem_write_data
-    save_armed.w_en <- 1
-    save_armed.in <- and(save_request, or(save_armed.out, save_ready), not(and(save_armed.out, mem_ready)))
+    // 칸별 진행
+    alias e_start = and(idle, start)
+    alias e_grow = and(grow, go)
+    alias e_check = check
+    alias e_spill_read = and(spill_read, go)
+    alias e_spill_write = and(spill_write, go)
+    alias e_push = and(push_commit, go)
+    alias e_pop_read = and(pop_read, go)
+    alias e_pop_base = pop_base
+    alias e_pop_hole = and(pop_hole, go)
+    alias e_pop_wait = and(pop_wait, drain)
+    alias e_fill_read = and(fill_read, go)
+    alias e_fill_wait = and(fill_wait, drain)
+    alias e_fill_write = and(fill_write, go)
+    alias e_pop_commit = and(pop_commit, go)
+    alias e_g_clear = and(g_clear, index_below_g, go)
+    alias e_g_done = and(g_clear, not(index_below_g))
+    alias e_g_commit = and(g_commit, go)
+    alias e_save_hole = and(save_hole, go)
+    alias e_save_flush = save_flush
+    alias e_save_store = and(save_store, go)
+    alias e_save_commit = and(save_commit, go)
+    alias e_unsave_base = and(unsave_base, go)
+    alias e_unsave_read = and(unsave_read, go)
+    alias e_unsave_wait = and(unsave_wait, drain)
+    alias e_unsave_put = and(unsave_put, go)
+    alias e_unsave_hole = and(unsave_hole, go)
+    alias e_unsave_hwait = and(unsave_hwait, drain)
+    alias e_unsave_locals = unsave_locals
+    alias e_unsave_commit = and(unsave_commit, go)
+    alias e_trap = and(trap_step, go)
+    alias e_retry = and(retry_state, go)
 
-    special_index.select[0] <- and(phase_pack, not(trap_step))
+    // 다음 상태
+    alias fill_done = and(e_fill_write, fill_last)
+    alias to_grow = and(e_start, or(need_grow, hole_path))
+    alias to_check = e_grow
+    alias to_spill_read = or(and(e_check, ring_full), and(e_save_flush, not(pending_zero)))
+    alias to_spill_write = and(e_spill_read, spill_last)
+    alias to_push_commit = or(
+        and(e_start, push, not(need_grow), not(push_global)),
+        and(e_check, not(ring_full), push_global),
+        and(e_spill_write, push_global),
+    )
+    alias to_pop_read = and(e_start, pop)
+    alias to_pop_base = e_pop_read
+    alias to_pop_hole = or(and(e_pop_base, not(pending_zero)), and(fill_done, not(unsave)))
+    alias to_pop_wait = e_pop_hole
+    alias to_fill_read = or(
+        and(e_pop_base, pending_zero),
+        and(e_pop_wait, hole_needs_fill),
+        and(e_unsave_put, phase_global, index_at_g),
+        and(e_unsave_locals, not(index_zero)),
+    )
+    alias to_fill_wait = e_fill_read
+    alias to_fill_write = e_fill_wait
+    alias to_pop_commit = and(e_pop_wait, not(hole_needs_fill))
+    alias to_g_clear = and(e_start, put_g)
+    alias to_g_commit = e_g_done
+    alias to_save_hole = or(and(e_check, not(ring_full), save), and(e_spill_write, save, lp_nonzero))
+    alias to_save_flush = or(e_save_hole, and(e_spill_write, save, not(lp_nonzero)))
+    alias to_save_store = and(e_save_flush, pending_zero)
+    alias to_save_commit = and(e_save_store, phase_pack)
+    alias to_unsave_base = and(e_start, unsave)
+    alias to_unsave_read = or(e_unsave_base, and(e_unsave_put, not(and(phase_global, index_at_g))))
+    alias to_unsave_wait = e_unsave_read
+    alias to_unsave_put = e_unsave_wait
+    alias to_unsave_hole = and(fill_done, unsave, phase_global)
+    alias to_unsave_hwait = e_unsave_hole
+    alias to_unsave_locals = or(e_unsave_hwait, and(fill_done, unsave, not(phase_global)))
+    alias to_unsave_commit = and(e_unsave_locals, index_zero)
+    alias to_trap = and(e_start, trap)
+    alias to_retry = or(and(e_check, not(ring_full), not(hole_path)), and(e_spill_write, not(hole_path)))
+    alias to_idle = or(e_push, e_pop_commit, e_g_commit, e_save_commit, e_unsave_commit, and(e_trap, step6), e_retry)
+
+    state.w_en <- or(
+        to_grow, to_check, to_spill_read, to_spill_write, to_push_commit, to_pop_read, to_pop_base, to_pop_hole,
+        to_pop_wait, to_fill_read, to_fill_wait, to_fill_write, to_pop_commit, to_g_clear, to_g_commit,
+        to_save_hole, to_save_flush, to_save_store, to_save_commit, to_unsave_base, to_unsave_read, to_unsave_wait,
+        to_unsave_put, to_unsave_hole, to_unsave_hwait, to_unsave_locals, to_unsave_commit, to_trap, to_retry, to_idle,
+    )
+    state.in[0] <- or(to_grow, to_spill_read, to_push_commit, to_pop_base, to_pop_wait, to_fill_wait, to_pop_commit, to_g_commit, to_save_flush, to_save_commit, to_unsave_read, to_unsave_put, to_unsave_hwait, to_unsave_commit, to_retry)
+    state.in[1] <- or(to_check, to_spill_read, to_pop_read, to_pop_base, to_fill_read, to_fill_wait, to_g_clear, to_g_commit, to_save_store, to_save_commit, to_unsave_wait, to_unsave_put, to_unsave_locals, to_unsave_commit)
+    state.in[2] <- or(to_spill_write, to_push_commit, to_pop_read, to_pop_base, to_fill_write, to_pop_commit, to_g_clear, to_g_commit, to_unsave_base, to_unsave_read, to_unsave_wait, to_unsave_put, to_trap, to_retry)
+    state.in[3] <- or(to_pop_hole, to_pop_wait, to_fill_read, to_fill_wait, to_fill_write, to_pop_commit, to_g_clear, to_g_commit, to_unsave_hole, to_unsave_hwait, to_unsave_locals, to_unsave_commit, to_trap, to_retry)
+    state.in[4] <- or(to_save_hole, to_save_flush, to_save_store, to_save_commit, to_unsave_base, to_unsave_read, to_unsave_wait, to_unsave_put, to_unsave_hole, to_unsave_hwait, to_unsave_locals, to_unsave_commit, to_trap, to_retry)
+
+    // ---- 예정 값 ----
+    // L: 시작은 지금 rL, GROW는 L+1, SAVE의 hole은 0
+    l_next.select[0] <- e_grow
+    l_next.select[1] <- e_start
+    l_next.option[0] <- 0
+    l_next.option[1] <- l_increment.sum
+    l_next.option[2] <- rL
+    l_next.option[3] <- rL
+    lp.w_en <- or(e_start, e_grow, e_save_hole)
+    l_next.selected -> lp.in
+    // G: 시작은 지금 rG, UNSAVE의 (rG,rA)는 저장값
+    g_next.select <- e_start
+    g_next.option[0] <- g_load.selected
+    g_next.option[1] <- rG
+    gp.w_en <- or(e_start, and(e_unsave_put, phase_pack))
+    g_next.selected -> gp.in
+    // rO/8: 시작은 지금 rO, SAVE의 hole은 + L
+    o9.out -> o_hole.a
+    o_hole.b[0..8] <- lp.out
+    o_hole.b[8] <- 0
+    o_hole.c_in <- 0
+    o_hole.c_out -> OPENED
+    o_next.select <- e_start
+    o_next.option[0] <- o_hole.sum
+    o_next.option[1] <- [ rO[3..12] ]
+    o9.w_en <- or(e_start, e_save_hole)
+    o_next.selected -> o9.in
+    // rS/8: spill +n, fill -m, SAVE 저장 +1, UNSAVE 시작 ($Z/8)+1, UNSAVE 읽기 -1
+    // 0: 1, 1: spill 칸 수, 2: fill 칸 수
+    s_amount.select[0] <- spill_write
+    s_amount.select[1] <- fill_read
+    s_amount.option[0] <- 1
+    s_amount.option[1] <- spill_count.selected
+    s_amount.option[2] <- fill_source.selected
+    s_amount.option[3] <- 1
+    alias s_down = or(fill_read, unsave_read, save_commit)
+    s_base.select <- unsave_base
+    s_base.option[0] <- s9.out
+    s_base.option[1] <- [ value[3..12] ]
+    s_base.selected -> s_step.a
+    s_step.b[0..3] <- xor(s_amount.selected, [ s_down, s_down, s_down ])
+    { s_step.b[3..9] } <= s_down
+    s_step.c_in <- s_down
+    s_step.c_out -> OPENED
+    s_source.select <- e_start
+    s_source.option[0] <- s_step.sum
+    s_source.option[1] <- [ rS[3..12] ]
+    s9.w_en <- or(e_start, e_spill_write, e_fill_read, e_save_store, e_unsave_base, e_unsave_read)
+    s_source.selected -> s9.in
+
+    // ---- 순번 ----
+    // gather: spill·fill에 들어갈 때와 UNSAVE의 hole을 읽기 전에 0, 칸을 넘길 때마다 +1
+    alias gather_reset = or(to_spill_read, to_fill_write, to_unsave_hole)
+    gather.w_en <- or(gather_reset, e_spill_read, e_fill_write)
+    gather.in[0] <- and(not(gather_reset), gather_step.sum[0])
+    gather.in[1] <- and(not(gather_reset), gather_step.sum[1])
+    gather.in[2] <- and(not(gather_reset), gather_step.sum[2])
+    count.w_en <- e_fill_read
+    fill_source.selected -> count.in
+    k.w_en <- or(e_pop_wait, e_unsave_hwait)
+    k.in <- [ last_rdata[0..8] ]
+    dirty.w_en <- 1
+    dirty.in <- or(and(issue, wslot), and(dirty.out, not(drain)))
+
+    // index
+    alias index_max = and(index.out[0..8])
+    alias index_zero = not(or(index.out[0..8]))
+    alias index_6 = and(not(index.out[0]), index.out[1], index.out[2], not(or(index.out[3..8])))
+    alias index_23 = and(index.out[0], index.out[1], index.out[2], not(index.out[3]), index.out[4], not(or(index.out[5..8])))
+    alias index_27 = and(index.out[0], index.out[1], not(index.out[2]), index.out[3], index.out[4], not(or(index.out[5..8])))
+    index.out -> index_vs_g.a
+    index_vs_g.b <- not(gp.out)
+    index_vs_g.c_in <- 1
+    alias index_below_g = not(index_vs_g.c_out)
+    alias index_at_g = not(or(index_vs_g.sum[0..8]))
+    // UNSAVE는 번호를 내려가며 옮긴다.
+    alias index_down = or(e_unsave_put, e_unsave_locals)
+    { index_step.b[0..8] } <= index_down
+    index_step.a <- index.out
+    index_step.c_in <- not(index_down)
+    index_step.c_out -> OPENED
+    start_index.select <- put_g
+    start_index.option[0] <- 0
+    start_index.option[1] <- [ value[0..8] ]
+    // 0: ±1, 1: 시작(PUT rG는 값, TRAP은 0), 2: G, 3: 23, 4: 27, 5: 6, 6: 방금 받은 hole 값
+    alias to_23 = and(e_save_store, phase_special, index_6)
+    alias to_6 = and(e_unsave_put, phase_special, index_23)
+    index_source.select[0] <- or(e_start, to_23, to_6)
+    index_source.select[1] <- or(to_save_store, to_23, e_unsave_hwait)
+    index_source.select[2] <- or(and(e_unsave_put, phase_pack), to_6, e_unsave_hwait)
+    index_source.option[0] <- index_step.sum
+    index_source.option[1] <- start_index.selected
+    index_source.option[2] <- gp.out
+    index_source.option[3] <- 23
+    index_source.option[4] <- 27
+    index_source.option[5] <- 6
+    index_source.option[6] <- [ last_rdata[0..8] ]
+    index_source.option[7] <- 0
+    index.w_en <- or(
+        e_start, to_save_store, e_save_store, e_unsave_put, e_unsave_hwait,
+        and(e_unsave_locals, not(index_zero)), e_g_clear, e_trap,
+    )
+    index_source.selected -> index.in
+
+    // phase. SAVE: 글로벌 G..255 -> 특수 레지스터 0..6, 23..27 -> (rG,rA).
+    // UNSAVE: (rG,rA) -> 특수 레지스터 27..23, 6..0 -> 글로벌 255..G -> hole -> 로컬(phase 1).
+    phase.w_en <- or(
+        to_save_store,
+        and(e_save_store, phase_global, index_max),
+        and(e_save_store, phase_special, index_27),
+        e_unsave_base,
+        and(e_unsave_put, phase_pack),
+        and(e_unsave_put, phase_special, index_zero),
+        e_unsave_hwait,
+    )
+    phase.in[0] <- or(and(e_save_store, phase_global), and(e_unsave_put, phase_pack), e_unsave_hwait)
+    phase.in[1] <- or(and(e_save_store, phase_special), e_unsave_base)
+
+    // ---- 넘길 칸 ----
+    alias wslot = or(
+        grow, push_commit, and(pop_commit, pop_writes_hole), fill_write, g_clear, save_hole,
+        and(unsave_put, phase_global), step5,
+    )
+    alias const_state = or(grow, push_commit, save_hole, g_clear, step0, step1, step3, step5, step6, unsave_base)
+    step[F_RD] <- read_state
+    step[F_SRD] <- special_state
+    step[F_VAL] <- or(and(save_store, phase_special), and(save_store, phase_pack), fill_write)
+    step[F_VAL+1] <- or(const_state, and(save_store, phase_pack), pop_commit)
+    step[F_VAL+2] <- or(unsave_put, fill_write, pop_commit)
+    step[F_CAPY] <- pop_read
+    step[F_YZERO] <- not(and(or(x[0..8]), x_at_most_l))
+    step[F_CAPW] <- spill_read
+    step[F_LANE..F_LANE+2] <- lane.sum
+    step[F_WSLOT] <- wslot
+    step[F_SLOT..F_SLOT+9] <- slot.selected
+    step[F_SWR] <- or(and(unsave_put, not(phase_global)), and(trap_step, not(step5)))
+    step[F_SIDX..F_SIDX+5] <- special_index.selected
+    step[F_MEM] <- or(spill_write, fill_read, save_store, unsave_read)
+    step[F_STORE] <- or(spill_write, save_store)
+    step[F_LINE] <- or(spill_write, fill_read)
+    // 쓰기 마스크: 라인 안 위치 p .. p+spill_count-1
+    alias end0 = spill_end.sum[0]
+    alias end1 = spill_end.sum[1]
+    alias end2 = spill_end.sum[2]
+    step[F_MASK] <- or(end0, end1, end2)
+    step[F_MASK+1] <- and(or(p0, p1), or(end1, end2))
+    step[F_MASK+2] <- and(p1, or(end2, and(end0, end1)))
+    step[F_MASK+3] <- and(p0, p1, end2)
+    step[F_ADDRNEW] <- or(fill_read, unsave_read)
+    step[F_WSNOW] <- or(fill_read, unsave_base, unsave_read)
+    step[F_WSRESP] <- or(spill_write, save_store)
+    step[F_SVAL] <- unsave_base
+    step[F_SDOWN] <- s_down
+    step[F_SAMT..F_SAMT+3] <- s_amount.selected
+    step[F_WO] <- or(push_commit, pop_commit, save_hole, save_commit, unsave_commit)
+    step[F_OFROMS] <- or(save_commit, unsave_commit)
+    step[F_ODOWN] <- pop_commit
+    step[F_OCNT..F_OCNT+9] <- o_count.selected
+    step[F_WL] <- or(grow, push_commit, pop_commit, save_hole, unsave_commit)
+    step[F_LVAL..F_LVAL+8] <- l_value.selected
+    step[F_WG] <- or(g_commit, and(unsave_put, phase_pack))
+    step[F_GVAL..F_GVAL+8] <- g_value.selected
+    step[F_WJ] <- push_commit
+    step[F_SAVEW] <- save_commit
+    step[F_RETIRE] <- or(push_commit, pop_commit, g_commit, save_commit, unsave_commit, step6)
+    step[F_RETRY] <- retry_state
+
+    // 특수 레지스터 번호. 0: index, 1: rA(21), 2: TRAP 단계별 번호
+    special_index.select[0] <- or(and(save_store, phase_pack), and(unsave_put, phase_pack))
     special_index.select[1] <- trap_step
     special_index.option[0] <- [ index.out[0..5] ]
-    special_index.option[1] <- 21  // rA
+    special_index.option[1] <- 21
     special_index.option[2] <- trap_register.selected
+    special_index.option[3] <- trap_register.selected
     trap_register.select <- [ index.out[0..3] ]
     trap_register.option[0] <- 28  // rWW
     trap_register.option[1] <- 29  // rXX
@@ -663,103 +929,329 @@ wire StackControl {
     trap_register.option[4] <- 7   // rBB
     trap_register.option[5] <- 7   // 이 단계는 버스를 쓰지 않는다
     trap_register.option[6] <- 15  // rK
-    // step2($Y)와 step4($255)는 읽기 포트 1의 값이 최신일 때만 진행한다.
-    alias trap_ready = or(not(or(step2, step4)), read_ok)
-    alias trap_special = and(trap_step, not(step5), trap_ready)
-    // 특수 레지스터 쓰기는 정한 클록에 번호·값을 spw_*에 받아 두고 다음 클록에 쓴다.
-    // 메모리 응답과 읽기 포트 1의 값이 같은 클록에 특수 레지스터 버스·블록 RAM 쓰기로 이어지지 않는다.
-    // 쓰기가 남은 클록에 SAVE의 읽기는 없다(SAVE는 특수 레지스터를 쓰지 않고, UNSAVE·TRAP은 버스로 읽지 않는다).
-    alias special_write_now = or(and(unsave_done, not(phase_global)), trap_special)
-    spw_en.w_en <- 1
-    spw_en.in <- special_write_now
-    { spw_sel.w_en, spw_value.w_en } <= special_write_now
-    special_index.selected -> spw_sel.in
-    special_source.selected -> spw_value.in
-    spw_en.out -> special_write
-    special_en <- or(and(save_request, not(phase_global)), spw_en.out)
-    special_sel_source.select <- spw_en.out
-    special_sel_source.option[0] <- special_index.selected
-    special_sel_source.option[1] <- spw_sel.out
-    special_sel_source.selected -> special_sel
-    spw_value.out -> special_value
+    trap_register.option[7] <- 15
 
-    // 쓸 값. 0: UNSAVE의 메모리 값, 1~5: TRAP 단계별 값.
-    special_source.select[0] <- or(step0, step2, step4, step6)
-    special_source.select[1] <- or(step1, step2, step4)
-    special_source.select[2] <- or(step3, step6)
-    special_source.option[0] <- mem_read_data
-    special_source.option[1] <- pc_next
-    special_source.option[2][0..32] <- instruction
-    { special_source.option[2][32..63] } <= 0
-    special_source.option[2][63] <- 1
-    special_source.option[3] <- r1_data  // step2: $Y, step4: $255
-    special_source.option[4] <- value    // $Z
-    special_source.option[5] <- 0
+    // 상수. 0: 0, 1: hole 값(offset), 2: PC+4, 3: #80000000<<32 | 명령어, 4: value, 5: rJ
+    const_source.select[0] <- or(push_commit, save_hole, step1, step5)
+    const_source.select[1] <- or(step0, step1)
+    const_source.select[2] <- or(step3, unsave_base, step5)
+    const_source.option[0] <- 0
+    const_source.option[1][0..8] <- offset.selected
+    { const_source.option[1][8..WORD_SIZE] } <= 0
+    const_source.option[2] <- pc_next
+    const_source.option[3][0..32] <- instruction
+    { const_source.option[3][32..63] } <= 0
+    const_source.option[3][63] <- 1
+    const_source.option[4] <- value
+    const_source.option[5] <- rJ
+    const_source.option[6] <- 0
+    const_source.option[7] <- 0
+    const_source.selected -> const_value
 
-    // 상태 레지스터 갱신
-    // UNSAVE는 X=0(디코더가 확인)이므로 pop_l = min(k, G)이 된다.
-    l_source.select[0] <- or(hole_commit, put_l)
-    l_source.select[1] <- or(pop_commit, put_l, unsave_commit)
-    l_source.option[0] <- l_increment.sum
-    l_source.option[1] <- l_subtract.sum
-    l_source.option[2] <- pop_l.selected
-    l_source.option[3] <- [ value[0..8] ]
-    l_source.selected -> rL_in
-    rL_w_en <- or(grow, hole_commit, pop_commit, and(put_l, value_below_l), unsave_commit)
+    // 읽기 번호는 읽기 칸에 있는 동안 계속 낸다. 넘기는 클록의 번호 값이 다음 클록에 나온다.
+    // TRAP의 $Y는 논리 번호라 Control이 POST 명령의 번호로 읽는다.
+    r1_physical <- and(read_state, not(step2))
+    slot.selected -> r1_slot
+    special_read <- special_state
+    special_index.selected -> special_sel
+}
 
-    // 저장된 G가 32보다 작으면 32로 복원한다.
-    g_load.select <- or(mem_read_data[61..64])
-    g_load.option[0] <- 32
-    g_load.option[1] <- [ mem_read_data[56..64] ]
-    g_source.select[0] <- g_commit
-    g_source.select[1] <- unsave_wait
-    g_source.option[0] <- minus_one.sum
-    g_source.option[1] <- [ value[0..8] ]
-    g_source.option[2] <- g_load.selected
-    g_source.selected -> rG_in
-    rG_w_en <- or(and(g_clear, g_above), g_commit, and(unsave_done, phase_pack))
+// ======== 실행 유닛 (EX 몫) ========
+// 칸을 받은 첫 클록에 읽은 값을 받아 두고, 쓸 값과 새 rO·rS, 메모리 주소를 만든다.
+seq StackExec {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub init: In<bit,1>  // 명령 시작: 진행 중인 rO·rS를 지금 값으로 채운다
+    pub issue: In<bit,1>
+    pub step: In<bit,STEP_W>
+    pub const_value: WordIn
+    pub rO: WordIn
+    pub rS: WordIn
+    pub r1_data: WordIn
+    pub special_data: WordIn
+    pub resp_word: WordIn
+    pub resp_line: In<bit,256>
+    pub commit_free: In<bit,1>
 
-    // rO에 8*칸 수를 더하거나 뺀다. SAVE/UNSAVE 완료에서는 rS와 같아진다.
-    o_count.select <- pop
-    o_count.option[0] <- count.selected
-    o_count.option[1] <- not(count.selected)
-    rO -> o_add.a
-    { o_add.b[0..3] } <= pop
-    o_add.b[3..11] <- o_count.selected
-    { o_add.b[11..WORD_SIZE] } <= pop
-    o_add.c_in <- pop
-    o_add.c_out -> OPENED
-    o_source.select <- or(save_commit, unsave_commit)
-    o_source.option[0] <- o_add.sum
-    o_source.option[1] <- rS
-    o_source.selected -> rO_in
-    rO_w_en <- or(hole_commit, pop_commit, save_commit, unsave_commit)
+    pub busy: Out<bit,1>
+    pub free: Out<bit,1>
+    pub pass: Out<bit,1>
+    pub step_out: Out<bit,STEP_W>
+    pub value: WordOut
+    pub address: WordOut
+    pub snew: WordOut
+    pub onew: WordOut
+    pub words: Out<bit,256>
+    pub last_rdata: WordOut
+    pub reading_special: Out<bit,1>
+    pub special_read: Out<bit,1>
+    pub special_sel: Out<bit,5>
 
-    // rS는 8 × 칸 수만큼 움직인다. spill/fill은 묶은 칸 수, 나머지는 1칸.
-    // UNSAVE 시작에서는 정렬한 $Z + 8이 된다.
-    alias s_down = or(fill_address, unsave_address, save_commit)
-    s_amount.select[0] <- spill_wait
-    s_amount.select[1] <- fill_address
-    s_amount.option[0] <- 1
-    s_amount.option[1] <- spill_count.selected
-    s_amount.option[2] <- fill_source.selected
-    s_base.select <- unsave_base
-    s_base.option[0] <- rS
+    mut valid: reg::ValueReg<1>
+    mut st: reg::ValueReg<STEP_W>
+    mut cst: reg::ValueReg<WORD_SIZE>
+    mut got: reg::ValueReg<1>  // 첫 클록을 지났다(읽은 값을 받아 두었다)
+    mut rdata: reg::ValueReg<WORD_SIZE>
+    mut sdata: reg::ValueReg<WORD_SIZE>
+    mut line: [reg::ValueReg<WORD_SIZE>; 4]  // spill로 내보낼 라인의 octa
+    mut y: reg::ValueReg<WORD_SIZE>  // POP이 hole로 옮길 값
+    mut o64: reg::ValueReg<WORD_SIZE>  // 진행 중인 rO
+    mut s64: reg::ValueReg<WORD_SIZE>  // 진행 중인 rS
+    r1_now: Mux<2,WORD_SIZE>
+    special_now: Mux<2,WORD_SIZE>
+    lane_select: Decoder<2,4>
+    line_word: Mux<4,WORD_SIZE>
+    value_source: Mux<8,WORD_SIZE>
+    y_source: Mux<2,WORD_SIZE>
+    s_base: Mux<2,WORD_SIZE>
+    s_add: Adder<WORD_SIZE>
+    o_add: Adder<WORD_SIZE>
+    o_source: Mux<2,WORD_SIZE>
+    address_source: Mux<2,WORD_SIZE>
+    s_load: Mux<2,WORD_SIZE>
+    o_load: Mux<2,WORD_SIZE>
+}
+
+wire StackExec {
+    clock => { valid.clock, st.clock, cst.clock, got.clock, rdata.clock, sdata.clock, line[0..4].clock, y.clock, o64.clock, s64.clock }
+    reset => { valid.reset, st.reset, cst.reset, got.reset, rdata.reset, sdata.reset, line[0..4].reset, y.reset, o64.reset, s64.reset }
+
+    alias first = and(valid.out, not(got.out))
+    pass <- and(valid.out, commit_free)
+    free <- or(not(valid.out), commit_free)
+    valid.out -> busy
+    valid.w_en <- 1
+    valid.in <- or(issue, and(valid.out, not(commit_free)))
+    { st.w_en, cst.w_en } <= issue
+    step -> st.in
+    const_value -> cst.in
+    got.w_en <- 1
+    got.in <- and(valid.out, not(commit_free), or(got.out, first))
+    st.out -> step_out
+
+    // 읽은 값은 칸을 받은 첫 클록에 나온다. 완료 유닛을 기다리는 동안은 받아 둔 값을 쓴다.
+    rdata.w_en <- and(first, st.out[F_RD])
+    r1_data -> rdata.in
+    sdata.w_en <- and(first, st.out[F_SRD])
+    special_data -> sdata.in
+    r1_now.select <- first
+    r1_now.option[0] <- rdata.out
+    r1_now.option[1] <- r1_data
+    special_now.select <- first
+    special_now.option[0] <- sdata.out
+    special_now.option[1] <- special_data
+    rdata.out -> last_rdata
+    // 특수 레지스터 값은 블록 RAM 출력과 직접 레지스터 선택이 같은 번호여야 하므로 첫 클록에 번호를 다시 낸다.
+    reading_special <- and(first, st.out[F_SRD])
+    special_read <- and(first, st.out[F_SRD])
+    special_sel <- [ st.out[F_SIDX..F_SIDX+5] ]
+
+    // 쓸 값. 0: 레지스터, 1: 특수 레지스터, 2: 상수, 3: (rG,rA), 4: 응답 워드, 5: 응답 라인의 octa, 6: y
+    st.out[F_LANE..F_LANE+2] -> lane_select.in
+    line_word.select <- [ st.out[F_LANE..F_LANE+2] ]
+    line_word.option[0] <- resp_line[0..64]
+    line_word.option[1] <- resp_line[64..128]
+    line_word.option[2] <- resp_line[128..192]
+    line_word.option[3] <- resp_line[192..256]
+    value_source.select <- [ st.out[F_VAL..F_VAL+3] ]
+    value_source.option[0] <- r1_now.selected
+    value_source.option[1] <- special_now.selected
+    value_source.option[2] <- cst.out
+    value_source.option[3][0..56] <- special_now.selected[0..56]
+    value_source.option[3][56..WORD_SIZE] <- [ st.out[F_GVAL..F_GVAL+8] ]
+    value_source.option[4] <- resp_word
+    value_source.option[5] <- line_word.selected
+    value_source.option[6] <- y.out
+    value_source.option[7] <- 0
+    value_source.selected -> value
+
+    // POP의 y, spill 라인의 octa
+    y_source.select <- st.out[F_YZERO]
+    y_source.option[0] <- r1_now.selected
+    y_source.option[1] <- 0
+    y.w_en <- and(pass, st.out[F_CAPY])
+    y_source.selected -> y.in
+    line[0].w_en <- and(pass, st.out[F_CAPW], lane_select.out[0])
+    line[1].w_en <- and(pass, st.out[F_CAPW], lane_select.out[1])
+    line[2].w_en <- and(pass, st.out[F_CAPW], lane_select.out[2])
+    line[3].w_en <- and(pass, st.out[F_CAPW], lane_select.out[3])
+    r1_now.selected => { line[0..4].in }
+    words[0..64] <- line[0].out
+    words[64..128] <- line[1].out
+    words[128..192] <- line[2].out
+    words[192..256] <- line[3].out
+
+    // 새 rS = 기준 ± 8 × 칸 수. UNSAVE 시작의 기준은 8로 정렬한 $Z다.
+    alias s_down = st.out[F_SDOWN]
+    s_base.select <- st.out[F_SVAL]
+    s_base.option[0] <- s64.out
     { s_base.option[1][0..3] } <= 0
-    s_base.option[1][3..WORD_SIZE] <- [ value[3..WORD_SIZE] ]
+    s_base.option[1][3..WORD_SIZE] <- [ cst.out[3..WORD_SIZE] ]
     s_base.selected -> s_add.a
     { s_add.b[0..3] } <= s_down
-    s_add.b[3..6] <- xor(s_amount.selected, [ s_down, s_down, s_down ])
+    s_add.b[3..6] <- xor([ st.out[F_SAMT..F_SAMT+3] ], [ s_down, s_down, s_down ])
     { s_add.b[6..WORD_SIZE] } <= s_down
     s_add.c_in <- s_down
     s_add.c_out -> OPENED
-    s_add.sum -> rS_in
-    s_add.sum -> save_address
-    rS_w_en <- or(and(spill_wait, res_ok), fill_address, save_done, unsave_base, unsave_address)
+    s_add.sum -> snew
+    // 새 rO = rO ± 8 × 칸 수, 또는 rS(SAVE·UNSAVE 완료)
+    alias o_down = st.out[F_ODOWN]
+    o64.out -> o_add.a
+    { o_add.b[0..3] } <= o_down
+    o_add.b[3..12] <- xor([ st.out[F_OCNT..F_OCNT+9] ], [ o_down, o_down, o_down, o_down, o_down, o_down, o_down, o_down, o_down ])
+    { o_add.b[12..WORD_SIZE] } <= o_down
+    o_add.c_in <- o_down
+    o_add.c_out -> OPENED
+    o_source.select <- st.out[F_OFROMS]
+    o_source.option[0] <- o_add.sum
+    o_source.option[1] <- s64.out
+    o_source.selected -> onew
+    address_source.select <- st.out[F_ADDRNEW]
+    address_source.option[0] <- s64.out
+    address_source.option[1] <- s_add.sum
+    address_source.selected -> address
 
-    mem_valid <- or(spill_request, fill_request, and(save_request, save_armed.out), unsave_request)
-    mem_store <- or(spill_request, save_request)
-    mem_line <- or(spill_request, fill_request)
-    // fill은 마지막 칸을 쓸 때까지 응답 라인을 붙잡아 둔다.
-    mem_res_ready <- and(or(spill_wait, and(fill_wait, or(fill_last, mem_error)), save_wait, unsave_wait), mem_res_valid)
+    s_load.select <- init
+    s_load.option[0] <- s_add.sum
+    s_load.option[1] <- rS
+    s64.w_en <- or(init, and(pass, or(st.out[F_WSNOW], st.out[F_WSRESP])))
+    s_load.selected -> s64.in
+    o_load.select <- init
+    o_load.option[0] <- o_source.selected
+    o_load.option[1] <- rO
+    o64.w_en <- or(init, and(pass, st.out[F_WO]))
+    o_load.selected -> o64.in
+}
+
+// ======== 완료 유닛 (POST 몫) ========
+// 칸을 받은 첫 클록에 레지스터 칸·특수 레지스터·rL·rO·rG와 응답이 필요 없는 rS를 쓴다.
+// 메모리 칸은 요청이 받아들여지고 응답이 올 때까지 머문다(락). spill·SAVE의 rS는 응답이 성공한 뒤 쓴다.
+seq StackCommit {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub pass: In<bit,1>
+    pub step: In<bit,STEP_W>
+    pub value: WordIn
+    pub address: WordIn
+    pub snew: WordIn
+    pub onew: WordIn
+    pub words: In<bit,256>
+    pub mem_ready: In<bit,1>
+    pub mem_res_valid: In<bit,1>
+    pub mem_error: In<bit,1>
+    pub mem_read_data: WordIn
+    pub mem_line_read: In<bit,256>
+
+    pub busy: Out<bit,1>
+    pub free: Out<bit,1>
+    pub resp_word: WordOut
+    pub resp_line: Out<bit,256>
+    pub w_en: Out<bit,1>
+    pub w_slot: Out<bit,9>
+    pub w_data: WordOut
+    pub special_write: Out<bit,1>
+    pub special_sel: Out<bit,5>
+    pub special_value: WordOut
+    pub rG_in: Out<bit,8>
+    pub rG_w_en: Out<bit,1>
+    pub rL_in: Out<bit,8>
+    pub rL_w_en: Out<bit,1>
+    pub rO_in: WordOut
+    pub rO_w_en: Out<bit,1>
+    pub rS_in: WordOut
+    pub rS_w_en: Out<bit,1>
+    pub retry: Out<bit,1>
+    pub retire: Out<bit,1>
+    pub push_retire: Out<bit,1>
+    pub save_write: Out<bit,1>
+    pub save_address: WordOut
+    pub access_fault: Out<bit,1>
+    pub mem_valid: Out<bit,1>
+    pub mem_store: Out<bit,1>
+    pub mem_address: WordOut
+    pub mem_write_data: WordOut
+    pub mem_res_ready: Out<bit,1>
+    pub mem_line: Out<bit,1>
+    pub mem_line_mask: Out<bit,4>
+    pub mem_line_data: Out<bit,256>
+
+    mut valid: reg::ValueReg<1>
+    mut st: reg::ValueReg<STEP_W>
+    mut val: reg::ValueReg<WORD_SIZE>
+    mut addr: reg::ValueReg<WORD_SIZE>
+    mut sn: reg::ValueReg<WORD_SIZE>
+    mut on: reg::ValueReg<WORD_SIZE>
+    mut started: reg::ValueReg<1>  // 첫 클록을 지났다(쓰기를 했다)
+    mut accepted: reg::ValueReg<1>  // 메모리 요청이 받아들여졌다
+    mut rline: reg::ValueReg<256>
+    mut rword: reg::ValueReg<WORD_SIZE>
+}
+
+wire StackCommit {
+    clock => { valid.clock, st.clock, val.clock, addr.clock, sn.clock, on.clock, started.clock, accepted.clock, rline.clock, rword.clock }
+    reset => { valid.reset, st.reset, val.reset, addr.reset, sn.reset, on.reset, started.reset, accepted.reset, rline.reset, rword.reset }
+
+    // 실행 유닛이 쓰는 필드(읽기·값 선택·새 rO/rS 계산)
+    st.out[F_RD..F_WSLOT, F_ADDRNEW, F_SVAL..F_WO, F_OFROMS..F_WL] -> OPENED
+    alias is_mem = st.out[F_MEM]
+    alias first = and(valid.out, not(started.out))
+    alias request = and(valid.out, is_mem, not(accepted.out))
+    alias accept = and(request, mem_ready)
+    alias response = and(valid.out, is_mem, accepted.out, mem_res_valid)
+    alias response_ok = and(response, not(mem_error))
+    alias done = or(and(valid.out, not(is_mem)), response_ok)
+    valid.out -> busy
+    free <- or(not(valid.out), done)
+    valid.w_en <- 1
+    valid.in <- or(pass, and(valid.out, not(done)))
+    { st.w_en, val.w_en, addr.w_en, sn.w_en, on.w_en } <= pass
+    step -> st.in
+    value -> val.in
+    address -> addr.in
+    snew -> sn.in
+    onew -> on.in
+    started.w_en <- 1
+    started.in <- and(valid.out, not(done), or(started.out, first))
+    accepted.w_en <- 1
+    accepted.in <- and(valid.out, not(done), or(accepted.out, accept))
+
+    // 응답 버퍼: fill 라인과 UNSAVE 워드
+    rline.w_en <- and(response_ok, st.out[F_LINE], not(st.out[F_STORE]))
+    mem_line_read -> rline.in
+    rline.out -> resp_line
+    rword.w_en <- and(response_ok, not(st.out[F_LINE]), not(st.out[F_STORE]))
+    mem_read_data -> rword.in
+    rword.out -> resp_word
+
+    // 쓰기
+    w_en <- and(first, st.out[F_WSLOT])
+    w_slot <- [ st.out[F_SLOT..F_SLOT+9] ]
+    val.out -> w_data
+    special_write <- and(first, st.out[F_SWR])
+    special_sel <- [ st.out[F_SIDX..F_SIDX+5] ]
+    val.out -> special_value
+    rL_w_en <- and(first, st.out[F_WL])
+    rL_in <- [ st.out[F_LVAL..F_LVAL+8] ]
+    rG_w_en <- and(first, st.out[F_WG])
+    rG_in <- [ st.out[F_GVAL..F_GVAL+8] ]
+    rO_w_en <- and(first, st.out[F_WO])
+    on.out -> rO_in
+    rS_w_en <- or(and(first, st.out[F_WSNOW]), and(response_ok, st.out[F_WSRESP]))
+    sn.out -> rS_in
+    push_retire <- and(done, st.out[F_WJ])
+    save_write <- and(done, st.out[F_SAVEW])
+    sn.out -> save_address
+    retire <- and(done, st.out[F_RETIRE])
+    retry <- and(done, st.out[F_RETRY])
+    access_fault <- and(response, mem_error)
+
+    // 메모리
+    request -> mem_valid
+    st.out[F_STORE] -> mem_store
+    addr.out -> mem_address
+    val.out -> mem_write_data
+    mem_res_ready <- and(valid.out, is_mem, accepted.out)
+    st.out[F_LINE] -> mem_line
+    mem_line_mask <- [ st.out[F_MASK..F_MASK+4] ]
+    words -> mem_line_data
 }

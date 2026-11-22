@@ -852,7 +852,7 @@ wire Control {
     stack.mem_ready <- memory.req_ready
     memory_address.select <- post_stack.out
     memory_address.option[0] <- post_address.out
-    memory_address.option[1] <- stack_regs.rS_out
+    memory_address.option[1] <- stack.mem_address
     memory_address.selected -> memory.address
     memory.store <- or(post_store, stack.mem_store)
     memory.size[0] <- or(post_memory_size[0], post_stack.out)
