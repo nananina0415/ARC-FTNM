@@ -472,7 +472,9 @@ wire Control {
     // PUT: POST에서 쓴다. StackControl(SAVE·UNSAVE·TRAP)은 단독 실행 중에만 버스를 쓴다.
     // GET은 앞 명령이 모두 끝나고 StackControl의 쓰기도 남지 않았을 때만 PRE를 떠나므로 버스를 함께 쓰는 명령이 없다.
     alias get_read = and(ex_full.out, ex_get.out)
-    alias put_write = and(getput_retire, post_put)
+    // PUT은 단독 실행이라 POST에 있을 때 WB가 비어 있다. 그래서 버스 제어는 WB 대기를 보지 않고
+    // POST 레지스터로만 정한다(getput_retire와 같은 클록에 1이다).
+    alias put_write = and(run, post_full.out, p_serial, post_put, not(p_bad), not(post_required.out))
     alias stack_bus = stack.special_en
     special_sel_mux.select[0] <- or(get_read, stack_bus)
     special_sel_mux.select[1] <- or(put_write, stack_bus)
