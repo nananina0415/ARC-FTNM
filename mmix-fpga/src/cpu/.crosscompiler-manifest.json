@@ -145,7 +145,7 @@
     "cpu/condition/condition.pseudo": "31914e3876482e64f1ec171558505c36d4eb1a681fcc499c0353b3ff5c7b61be",
     "cpu/control/branch.pseudo": "b88519a89e7ac6247238a829a2305ead1ebeac113190305c41e3dda2eaf11489",
     "cpu/control/control.pseudo": "af01015296258d97e41010870b822b91f605ca4d7df6ade3c2b09a29f6c1af3e",
-    "cpu/control/stack.pseudo": "ba50e2bec9d779adc38dcf93e5d60a32a80dc099713c4494ce6a55be5b2beccb",
+    "cpu/control/stack.pseudo": "5a120c0f5af4f197151439bf09f12f6920f4afa5ae760a8173dfbe243ceb6ea4",
     "cpu/cpu.pseudo": "76f64ceb912280674ee64241bd519ef9c0b995c91a40e02ba42782dc6a91366c",
     "cpu/decode/decode.pseudo": "226be99c2c88a32268765649eaa7421f395aadee78a3ab111462e07afd10632b",
     "cpu/decode/immediate.pseudo": "f03cea3c3bd8056cb45966a3555e828bc256f8dfba5f1ce7ed24843bdc483a05",
