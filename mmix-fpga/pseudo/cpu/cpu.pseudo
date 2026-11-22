@@ -68,6 +68,7 @@ wire Cpu {
     control.decoded_arg2_reg <- and(not(pre_decode.control.arg2_imm), not(pre_decode.control.arg2_wyde))
     control.trip -> trip_req
     control.alu_go -> alu.go
+    control.div_go -> alu.div_go
     control.alu_new -> alu.new
     alu.ready -> control.alu_ready
     alu.res_w_en -> control.alu_write

@@ -83,6 +83,8 @@ seq Control {
     pub arg2: WordOut
     pub effective_address: WordIn  // arg1 + arg2
     pub alu_go: Out<bit,1>      // EX의 ALU 명령을 실행하는 클록
+    // EX에 DIV·DIVU가 있는 클록. 무효·미지원·정지 클록에도 시작할 수 있으나 그 결과는 POST가 쓰지 않는다.
+    pub div_go: Out<bit,1>
     pub alu_new: Out<bit,1>     // EX에 새 명령이 들어온 첫 클록
     pub alu_ready: In<bit,1>    // ALU 결과 유효(MUL·DIV는 여러 클록 뒤)
     pub alu_write: In<bit,1>    // ALU 결과를 $X에 쓴다(거짓 조건의 CS*는 0)
@@ -213,6 +215,7 @@ seq Control {
     mut ex_serial: reg::ValueReg<1>
     mut ex_required: reg::ValueReg<1>
     mut ex_alu: reg::ValueReg<1>
+    mut ex_div: reg::ValueReg<1>  // DIV·DIVU(Div 유닛)
     mut ex_load: reg::ValueReg<1>
     mut ex_mem: reg::ValueReg<1>  // load/store
     mut ex_get: reg::ValueReg<1>  // GET: 특수 레지스터 값을 받는다
@@ -346,7 +349,7 @@ wire Control {
         pre_full.clock, pre_pc.clock, pre_instruction_q.clock, pre_error.clock, pre_r1.clock, pre_r2.clock, pre_x.clock,
         pv_r1.clock, pv_r2.clock, pv_x.clock,
         ex_full.clock, ex_pc.clock, ex_instruction_q.clock, ex_error.clock, ex_invalid.clock, ex_unsupported.clock, ex_skip.clock,
-        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_load.clock, ex_mem.clock, ex_get.clock, ex_sidx.clock,
+        ex_r1.clock, ex_r2.clock, ex_x.clock, ex_new.clock, ex_serial.clock, ex_required.clock, ex_alu.clock, ex_div.clock, ex_load.clock, ex_mem.clock, ex_get.clock, ex_sidx.clock,
         ex_geta.clock, ex_go.clock, ex_writes.clock, ex_alu_sel_q.clock, ex_op_q.clock, ex_branch.clock, ex_unconditional.clock,
         ex_condition.clock, ex_offset.clock, ex_base.clock, ex_arg1.clock, ex_arg2.clock, ex_store.clock, ex_special.clock,
         ex_fwd1.clock, ex_fwd2.clock, ex_fwdx.clock,
@@ -364,7 +367,7 @@ wire Control {
         pre_full.reset, pre_pc.reset, pre_instruction_q.reset, pre_error.reset, pre_r1.reset, pre_r2.reset, pre_x.reset,
         pv_r1.reset, pv_r2.reset, pv_x.reset,
         ex_full.reset, ex_pc.reset, ex_instruction_q.reset, ex_error.reset, ex_invalid.reset, ex_unsupported.reset, ex_skip.reset,
-        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_load.reset, ex_mem.reset, ex_get.reset, ex_sidx.reset,
+        ex_r1.reset, ex_r2.reset, ex_x.reset, ex_new.reset, ex_serial.reset, ex_required.reset, ex_alu.reset, ex_div.reset, ex_load.reset, ex_mem.reset, ex_get.reset, ex_sidx.reset,
         ex_geta.reset, ex_go.reset, ex_writes.reset, ex_alu_sel_q.reset, ex_op_q.reset, ex_branch.reset, ex_unconditional.reset,
         ex_condition.reset, ex_offset.reset, ex_base.reset, ex_arg1.reset, ex_arg2.reset, ex_store.reset, ex_special.reset,
         ex_fwd1.reset, ex_fwd2.reset, ex_fwdx.reset,
@@ -490,6 +493,8 @@ wire Control {
     // EX는 PRE가 담아 둔 값으로 연산만 한다. MUL·DIV는 결과가 나올 때까지(alu.ready) EX에 머문다.
     alias ex_advance = and(run, ex_full.out, not(hold_ex), not(ex_wait), not(kill))
     alu_go <- and(run, ex_full.out, ex_alu.out, not(ex_skip.out))
+    // 나눗셈기는 레지스터 두 개로만 시작한다. 버려진 명령이 시작한 나눗셈은 Div가 나눗셈기가 빌 때까지 기다린다.
+    div_go <- and(ex_full.out, ex_div.out)
     alu_new <- ex_new.out
     ex_alu_sel_q.out -> ex_alu_sel
     ex_op_q.out -> ex_op
@@ -530,7 +535,8 @@ wire Control {
     alias alu_op = and(not(decoded_memory), not(decoded_halt), not(non_alu), not(serial))
     // DIVU(Div 유닛, op 1)의 128비트 피제수(rD != 0)는 지원하지 않는다.
     // rD는 단독 실행 명령(PUT, UNSAVE)만 바꾸고 그 뒤 명령은 비우므로 PRE에서 읽은 값이 실행 시점의 값이다.
-    alias divu = and(not(decoded_alu_sel[0]), decoded_alu_sel[1], not(decoded_alu_sel[2]), decoded_op[0])
+    alias div_unit = and(alu_op, not(decoded_alu_sel[0]), decoded_alu_sel[1], not(decoded_alu_sel[2]))
+    alias divu = and(div_unit, decoded_op[0])
     alias unsupported = and(alu_op, divu, or(rD[0..WORD_SIZE]))
     alias invalid = or(not(decoded_valid), not(pre_allowed))
     alias reads_x = and(decoded_store, not(decoded_store_constant))
@@ -577,7 +583,7 @@ wire Control {
     ex_full.in <- or(pre_advance, and(ex_full.out, not(ex_advance), not(kill)))
     {
         ex_pc.w_en, ex_instruction_q.w_en, ex_error.w_en, ex_invalid.w_en, ex_unsupported.w_en, ex_skip.w_en,
-        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_load.w_en, ex_mem.w_en, ex_get.w_en, ex_sidx.w_en,
+        ex_r1.w_en, ex_r2.w_en, ex_x.w_en, ex_serial.w_en, ex_required.w_en, ex_alu.w_en, ex_div.w_en, ex_load.w_en, ex_mem.w_en, ex_get.w_en, ex_sidx.w_en,
         ex_geta.w_en, ex_go.w_en, ex_writes.w_en, ex_alu_sel_q.w_en, ex_op_q.w_en, ex_branch.w_en, ex_unconditional.w_en,
         ex_condition.w_en, ex_offset.w_en, ex_base.w_en, ex_arg1.w_en, ex_arg2.w_en, ex_store.w_en, ex_special.w_en,
         ex_fwd1.w_en, ex_fwd2.w_en, ex_fwdx.w_en,
@@ -594,6 +600,7 @@ wire Control {
     serial -> ex_serial.in
     required.required -> ex_required.in
     alu_op -> ex_alu.in
+    div_unit -> ex_div.in
     ex_load.in <- and(decoded_memory, not(decoded_store))
     decoded_memory -> ex_mem.in
     decoded_get -> ex_get.in

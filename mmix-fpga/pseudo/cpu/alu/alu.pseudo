@@ -30,7 +30,9 @@ bundle AluDirectIO {  // 레지스터를 읽고 쓰는 쪽 입장
 seq Alu {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
-    pub go: In<bit,1>     // EX 명령의 피연산자가 유효한 클록
+    pub go: In<bit,1>     // EX 명령의 피연산자가 유효한 클록(MUL 시작)
+    // EX에 DIV·DIVU가 있는 클록. PRE가 담은 레지스터로만 정해 나눗셈기 시작 경로를 짧게 한다.
+    pub div_go: In<bit,1>
     pub new: In<bit,1>    // EX에 새 명령이 들어온 첫 클록
     pub ready: Out<bit,1>  // 선택된 유닛의 결과가 유효. MUL·DIV 외에는 항상 1
     pub alu_sel: AluSelect
@@ -121,7 +123,7 @@ wire Alu {
     reset => { mul.reset, div.reset }
     new => { mul.new, div.new }
     mul.go <- and(go, sel_alu_op.out[MUL])
-    div.go <- and(go, sel_alu_op.out[DIV])
+    div_go -> div.go
     ready <- or(
         and(sel_alu_op.out[MUL], mul.ready),
         and(sel_alu_op.out[DIV], div.ready),

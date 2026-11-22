@@ -1,6 +1,6 @@
 // 나눗셈 유닛. 즉치는 제어유닛이 arg로 주입
 // DIV:  y = arg1, z = arg2. 몫 ⌊y/z⌋, 나머지는 0이거나 z와 부호가 같음
-// DIVU: arg1 / arg2. 128비트 피제수(rD != 0)는 지원하지 않으며 PRE가 미지원 명령으로 판정해 실행하지 않는다.
+// DIVU: arg1 / arg2. 128비트 피제수(rD != 0)는 지원하지 않으며 PRE가 미지원 명령으로 판정하고 POST가 결과를 쓰지 않는다.
 //
 // IterDivider(OpenC906 aq_iu_div)로 몫을 구한 뒤 같은 피연산자로 나머지를 요청한다(IP 버퍼 적중, 1클록).
 // IP는 몫을 0 쪽으로 자르고 0으로 나누면 몫을 모든 비트 1로 낸다. MMIX 규칙으로 보정한다.
@@ -9,11 +9,12 @@
 // - DIV: -2^63 / -1은 IP 몫 -2^63, 나머지 0 그대로이며 V 이벤트
 // go인 클록에 시작하고 몫·나머지를 모두 받은 다음 클록부터 ready=1이다.
 // 그동안 arg는 바뀌지 않아야 한다(EX가 멈춰 유지한다). new는 진행 상태를 지운다.
+// 버려진 명령이 시작한 나눗셈이 IP에 남아 있으면 IP가 빌 때까지(divider.idle) 기다렸다가 시작한다.
 
 seq Div {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
-    pub go:   In<bit,1>   // 피연산자가 유효하고 이 유닛이 선택된 클록
+    pub go:   In<bit,1>   // EX에 DIV·DIVU가 있는 클록
     pub new:  In<bit,1>   // 새 명령의 첫 클록
     pub ready: Out<bit,1>
     pub op:   In<bit,1>

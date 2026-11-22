@@ -103,10 +103,10 @@ class Checks:
         module = next(m for m in self.modules if any(p["path"] == ["arg1"] for p in m["ports"])
                       and m["source"] and m["source"]["file"] == "cpu/alu/alu.pseudo")
         lines = ["`timescale 1ns/1ps", "module tb;"] + self.declaration(module)
-        clock, reset, go, new, ready = (enc('port', x) for x in ('clock', 'reset', 'go', 'new', 'ready'))
-        # MUL/DIV take several clocks: each vector starts with new=go=1 and is checked once ready=1.
+        clock, reset, go, div_go, new, ready = (enc('port', x) for x in ('clock', 'reset', 'go', 'div_go', 'new', 'ready'))
+        # MUL/DIV take several clocks: each vector starts with new=go=1 (div_go=1 for DIV) and is checked once ready=1.
         lines += ["integer count=0, wait_limit=0;", f"initial {clock}=0; always #5 {clock}=~{clock};", "initial begin",
-                  f"{reset}=1; {go}=0; {new}=0; repeat(3) @(negedge {clock}); {reset}=0;"]
+                  f"{reset}=1; {go}=0; {div_go}=0; {new}=0; repeat(3) @(negedge {clock}); {reset}=0;"]
         rng = random.Random(20261102)
         operations = [(0, op) for op in range(10)] + [(unit, op) for unit in (1, 2, 3) for op in range(2)]
         operations += [(4, op) for op in (0, 1, 2, 3, 4, 5, 6, 7, 12)] + [(5, op) for op in range(4)] + [(6, op) for op in range(16)]
@@ -160,7 +160,7 @@ class Checks:
                 lines += [f"@(negedge {clock});",
                           assign(("alu_sel",), unit, 3), assign(("op",), op, 4), assign(("arg1",), a), assign(("arg2",), b),
                           assign(("rM",), mask),
-                          f"{new}=1; {go}=1; #1; wait_limit=0;",
+                          f"{new}=1; {go}=1; {div_go}={int(unit == 2)}; #1; wait_limit=0;",
                           f"while ({ready} !== 1'b1) begin @(posedge {clock}); #1; {new}=0; wait_limit=wait_limit+1;"
                           f" if (wait_limit > 200) $fatal(1, \"ALU case {cases}: no ready\"); end"]
                 # V·D events only; rA updates and trips are decided by Control's POST stage.
@@ -173,7 +173,7 @@ class Checks:
                 if unit == 2:
                     lines.append(check(("rR",), rem & MASK))
                 cases += 1
-        lines += [f"{go}=0;", f'$display("PASS ALU: {cases} independent vectors");', "$finish; end endmodule"]
+        lines += [f"{go}=0; {div_go}=0;", f'$display("PASS ALU: {cases} independent vectors");', "$finish; end endmodule"]
         self.simulate("alu", "\n".join(lines))
 
     def cpu(self):
