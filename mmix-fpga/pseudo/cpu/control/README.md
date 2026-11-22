@@ -44,6 +44,14 @@ EX는 상태를 쓰지 않고 판정도 하지 않는다. EX의 입력(ALU 선�
 - POST가 방향을 바꾸거나 정지하는 클록에 EX·PRE·RF·ID의 뒤 명령은 `kill`로 비운다.
   EX·PRE는 부수효과가 없으므로 비우기만 하면 된다.
 
+"EX는 연산만"은 계산 명령에 해당한다. 계산 명령이 아닌 명령은 그 명령의 일을 PRE·EX·POST에 나눈다.
+
+| 명령 | PRE | EX | POST |
+|---|---|---|---|
+| GET | 번호·허용 판정, 특수 레지스터 읽기 번호 | 같은 번호로 값을 받는다 | WB로 넘긴다 |
+| PUT | 번호·값 허용 판정, 값 고르기 | — | 특수 레지스터 쓰기 |
+| 레지스터 스택·TRAP | 단독 실행 판정 | 목표 주소·PC+4 | StackControl의 준비·실행·완료 유닛이 칸 단위로 나눠 처리(아래) |
+
 ## 분기 예측과 방향 전환
 
 ID에서 PB*(opcode bit 4)와 JMP는 taken으로 예측해 ID 명령 PC + 오프셋을 바로 요청한다.
@@ -96,10 +104,10 @@ marginal `$X`에 써서 L을 늘리는 명령)은 POST에서 단독으로 실행
 L·G를 바꾸는 명령은 모두 단독 실행이고 끝나면 뒤 명령을 비우므로, PRE에서 읽은 rL·rG로 판정해도 된다.
 
 1. PRE에서 앞 명령이 모두 끝날 때(EX·POST·WB가 빌 때)까지 기다린 뒤 EX를 지나 POST로 간다.
-   POST에 있는 동안 레지스터 읽기 포트와 특수 레지스터 번호는 POST 명령의 것이다.
-2. POST의 첫 클록은 읽기(블록 RAM 동기 읽기)만 하고 다음 클록부터 실행한다(`post_read`).
-3. GET/PUT은 그 클록에 끝난다. 레지스터 스택 명령은 StackControl을 시작하고 retire/retry/fault까지 기다린다.
-4. 끝나면 뒤 명령을 비우고 다음 주소부터 다시 페치한다. retry면 같은 명령부터 다시 페치한다.
+   GET은 PRE를 떠나는 클록에 특수 레지스터 읽기 번호를 내고 EX에서 값을 받는다.
+2. GET/PUT/HALT는 POST에 들어온 클록에 끝난다. 레지스터 스택 명령은 그 클록에 StackControl을 한 번 시작하고
+   retire/retry/fault까지 POST에 머문다(`post_stack`). 그동안 레지스터 읽기 포트의 논리 번호는 POST 명령의 것이다.
+3. 끝나면 뒤 명령을 비우고 다음 주소부터 다시 페치한다. retry면 같은 명령부터 다시 페치한다.
 
 GET 값과 SAVE의 $X는 POST가 WB로 넘겨 명령의 레지스터 쓰기로 관찰된다.
 L 증가의 0 쓰기, hole, fill 같은 내부 쓰기는 StackControl이 직접 한다.
@@ -108,29 +116,30 @@ L 증가의 0 쓰기, hole, fill 같은 내부 쓰기는 StackControl이 직접 
 
 슬롯 구조는 [reg/README.md](../reg/README.md)를 따른다.
 
-레지스터는 블록 RAM 동기 읽기라 StackControl이 읽는 단계(spill 모으기, POP_READ, POP_HOLE,
-UNSAVE_HOLE, 글로벌·특수 레지스터 SAVE, TRAP의 $Y·$255)는 두 클록에 한 칸을 읽는다.
-첫 클록에 번호만 내고, 다음 클록에 `read_ready`(StackControl 안의 레지스터)가 1이 되면 값을 쓴다.
-상태는 값을 쓰는 클록에만 바뀌므로 새 읽기 단계의 첫 클록은 항상 번호만 낸다. 그래서 StackControl의
-판단이 같은 클록의 슬롯 계산이나 Registers의 같은 클록 비교에 의존하지 않는다.
+StackControl은 명령의 일을 칸(step) 단위로 나누고, 각 칸을 세 유닛이 차례로 처리한다. 유닛 사이에는
+레지스터가 있어 세 칸이 동시에 진행한다.
 
-특수 레지스터 쓰기(UNSAVE의 복원, TRAP 단계)는 정한 클록에 번호·값을 `spw_*`에 받아 두고 다음 클록에 쓴다.
-TRAP의 마지막 쓰기(rK)는 명령이 끝난 다음 클록에 일어난다. 다음 단독 실행 명령은 앞 명령이 모두 끝난 뒤
-POST에 오므로 그 쓰기보다 먼저 특수 레지스터를 읽지 않는다.
+| 유닛 | 단계 몫 | 하는 일 |
+|---|---|---|
+| 준비 `StackPrep` | PRE | 다음 칸 결정(상태 기계), 슬롯·특수 레지스터 번호·칸 수(spill n, fill m)·라인 마스크·새 L 계산, 읽기 번호 발행. L·G·rO·rS는 넘긴 칸까지 반영한 예정 값으로 계산한다 |
+| 실행 `StackExec` | EX | 칸을 받은 첫 클록에 읽은 값을 받아 둔다. 쓸 값(hole, y, spill 라인, (rG,rA) 묶음, TRAP 값)과 새 rO·rS, 메모리 주소를 만든다 |
+| 완료 `StackCommit` | POST | 칸의 첫 클록에 레지스터 칸·특수 레지스터·rL·rO·rG와 응답이 필요 없는 rS를 쓴다. 메모리 칸은 요청 수락과 응답까지 머물고, 응답 라인·워드를 응답 버퍼에 받는다. spill·SAVE의 rS는 응답이 성공한 뒤 쓴다 |
 
-| StackControl 단계 | 동작 |
+흐름 제어는 락이다. 완료 유닛이 메모리를 기다리면 실행·준비 유닛이 멈춘다. 준비 유닛은 다음 칸을 정하는 데
+결과가 필요할 때(POP·UNSAVE의 hole 값 k, fill·UNSAVE의 메모리 응답) 넘긴 칸이 모두 끝날 때까지(drain)
+기다린다. 레지스터 칸 쓰기가 남은 동안에는 읽기 칸을 넘기지 않는다(`dirty`). 특수 레지스터 버스는 번호가
+하나라, 실행 유닛이 특수 레지스터 값을 받는 클록에는 다음 특수 레지스터 읽기 칸을 넘기지 않는다.
+
+| 명령 | 칸 |
 |---|---|
-| GROW, CHECK | `l[α+L]←0`, L+1. `(미저장 칸 수 + L) mod 256 = 0`이면 SPILL. 끝나면 retry |
-| SPILL_GATHER, SPILL_REQUEST, SPILL_WAIT | n = min(미저장 칸 수, 4 − (rS/8 mod 4))칸을 한 클록에 하나씩 모아 `M8[rS..rS+8n)←l[γ..γ+n)`을 라인 쓰기 1회로, rS+8n |
-| PUSH_COMMIT | `l[α+n]←n`, rJ←PC+4, L−(n+1), rO+8(n+1), PC←목표 |
-| POP_READ, POP_BASE, POP_HOLE | y 읽기, 빈 ring이면 FILL, hole에서 k 읽기, 미저장 칸 수 <= k이면 FILL |
-| FILL_ADDRESS, FILL_REQUEST, FILL_WAIT | m칸: rS−8m, 라인 읽기 1회 뒤 한 클록에 하나씩 `l[γ..γ+m)←M8[rS..rS+8m)`. POP은 m = min(rS 앞 라인 칸 수(rS 정렬이면 4), ring 빈칸), UNSAVE는 1 |
-| POP_COMMIT | `L←min(k+X',G)`, L>k이면 `l[α-1]←y`, PC←rJ+4YZ, rO−8(k+1) |
-| G_CLEAR, G_COMMIT | 새로 글로벌이 된 칸을 0으로, G 갱신 |
-| SAVE_HOLE, SAVE_FLUSH | hole을 쓰고 L←0, 미저장 칸을 모두 SPILL |
-| SAVE_REQUEST, SAVE_WAIT, SAVE_COMMIT | 글로벌, 특수 레지스터 12개, (rG,rA) 저장. 값이 최신인 클록에 `save_word`에 받아 두고 다음 클록부터 요청한다. rO←rS, $X←rS−8 |
-| UNSAVE_BASE, UNSAVE_ADDRESS, UNSAVE_REQUEST, UNSAVE_WAIT | rS←($Z 정렬)+8, (rG,rA), 특수 레지스터, 글로벌 순서로 복원 |
-| UNSAVE_HOLE, UNSAVE_LOCALS, UNSAVE_COMMIT | FILL로 hole과 로컬 k개를 읽고 rO←rS, L←min(k,G) |
+| L 늘리기 | `l[α+L]←0`, L+1 → `(미저장 칸 수 + L) mod 256 = 0`이면 SPILL → retry |
+| SPILL | n = min(미저장 칸 수, 4 − (rS/8 mod 4))칸을 한 칸씩 읽어 라인으로 모음 → `M8[rS..rS+8n)←l[γ..γ+n)` 라인 쓰기 1회, 응답 후 rS+8n |
+| FILL | rS−8m, 라인 읽기 1회 → 응답 대기 → 한 칸씩 `l[γ..γ+m)←M8[rS..rS+8m)`. POP은 m = min(rS 앞 라인 칸 수(rS 정렬이면 4), ring 빈칸), UNSAVE는 1 |
+| PUSHJ/PUSHGO | (marginal이면 L 늘리기·SPILL 후 retry, X>=G면 L 늘리기·SPILL 후) `l[α+n]←n`, rJ←PC+4, L−(n+1), rO+8(n+1), PC←목표 |
+| POP | y 읽기 → 빈 ring이면 FILL → hole 읽기 k(대기) → 미저장 칸 수 <= k이면 FILL → `L←min(k+X',G)`, L>k이면 `l[α-1]←y`, rO−8(k+1), PC←rJ+4YZ |
+| PUT rG | 새로 글로벌이 된 칸을 한 칸씩 0으로 → G 갱신 |
+| SAVE | L 늘리기 → hole을 쓰고 L←0 → 미저장 칸을 모두 SPILL → 글로벌, 특수 레지스터 12개, (rG,rA)를 한 워드씩 저장 → rO←rS, $X←rS−8 |
+| UNSAVE | rS←($Z 정렬)+8 → (rG,rA), 특수 레지스터, 글로벌을 한 워드씩 읽어 복원(응답 대기) → FILL로 hole과 로컬 k개 → rO←rS, L←min(k,G) |
 
 특수 레지스터는 GET/PUT 버스로 옮기고 rG만 직접 경로를 쓴다.
 
@@ -161,7 +170,7 @@ rA/rH/rR 쓰기는 ALU 명령이 POST를 떠나는 클록에만 하고, fault인
 fault_reason: bit 0=페치/데이터 접근, bit 1=미지원/무효 명령, bit 2=산술 trip.
 오류 원인은 reset까지 유지한다.
 
-CPU의 SpecialAccess는 POST 명령의 번호와 값으로 실제 지원 레지스터와 rA/rG 쓰기 값을 판정한다(`post_allowed`).
+CPU의 SpecialAccess는 PRE 명령의 번호와 값으로 실제 지원 레지스터와 rA/rG 쓰기 값을 판정한다(`pre_allowed`).
 미지원 시스템 레지스터나 무효 형식은 fault_reason bit 1로 정지하며 레지스터 쓰기는 없다.
 rA/rH/rR 쓰기와 ALU 결과의 $X 쓰기는 PRE가 ALU 명령으로 분류한 명령(`post_alu`)에만 한다.
 
@@ -169,8 +178,8 @@ rA/rH/rR 쓰기와 ALU 결과의 $X 쓰기는 PRE가 ALU 명령으로 분류한 
 
 ## TRAP과 SWYM
 
-TRAP은 StackControl의 TRAP_STEP에서 한 단계씩 수행한다. 레지스터를 읽는 단계 2, 4는 두 클록,
-나머지는 한 클록이다. 특수 레지스터 쓰기는 각 단계의 다음 클록에 일어난다.
+TRAP은 StackControl의 칸으로 한 단계씩 수행한다. 준비 유닛이 클록마다 한 단계를 넘기고,
+특수 레지스터 쓰기는 그 칸이 완료 유닛에 닿은 클록에 일어난다.
 
 | 단계 | 동작 |
 |---|---|
