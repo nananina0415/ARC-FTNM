@@ -74,7 +74,9 @@ spill/fill은 32바이트 라인(캐시 라인과 AXI 1회 전송 크기) 안의
 
 번호 변환은 `RegisterWindow`가 맡는다. 슬롯 번호는 9비트이고 비트 8이 글로벌 여부다.
 리셋 직후 rS=0이므로 spill을 쓰는 소프트웨어는 UNSAVE로 rS를 먼저 설정해야 한다.
-`stack_w_*`와 `r1_physical`은 StackControl이 슬롯을 직접 지정하는 경로다.
+`stack_w_*`와 `r1_physical`·`r1_stack_slot`은 StackControl이 슬롯을 직접 지정하는 경로다.
+`r1_stack_slot`은 논리 번호(`r1_sel`)와 따로 들어와 읽기 포트 1의 선택에서만 만나므로,
+슬롯 계산과 논리 번호 변환이 한 경로로 이어지지 않는다.
 L 증가의 0 쓰기, hole, fill 같은 내부 쓰기는 명령의 $X 쓰기인 `w_en`과 구분한다.
 
 ## 특수 레지스터 접근 정책

@@ -27,7 +27,6 @@ seq Cpu {
     mut memory: MemoryAccess
     mut read_select: ReadSelect
     address_add: Adder<WORD_SIZE>
-    read1_slot: Mux<2,9>  // 레지스터 스택 내부 읽기는 9비트 슬롯을 직접 지정
     ex_value_mux: Mux<2,WORD_SIZE>  // EX 결과: ALU / 주소
     store_data_mux: Mux<2,WORD_SIZE>
     special_source: Mux<2,WORD_SIZE>
@@ -282,11 +281,8 @@ wire Cpu {
     control.arg1 -> alu.arg1
     control.arg2 -> alu.arg2
     control.arg_x -> alu.x
-    read1_slot.select <- control.stack_r1_physical
-    read1_slot.option[0][0..8] <- control.read_r1_sel
-    read1_slot.option[0][8] <- 0
-    read1_slot.option[1] <- control.stack_r1_slot
-    read1_slot.selected -> reg.general.r1_sel
+    control.read_r1_sel -> reg.general.r1_sel
+    control.stack_r1_slot -> reg.general.r1_stack_slot
     control.read_r2_sel -> reg.general.r2_sel
     control.read_x_sel -> reg.general.x_sel  // store 데이터 $X
     reg.general.r2_data -> control.r2_data

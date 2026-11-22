@@ -90,8 +90,10 @@ wire DirectSetReg<N> {  // r=1,w=0
 // 번들은 번들만 포함가능
 
 bundle GeneralRegIO {
-    r1_sel:  In<bit,9>  // 논리 번호는 [0..8]만 쓴다
-    r1_physical: In<bit,1>  // 1이면 r1_sel이 논리 번호가 아니라 슬롯 번호(9비트)
+    r1_sel:  In<bit,8>  // 논리 번호
+    r1_physical: In<bit,1>  // 1이면 r1_sel 대신 r1_stack_slot을 읽는다
+    // 레지스터 스택이 직접 지정하는 슬롯. 논리 번호 변환과 따로 들어와 두 경로가 이어지지 않는다.
+    r1_stack_slot: In<bit,9>
     r1_data: WordOut  // 읽기 포트 1: 직전 클록에 준 번호의 값
     r1_valid: Out<bit,1>  // r1_data가 지금 번호의 최신 값이면 1
     r2_sel:  In<bit,8>
@@ -221,10 +223,10 @@ wire Registers {
     direct_rO.direct_out[3..11] => { window_r1.alpha, window_r2.alpha, window_x.alpha, window_w.alpha }
 
     // 읽기 포트 1. 레지스터 스택은 r1_physical로 슬롯을 직접 지정한다.
-    window_r1.sel <- [ general.r1_sel[0..8] ]
+    general.r1_sel -> window_r1.sel
     r1_slot.select <- general.r1_physical
     r1_slot.option[0] <- window_r1.slot
-    r1_slot.option[1] <- general.r1_sel
+    r1_slot.option[1] <- general.r1_stack_slot
     alias r1_marginal = and(window_r1.marginal, not(general.r1_physical))
     r1_slot.selected -> ram_r1.r_addr
     ram_r1.r_en <- 1
