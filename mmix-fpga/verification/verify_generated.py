@@ -224,7 +224,10 @@ class Checks:
                   f"if(limit==600) $fatal(1,\"CPU timeout\");",
                   f"if(reason==0) begin if(!{p('done')} || {p('fault')}) $fatal(1,\"expected HALT\"); end",
                   f"else if(!{p('fault')} || {p('done')} || {p('fault_reason')}!==reason[2:0]) $fatal(1,\"wrong fault reason\");",
-                  "if(writes!=expected_writes || requests!=expected_requests) $fatal(1,\"request/write count\");",
+                  # Fetch requests one instruction pair ahead, so it may read the next line once while the
+                  # pipeline stops at the end of the program. Line addresses stay sequential (checked above).
+                  "if(writes!=expected_writes || requests<expected_requests || requests>expected_requests+1) "
+                  "$fatal(1,\"request/write count writes=%0d requests=%0d\",writes,requests);",
                   f"repeat(10) begin @(negedge {clock}); if({arvalid} || {reg}{p('general','w_en')}) $fatal(1,\"activity after stop\");end",
                   "$display(\"PASS CPU scenario mode=%0d writes=%0d requests=%0d reason=%0d\",mode,writes,requests,reason);",
                   "end endtask", "initial begin"]
