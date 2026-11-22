@@ -173,6 +173,10 @@ seq Control {
     mut rf_r1: reg::ValueReg<8>
     mut rf_r2: reg::ValueReg<8>
     mut rf_x: reg::ValueReg<8>
+    mut rf_new: reg::ValueReg<1>  // RF 명령이 들어온 첫 클록(레지스터 파일 출력이 그 명령의 값)
+    mut rv_r1: reg::ValueReg<WORD_SIZE>  // RF 명령의 받아 둔 레지스터 값
+    mut rv_r2: reg::ValueReg<WORD_SIZE>
+    mut rv_x: reg::ValueReg<WORD_SIZE>
 
     // PRE 단계
     mut pre_full: reg::ValueReg<1>
@@ -271,9 +275,15 @@ seq Control {
     id_target: RelativeAddress
     predict: Mux<2,WORD_SIZE>
     request_pc: Mux<3,WORD_SIZE>  // 0: fetch_pc, 1: 예측 주소, 2: POST의 방향 전환
-    read_r1: Mux<3,8>  // 0: ID, 1: RF(멈춘 RF 명령을 다시 읽는다), 2: POST(단독 실행)
-    read_r2: Mux<3,8>
-    read_x: Mux<3,8>
+    read_r1: Mux<2,8>  // 0: ID, 1: POST(단독 실행)
+    read_r2: Mux<2,8>
+    read_x: Mux<2,8>
+    rf_r1_now: Mux<2,WORD_SIZE>  // RF 명령의 레지스터 값: 0 받아 둔 값, 1 레지스터 파일 출력(첫 클록)
+    rf_r2_now: Mux<2,WORD_SIZE>
+    rf_x_now: Mux<2,WORD_SIZE>
+    rv_r1_source: Mux<2,WORD_SIZE>
+    rv_r2_source: Mux<2,WORD_SIZE>
+    rv_x_source: Mux<2,WORD_SIZE>
 
     // RF·PRE 번호와 뒤 단계 목적지 번호 비교
     match_rf_r1: RegisterMatch
@@ -319,7 +329,7 @@ wire Control {
 
     clock => {
         pc.clock, reason.clock, halted.clock, failed.clock, fetch_pc.clock, fetch_sent.clock,
-        rf_valid.clock, rf_pc.clock, rf_instruction.clock, rf_error.clock, rf_r1.clock, rf_r2.clock, rf_x.clock,
+        rf_valid.clock, rf_pc.clock, rf_instruction.clock, rf_error.clock, rf_r1.clock, rf_r2.clock, rf_x.clock, rf_new.clock, rv_r1.clock, rv_r2.clock, rv_x.clock,
         pre_full.clock, pre_pc.clock, pre_instruction_q.clock, pre_error.clock, pre_r1.clock, pre_r2.clock, pre_x.clock,
         pv_r1.clock, pv_r2.clock, pv_x.clock,
         ex_full.clock, ex_pc.clock, ex_instruction_q.clock, ex_error.clock, ex_invalid.clock, ex_unsupported.clock, ex_skip.clock,
@@ -337,7 +347,7 @@ wire Control {
     }
     reset => {
         pc.reset, reason.reset, halted.reset, failed.reset, fetch_pc.reset, fetch_sent.reset,
-        rf_valid.reset, rf_pc.reset, rf_instruction.reset, rf_error.reset, rf_r1.reset, rf_r2.reset, rf_x.reset,
+        rf_valid.reset, rf_pc.reset, rf_instruction.reset, rf_error.reset, rf_r1.reset, rf_r2.reset, rf_x.reset, rf_new.reset, rv_r1.reset, rv_r2.reset, rv_x.reset,
         pre_full.reset, pre_pc.reset, pre_instruction_q.reset, pre_error.reset, pre_r1.reset, pre_r2.reset, pre_x.reset,
         pv_r1.reset, pv_r2.reset, pv_x.reset,
         ex_full.reset, ex_pc.reset, ex_instruction_q.reset, ex_error.reset, ex_invalid.reset, ex_unsupported.reset, ex_skip.reset,
@@ -663,27 +673,54 @@ wire Control {
     wb_load.in <- and(mem_issue, not(post_store))
 
     // ---- 레지스터 읽기 번호 ----
-    // 읽은 값은 다음 클록에 나온다. 다음 클록에 RF에 있을 명령의 번호를 낸다.
+    // 읽은 값은 다음 클록에 나온다. 번호는 항상 ID 명령의 것이고, RF는 들어온 첫 클록에 값을 받아 둔다
+    // (rv_*). 그래서 RF가 멈출지가 읽기 번호에 끼어들지 않는다.
     // 단독 실행 중에는 POST 명령의 번호를 낸다(뒤 명령은 끝난 뒤 비운다).
     alias s_mode = and(post_full.out, p_serial)
-    read_r1.select[0] <- and(rf_stay, not(s_mode))
-    read_r1.select[1] <- s_mode
+    read_r1.select <- s_mode
     read_r1.option[0] <- id_r1_sel
-    read_r1.option[1] <- rf_r1.out
-    read_r1.option[2] <- post_r1.out
+    read_r1.option[1] <- post_r1.out
     read_r1.selected -> read_r1_sel
-    read_r2.select[0] <- and(rf_stay, not(s_mode))
-    read_r2.select[1] <- s_mode
+    read_r2.select <- s_mode
     read_r2.option[0] <- id_r2_sel
-    read_r2.option[1] <- rf_r2.out
-    read_r2.option[2] <- post_r2.out
+    read_r2.option[1] <- post_r2.out
     read_r2.selected -> read_r2_sel
-    read_x.select[0] <- and(rf_stay, not(s_mode))
-    read_x.select[1] <- s_mode
+    read_x.select <- s_mode
     read_x.option[0] <- id_x_sel
-    read_x.option[1] <- rf_x.out
-    read_x.option[2] <- post_dest.out
+    read_x.option[1] <- post_dest.out
     read_x.selected -> read_x_sel
+
+    // RF가 받아 둔 값: 첫 클록은 레지스터 파일 출력, 멈춘 동안은 받아 둔 값.
+    // 어느 쪽이든 WB가 같은 번호를 쓰고 있으면 WB 값(load 포함)으로 바꾼다.
+    alias rf_wb_r1 = and(wb_forward, match_rf_r1.same)
+    alias rf_wb_r2 = and(wb_forward, match_rf_r2.same)
+    alias rf_wb_x = and(wb_forward, match_rf_x.same)
+    rf_new.w_en <- 1
+    rf_new.in <- id_consume
+    rf_r1_now.select <- rf_new.out
+    rf_r1_now.option[0] <- rv_r1.out
+    rf_r1_now.option[1] <- r1_data
+    rf_r2_now.select <- rf_new.out
+    rf_r2_now.option[0] <- rv_r2.out
+    rf_r2_now.option[1] <- r2_data
+    rf_x_now.select <- rf_new.out
+    rf_x_now.option[0] <- rv_x.out
+    rf_x_now.option[1] <- x_data
+    rv_r1_source.select <- rf_wb_r1
+    rv_r1_source.option[0] <- rf_r1_now.selected
+    rv_r1_source.option[1] <- wb_data_mux.selected
+    rv_r1.w_en <- 1
+    rv_r1_source.selected -> rv_r1.in
+    rv_r2_source.select <- rf_wb_r2
+    rv_r2_source.option[0] <- rf_r2_now.selected
+    rv_r2_source.option[1] <- wb_data_mux.selected
+    rv_r2.w_en <- 1
+    rv_r2_source.selected -> rv_r2.in
+    rv_x_source.select <- rf_wb_x
+    rv_x_source.option[0] <- rf_x_now.selected
+    rv_x_source.option[1] <- wb_data_mux.selected
+    rv_x.w_en <- 1
+    rv_x_source.selected -> rv_x.in
 
     // ---- 전달 ----
     // RF -> PRE로 넘어갈 때는 레지스터 값을, PRE에 머무는 동안은 받아 둔 값을 저장한다.
@@ -708,21 +745,21 @@ wire Control {
     alias fwd_x = and(wb_forward, or(and(rf_advance, match_rf_x.same), and(not(rf_advance), match_wb_x.same)))
     pv_r1_source.select[0] <- and(not(rf_advance), not(fwd_r1))
     pv_r1_source.select[1] <- fwd_r1
-    pv_r1_source.option[0] <- r1_data
+    pv_r1_source.option[0] <- rf_r1_now.selected
     pv_r1_source.option[1] <- pv_r1.out
     pv_r1_source.option[2] <- wb_data_mux.selected
     pv_r1.w_en <- 1
     pv_r1_source.selected -> pv_r1.in
     pv_r2_source.select[0] <- and(not(rf_advance), not(fwd_r2))
     pv_r2_source.select[1] <- fwd_r2
-    pv_r2_source.option[0] <- r2_data
+    pv_r2_source.option[0] <- rf_r2_now.selected
     pv_r2_source.option[1] <- pv_r2.out
     pv_r2_source.option[2] <- wb_data_mux.selected
     pv_r2.w_en <- 1
     pv_r2_source.selected -> pv_r2.in
     pv_x_source.select[0] <- and(not(rf_advance), not(fwd_x))
     pv_x_source.select[1] <- fwd_x
-    pv_x_source.option[0] <- x_data
+    pv_x_source.option[0] <- rf_x_now.selected
     pv_x_source.option[1] <- pv_x.out
     pv_x_source.option[2] <- wb_data_mux.selected
     pv_x.w_en <- 1
