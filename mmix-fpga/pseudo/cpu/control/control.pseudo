@@ -38,6 +38,9 @@ seq Control {
     pub pre_value_r1: WordOut  // POST·WB에서 전달한 값까지 반영한 PRE 레지스터 값($r1, $r2, $X)
     pub pre_value_r2: WordOut
     pub pre_value_x: WordOut
+    // PRE가 받아 둔 $r2(POST·WB 전달 전). 단독 실행 명령은 EX·POST·WB가 빈 클록에 PRE를 떠나므로
+    // 그 클록에는 pre_value_r2와 같다.
+    pub pre_held_r2: WordOut
 
     // PRE 해독 결과
     pub decoded_valid: In<bit,1>
@@ -787,6 +790,7 @@ wire Control {
     pv_r2_source.option[2] <- wb_data_mux.selected
     pv_r2.w_en <- 1
     pv_r2_source.selected -> pv_r2.in
+    pv_r2.out -> pre_held_r2
     pv_x_source.select[0] <- and(not(rf_advance), not(fwd_x))
     pv_x_source.select[1] <- fwd_x
     pv_x_source.option[0] <- rf_x_now.selected

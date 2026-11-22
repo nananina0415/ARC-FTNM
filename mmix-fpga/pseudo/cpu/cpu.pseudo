@@ -174,9 +174,10 @@ wire Cpu {
     special_access.allowed -> control.pre_allowed
     pre_decode.control.special_index -> control.decoded_special_index
     post_decode.control.special_index -> control.post_special_index
-    // PUT 값은 PRE에서 고르고 EX·POST로 넘긴다.
+    // PUT 값은 PRE에서 고르고 EX·POST로 넘긴다. 단독 실행 명령이라 PRE를 떠나는 클록에는 전달할 앞 명령이 없어
+    // PRE가 받아 둔 값을 쓴다(허용 판정에 load 응답 경로가 끼어들지 않는다).
     special_source.select <- pre_decode.control.special_immediate
-    special_source.option[0] <- control.pre_value_r2
+    special_source.option[0] <- control.pre_held_r2
     special_source.option[1] <- pre_decode.control.imm_z
     // 특수 레지스터 버스의 번호·읽기/쓰기·허용은 Control이 정한다.
     control.special_enable -> reg.special.enable
