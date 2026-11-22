@@ -404,7 +404,8 @@ wire Control {
     alias serial_ready = and(post_run, p_serial, not(p_bad))
     alias getput_retire = and(serial_ready, or(post_get, post_put), not(post_required.out))
     alias halt_exec = and(serial_ready, post_halt)
-    alias stack_start = and(serial_ready, post_required.out)
+    // StackControl은 명령이 POST에 머무는 동안 한 번만 시작한다(retire/retry/fault까지 post_stack).
+    alias stack_start = and(serial_ready, post_required.out, not(post_stack.out))
     alias stack_fault = and(run, post_stack.out, stack.access_fault)
     alias stack_retire = and(post_stack.out, stack.retire)
     alias stack_retry = and(post_stack.out, stack.retry)
