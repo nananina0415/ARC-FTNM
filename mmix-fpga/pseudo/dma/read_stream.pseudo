@@ -1,0 +1,95 @@
+// 장치 하나의 연속 읽기. start로 받은 주소부터 beats개의 32바이트 beat를 AXI 버스트로 읽어 차례로 낸다.
+// 버스트는 512바이트(16 beat) 경계를 넘지 않고 남은 beat 수를 넘지 않는다.
+// 장치가 space=1일 때만 버스트를 요청하고, 응답은 받는 대로 넘긴다(RREADY를 내리지 않는다).
+// 한 번에 버스트 하나만 진행한다. 응답 오류(rresp)는 보지 않는다.
+seq ReadStream {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: ReadStreamIO
+    pub axi: AxiRead
+    mut address: cpu::reg::ValueReg<25>    // 다음 버스트의 beat 주소(바이트 주소 비트 [5..30])
+    mut remaining: cpu::reg::ValueReg<24>  // 아직 요청하지 않은 beat 수
+    mut issuing: cpu::reg::ValueReg<1>     // ARVALID를 내는 중
+    mut waiting: cpu::reg::ValueReg<1>     // AR을 보낸 뒤 RLAST까지
+    count_less: Adder<24>       // remaining - 1
+    fit: Adder<4>               // (remaining - 1) - 경계까지 beat 수 - 1, c_out=1이면 경계가 먼저다
+    arlen_mux: Mux<2,4>
+    address_next: Adder<25>
+    remaining_next: Adder<24>
+    address_in: Mux<2,25>
+    remaining_in: Mux<2,24>
+}
+wire ReadStream {
+    clock => { address.clock, remaining.clock, issuing.clock, waiting.clock }
+    reset => { address.reset, remaining.reset, issuing.reset, waiting.reset }
+
+    alias pending = or(remaining.out[0..24])
+    alias busy = or(remaining.out[0..24], issuing.out, waiting.out)
+    alias load = and(io.start, not(busy))
+    alias ar_fire = and(issuing.out, axi.arready)
+    alias last_fire = and(axi.rvalid, waiting.out, axi.rlast)
+    busy -> io.busy
+
+    // 버스트 길이 - 1: 512바이트 경계까지(not(beat 번호))와 remaining - 1 중 작은 값
+    count_less.a <- remaining.out
+    count_less.b <- 0xFFFFFF
+    count_less.c_in <- 0
+    count_less.c_out -> OPENED
+    fit.a <- count_less.sum[0..4]
+    fit.b <- address.out[0..4]
+    fit.c_in <- 1
+    fit.sum -> OPENED
+    alias short = and(not(or(count_less.sum[4..24])), not(fit.c_out))
+    arlen_mux.select <- short
+    arlen_mux.option[0] <- not([ address.out[0..4] ])
+    arlen_mux.option[1] <- count_less.sum[0..4]
+    alias burst = arlen_mux.selected
+
+    // 다음 주소 = 주소 + 버스트 길이, 남은 수 = remaining - 버스트 길이
+    address_next.a <- address.out
+    address_next.b[0..4] <- burst
+    { address_next.b[4..25] } <= 0
+    address_next.c_in <- 1
+    address_next.c_out -> OPENED
+    remaining_next.a <- remaining.out
+    remaining_next.b[0..4] <- not(burst)
+    { remaining_next.b[4..24] } <= 1
+    remaining_next.c_in <- 0
+    remaining_next.c_out -> OPENED
+
+    address_in.select <- load
+    address_in.option[0] <- address_next.sum
+    address_in.option[1] <- io.address[5..30]
+    address_in.selected -> address.in
+    address.w_en <- or(load, ar_fire)
+    remaining_in.select <- load
+    remaining_in.option[0] <- remaining_next.sum
+    remaining_in.option[1] <- io.beats
+    remaining_in.selected -> remaining.in
+    remaining.w_en <- or(load, ar_fire)
+
+    issuing.w_en <- 1
+    issuing.in <- or(and(pending, not(issuing.out), not(waiting.out), io.space),
+                     and(issuing.out, not(axi.arready)))
+    waiting.w_en <- 1
+    waiting.in <- or(ar_fire, and(waiting.out, not(last_fire)))
+
+    { axi.araddr[0..5] } <= 0
+    axi.araddr[5..30] <- address.out
+    axi.arid <- 0
+    axi.arlen[0..4] <- burst
+    { axi.arlen[4..8] } <= 0
+    { axi.arsize[0,2] } <= 1
+    axi.arsize[1] <- 0
+    axi.arburst[0] <- 1
+    axi.arburst[1] <- 0
+    axi.arlock <- 0
+    axi.arcache <- 0
+    axi.arprot <- 0
+    axi.arqos <- 0
+    axi.arvalid <- issuing.out
+    axi.rready <- waiting.out
+
+    io.valid <- and(axi.rvalid, waiting.out)
+    axi.rdata -> io.data
+}

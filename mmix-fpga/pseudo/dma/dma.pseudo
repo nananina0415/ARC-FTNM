@@ -1,0 +1,194 @@
+// DDR3 접근을 한 곳에 모은다: MIG, 읽기 중재, HDMI·효과음 읽기 마스터, RAM 핀 배선.
+// 장치 쪽 FIFO와 클록 도메인 변환은 각 장치가 맡는다. 모든 신호는 MIG ui_clk 도메인이다.
+
+// DDR3 핀(MT41K256M16 2개, 데이터 32비트). 방향은 핀을 구동하는 쪽 입장.
+bundle Ddr3Pins {
+    addr:    Out<bit,15>
+    ba:      Out<bit,3>
+    ras_n:   Out<bit,1>
+    cas_n:   Out<bit,1>
+    we_n:    Out<bit,1>
+    reset_n: Out<bit,1>
+    ck_p:    Out<bit,1>
+    ck_n:    Out<bit,1>
+    cke:     Out<bit,1>
+    cs_n:    Out<bit,1>
+    dm:      Out<bit,4>
+    odt:     Out<bit,1>
+    dq:      InOut<bit,32>
+    dqs_p:   InOut<bit,4>
+    dqs_n:   InOut<bit,4>
+}
+
+// 장치가 DDR의 연속 영역을 읽게 하는 요청. 방향은 Dma 입장.
+bundle ReadStreamIO {
+    start:   In<bit,1>     // busy=0일 때 1이면 address부터 beats개를 읽기 시작한다
+    address: In<bit,30>    // 바이트 주소. 하위 5비트는 무시한다(32바이트 정렬)
+    beats:   In<bit,24>    // 읽을 32바이트 beat 수
+    space:   In<bit,1>     // 장치가 16 beat를 더 받을 자리가 있다
+    busy:    Out<bit,1>    // 읽을 beat가 남았거나 응답을 받는 중
+    valid:   Out<bit,1>    // 이번 클록에 data가 다음 beat다
+    data:    Out<bit,256>
+}
+
+seq Dma {
+    pub sys_clk_p: In<bit,1>   // 200 MHz 차동 입력(R4/T4)
+    pub sys_clk_n: In<bit,1>
+    pub reset_n: In<bit,1>     // MIG sys_rst, active-low
+    pub clock: Out<bit,1>      // MIG ui_clk 100 MHz
+    pub reset: Out<bit,1>      // MIG ui_clk_sync_rst, 동기 active-high
+    pub calibrated: Out<bit,1> // MIG init_calib_complete
+    pub cpu: *AxiMaster        // CPU의 AXI master
+    pub hdmi: ReadStreamIO
+    pub sfx: ReadStreamIO
+    pub ddr3: Ddr3Pins
+
+    mut mig: Mig
+    mut arbiter: ReadArbiter
+    mut hdmi_reader: ReadStream
+    mut sfx_reader: ReadStream
+    aresetn: D_FlipFlop        // MIG AXI reset, ui_clk_sync_rst를 한 클록 늦춰 반전
+}
+wire Dma {
+    sys_clk_p -> mig.sys_clk_p
+    sys_clk_n -> mig.sys_clk_n
+    reset_n -> mig.reset_n
+    alias ui_clk = mig.ui_clk
+    alias ui_reset = mig.ui_reset
+    ui_clk -> clock
+    ui_reset -> reset
+    mig.calibrated -> calibrated
+    mig.mmcm_locked -> OPENED
+    ui_clk => { arbiter.clock, hdmi_reader.clock, sfx_reader.clock, aresetn.clock }
+    ui_reset => { arbiter.reset, hdmi_reader.reset, sfx_reader.reset }
+    aresetn.in <- not(ui_reset)
+    aresetn.out -> mig.aresetn
+
+    // 장치 요청
+    hdmi.start -> hdmi_reader.io.start
+    hdmi.address -> hdmi_reader.io.address
+    hdmi.beats -> hdmi_reader.io.beats
+    hdmi.space -> hdmi_reader.io.space
+    hdmi_reader.io.busy -> hdmi.busy
+    hdmi_reader.io.valid -> hdmi.valid
+    hdmi_reader.io.data -> hdmi.data
+    sfx.start -> sfx_reader.io.start
+    sfx.address -> sfx_reader.io.address
+    sfx.beats -> sfx_reader.io.beats
+    sfx.space -> sfx_reader.io.space
+    sfx_reader.io.busy -> sfx.busy
+    sfx_reader.io.valid -> sfx.valid
+    sfx_reader.io.data -> sfx.data
+
+    // 읽기: CPU·HDMI·효과음 → 중재 → MIG
+    cpu.read.arid -> arbiter.cpu.arid
+    cpu.read.araddr -> arbiter.cpu.araddr
+    cpu.read.arlen -> arbiter.cpu.arlen
+    cpu.read.arsize -> arbiter.cpu.arsize
+    cpu.read.arburst -> arbiter.cpu.arburst
+    cpu.read.arlock -> arbiter.cpu.arlock
+    cpu.read.arcache -> arbiter.cpu.arcache
+    cpu.read.arprot -> arbiter.cpu.arprot
+    cpu.read.arqos -> arbiter.cpu.arqos
+    cpu.read.arvalid -> arbiter.cpu.arvalid
+    arbiter.cpu.arready -> cpu.read.arready
+    arbiter.cpu.rid -> cpu.read.rid
+    arbiter.cpu.rdata -> cpu.read.rdata
+    arbiter.cpu.rresp -> cpu.read.rresp
+    arbiter.cpu.rlast -> cpu.read.rlast
+    arbiter.cpu.rvalid -> cpu.read.rvalid
+    cpu.read.rready -> arbiter.cpu.rready
+
+    hdmi_reader.axi.arid -> arbiter.hdmi.arid
+    hdmi_reader.axi.araddr -> arbiter.hdmi.araddr
+    hdmi_reader.axi.arlen -> arbiter.hdmi.arlen
+    hdmi_reader.axi.arsize -> arbiter.hdmi.arsize
+    hdmi_reader.axi.arburst -> arbiter.hdmi.arburst
+    hdmi_reader.axi.arlock -> arbiter.hdmi.arlock
+    hdmi_reader.axi.arcache -> arbiter.hdmi.arcache
+    hdmi_reader.axi.arprot -> arbiter.hdmi.arprot
+    hdmi_reader.axi.arqos -> arbiter.hdmi.arqos
+    hdmi_reader.axi.arvalid -> arbiter.hdmi.arvalid
+    arbiter.hdmi.arready -> hdmi_reader.axi.arready
+    arbiter.hdmi.rid -> hdmi_reader.axi.rid
+    arbiter.hdmi.rdata -> hdmi_reader.axi.rdata
+    arbiter.hdmi.rresp -> hdmi_reader.axi.rresp
+    arbiter.hdmi.rlast -> hdmi_reader.axi.rlast
+    arbiter.hdmi.rvalid -> hdmi_reader.axi.rvalid
+    hdmi_reader.axi.rready -> arbiter.hdmi.rready
+
+    sfx_reader.axi.arid -> arbiter.sfx.arid
+    sfx_reader.axi.araddr -> arbiter.sfx.araddr
+    sfx_reader.axi.arlen -> arbiter.sfx.arlen
+    sfx_reader.axi.arsize -> arbiter.sfx.arsize
+    sfx_reader.axi.arburst -> arbiter.sfx.arburst
+    sfx_reader.axi.arlock -> arbiter.sfx.arlock
+    sfx_reader.axi.arcache -> arbiter.sfx.arcache
+    sfx_reader.axi.arprot -> arbiter.sfx.arprot
+    sfx_reader.axi.arqos -> arbiter.sfx.arqos
+    sfx_reader.axi.arvalid -> arbiter.sfx.arvalid
+    arbiter.sfx.arready -> sfx_reader.axi.arready
+    arbiter.sfx.rid -> sfx_reader.axi.rid
+    arbiter.sfx.rdata -> sfx_reader.axi.rdata
+    arbiter.sfx.rresp -> sfx_reader.axi.rresp
+    arbiter.sfx.rlast -> sfx_reader.axi.rlast
+    arbiter.sfx.rvalid -> sfx_reader.axi.rvalid
+    sfx_reader.axi.rready -> arbiter.sfx.rready
+
+    arbiter.bus.arid -> mig.axi.read.arid
+    arbiter.bus.araddr -> mig.axi.read.araddr
+    arbiter.bus.arlen -> mig.axi.read.arlen
+    arbiter.bus.arsize -> mig.axi.read.arsize
+    arbiter.bus.arburst -> mig.axi.read.arburst
+    arbiter.bus.arlock -> mig.axi.read.arlock
+    arbiter.bus.arcache -> mig.axi.read.arcache
+    arbiter.bus.arprot -> mig.axi.read.arprot
+    arbiter.bus.arqos -> mig.axi.read.arqos
+    arbiter.bus.arvalid -> mig.axi.read.arvalid
+    mig.axi.read.arready -> arbiter.bus.arready
+    mig.axi.read.rid -> arbiter.bus.rid
+    mig.axi.read.rdata -> arbiter.bus.rdata
+    mig.axi.read.rresp -> arbiter.bus.rresp
+    mig.axi.read.rlast -> arbiter.bus.rlast
+    mig.axi.read.rvalid -> arbiter.bus.rvalid
+    arbiter.bus.rready -> mig.axi.read.rready
+
+    // 쓰기: 쓰는 쪽이 CPU뿐이라 MIG에 그대로 연결한다
+    cpu.write.awid -> mig.axi.write.awid
+    cpu.write.awaddr -> mig.axi.write.awaddr
+    cpu.write.awlen -> mig.axi.write.awlen
+    cpu.write.awsize -> mig.axi.write.awsize
+    cpu.write.awburst -> mig.axi.write.awburst
+    cpu.write.awlock -> mig.axi.write.awlock
+    cpu.write.awcache -> mig.axi.write.awcache
+    cpu.write.awprot -> mig.axi.write.awprot
+    cpu.write.awqos -> mig.axi.write.awqos
+    cpu.write.awvalid -> mig.axi.write.awvalid
+    mig.axi.write.awready -> cpu.write.awready
+    cpu.write.wdata -> mig.axi.write.wdata
+    cpu.write.wstrb -> mig.axi.write.wstrb
+    cpu.write.wlast -> mig.axi.write.wlast
+    cpu.write.wvalid -> mig.axi.write.wvalid
+    mig.axi.write.wready -> cpu.write.wready
+    mig.axi.write.bid -> cpu.write.bid
+    mig.axi.write.bresp -> cpu.write.bresp
+    mig.axi.write.bvalid -> cpu.write.bvalid
+    cpu.write.bready -> mig.axi.write.bready
+
+    // RAM 핀
+    mig.ddr3.addr -> ddr3.addr
+    mig.ddr3.ba -> ddr3.ba
+    mig.ddr3.ras_n -> ddr3.ras_n
+    mig.ddr3.cas_n -> ddr3.cas_n
+    mig.ddr3.we_n -> ddr3.we_n
+    mig.ddr3.reset_n -> ddr3.reset_n
+    mig.ddr3.ck_p -> ddr3.ck_p
+    mig.ddr3.ck_n -> ddr3.ck_n
+    mig.ddr3.cke -> ddr3.cke
+    mig.ddr3.cs_n -> ddr3.cs_n
+    mig.ddr3.dm -> ddr3.dm
+    mig.ddr3.odt -> ddr3.odt
+    mig.ddr3.dq <=> ddr3.dq
+    mig.ddr3.dqs_p <=> ddr3.dqs_p
+    mig.ddr3.dqs_n <=> ddr3.dqs_n
+}
