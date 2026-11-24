@@ -1,0 +1,86 @@
+# mmix-fpga
+
+MMIX CPU와 주변장치를 PA100T-EDU(xc7a100t) 보드에 올리는 FPGA 설계다.
+CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현범위`에 있다.
+
+## System
+
+`System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
+지금은 CPU와 DMA 모듈만 배치했고, HDMI·효과음 읽기 요청은 장치가 없어 0으로 둔다.
+바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`)으로 나온다.
+
+빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
+MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,
+Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건너뛴다. 대상을 빼면 CPU 단독 합성(`cpu`)이다.
+
+| 구성요소 | 역할 | 핀 |
+|---|---|---|
+| CPU (`cpu::Cpu`) | MMIX 코어, AXI 마스터, MIG `ui_clk` 100 MHz | 없음 |
+| 주소 디코더 | CPU 요청을 RAM(DMA 모듈)과 각 장치 MMIO로 나눈다 | 없음 |
+| DMA 모듈 | DDR3 접근을 모으고 RAM 핀을 배선한다(아래) | DDR3 |
+| HDMI (`hdl-util/hdmi`) | 영상과 오디오를 TMDS로 직접 낸다 | `hdmi_*` |
+| OPL3 (`gtaylormb/opl3_fpga`) | 음악(FM 합성) | 없음 |
+| 오디오 믹서 | 효과음과 OPL3 출력을 섞어 HDMI로 보낸다(아래) | 없음 |
+| USB HID 호스트 (`m1nl/usb_hid_host`) | 키보드 입력 | `usb_dp`, `usb_dm` (J11) |
+| SD 카드 | 파일 시스템 저장소 | `sd_*` |
+| 타이머 | 시간 제공 | 없음 |
+| 클럭·리셋 | 200 MHz 차동 입력, MIG `ui_clk`, HDMI 픽셀 클럭 | `sys_clk_p`, `sys_rstn` |
+
+보드의 UART, 7세그먼트, 버튼, LED는 쓰지 않는다.
+핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
+
+## DMA 모듈
+
+`Dma`(`pseudo/dma/`)는 DDR3를 읽고 쓰는 경로를 한 모듈에 모은다. 맡는 일은 RAM 쪽 하나다.
+모든 신호는 MIG `ui_clk` 도메인이다.
+
+- MIG(`Mig` 내장 소자, IP `mig_7series_0`): 설정은 `board/PA100T-EDU/mig.prj`로,
+  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정 그대로다.
+  DDR3 400 MHz, 시스템 클럭 200 MHz 차동(R4/T4), AXI 주소 30비트·데이터 256비트·ID 4비트.
+  CPU의 AXI(`pseudo/axi/axi.pseudo`)는 이 IP에 맞춘다.
+- `ReadArbiter`: CPU, HDMI, 효과음의 읽기를 중재한다. 우선순위는 HDMI > 효과음 > CPU이고,
+  ARVALID부터 RLAST까지 한 쪽을 유지해 한 번에 버스트 하나만 진행한다.
+- `ReadStream` 2개(HDMI, 효과음): 장치가 `start`로 주소와 beat 수를 주면 32바이트 beat를
+  버스트(512바이트 경계 안, 최대 16 beat)로 읽어 `valid`·`data`로 낸다.
+  장치가 `space`(16 beat를 받을 자리)를 낼 때만 버스트를 요청한다. `start`는 `busy`=0일 때만 받는다.
+- 쓰기 채널: 쓰는 쪽이 CPU뿐이라 MIG에 그대로 연결한다.
+- MIG AXI reset(`aresetn`)은 `ui_clk_sync_rst`를 한 클록 늦춰 반전한다.
+- 바깥 포트: `sys_clk_p`/`sys_clk_n`, `reset_n`, DDR3 핀(`Ddr3Pins`), `clock`·`reset`·`calibrated`(CPU로).
+
+HDMI와 효과음 장치의 핀, 레지스터, FIFO와 클록 도메인 변환은 각 장치가 맡는다.
+
+DDR에서 직접 읽어야 하는 이유:
+
+- HDMI는 픽셀 클럭마다 픽셀을 받아야 한다. 프레임 형식은 RGB 24비트(`stride = width × 3`)라
+  640×480 한 프레임이 921,600바이트로, 전체 BRAM(135타일 × 36Kb, 약 607KB)에 들어가지 않는다.
+- 드라이버는 프레임과 효과음 버퍼를 DDR 주소로 넘긴다
+  (`drivers/PA100T-EDU/video.c`의 `dma_addr`, `drivers/fpga/audio.c`의 `sfx_buf_ptr`).
+
+## 오디오
+
+오디오는 두 장치로 나눈다.
+
+| 장치 | MMIO 블록 | 레지스터 | 소리 |
+|---|---|---|---|
+| OPL3 | `FPGA_BLOCK_OPL` 0xFFFF | addr, data, status(bit0 busy) | 음악. CPU가 레지스터에 쓴다 |
+| 오디오 믹서 | `FPGA_BLOCK_AUDIO_MIX` 0xFFFE | sfx_buf_ptr, sfx_buf_len, sfx_sample_rate, ctrl(bit0 시작) | 효과음. 16비트 PCM 11025 Hz를 DDR에서 읽는다 |
+
+레지스터 배치는 `drivers/fpga/audio.c`, 블록 번호는 `drivers/fpga/memmap.c`에 있다.
+
+출력 경로:
+
+- 믹서가 효과음과 OPL3 출력(`sample_l`, `sample_r`, `sample_valid`)을 섞는다.
+- 섞은 값은 HDMI 모듈의 `audio_sample_word[2]`(스테레오, `AUDIO_BIT_WIDTH` 기본 16)와
+  `clk_audio`로 영상과 함께 보낸다. 별도 오디오 핀은 없다.
+- HDMI 오디오 샘플레이트는 `AUDIO_RATE`(기본 44100)다. 효과음(11025 Hz)과 OPL3 출력을
+  이 샘플레이트에 맞춰야 한다. OPL3 출력 샘플레이트는 확인하지 않았다.
+
+## 서드파티 단독 합성 측정값
+
+out-of-context 합성 결과다.
+
+| 모듈 | LUT | FF | BRAM | DSP |
+|---|---|---|---|---|
+| OPL3 | 1,110 | 826 | 1 | 1 |
+| HDMI (640×480) | 645 | 635 | 0 | 0 |
+| USB HID | 646 | 309 | 0 | 0 |

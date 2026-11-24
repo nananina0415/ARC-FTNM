@@ -1,11 +1,11 @@
 # mmix-fpga Vivado 배치 빌드 스크립트
-# 사용법: vivado -mode batch -source build.tcl -tclargs <보드명>
+# 사용법: vivado -mode batch -source build.tcl -tclargs <보드명> [cpu|system]
 #
-# 현재 단계: CPU 코어(Cpu, AXI 마스터)를 out-of-context로 합성해 사용량과 타이밍을 보고한다.
-# CPU·MIG·클럭·주변장치를 묶는 보드 최상위 모듈이 생기면 구현과 비트스트림 단계를 붙인다.
-#
-# 입력: src/cpu/sources.f (crosscompiler가 의사코드에서 생성한 Verilog 목록)
-# 출력: build/synth/ (보고서와 체크포인트)
+# cpu    (기본): CPU 코어(Cpu, AXI 마스터)를 out-of-context로 합성해 사용량과 타이밍을 보고한다.
+#                입력 src/cpu/sources.f, 출력 build/synth/
+# system       : 보드 최상위(System)를 합성·배치·배선하고 비트스트림을 만든다.
+#                입력 src/system/sources.f·ip.txt, 보드 핀 제약, 출력 build/system/
+#                ip.txt의 Vivado IP는 build/ip/에 생성하고, 설정이 같으면 다시 만들지 않는다.
 
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
 
@@ -13,45 +13,123 @@ if {[llength $argv] < 1 || [lindex $argv 0] eq ""} {
     error "보드명을 지정하세요. 예: -tclargs PA100T-EDU"
 }
 set BOARD [lindex $argv 0]
+set TARGET [expr {[llength $argv] > 1 ? [lindex $argv 1] : "cpu"}]
+if {$TARGET ni {cpu system}} {
+    error "대상은 cpu 또는 system 입니다: $TARGET"
+}
 set BOARD_DIR "$SCRIPT_DIR/board/$BOARD"
 if {![file exists "$BOARD_DIR/board.tcl"]} {
     error "board/$BOARD/board.tcl 을 찾을 수 없습니다"
 }
 source "$BOARD_DIR/board.tcl"
 
-set RTL_DIR "$SCRIPT_DIR/src/cpu"
-set OUT_DIR "$SCRIPT_DIR/build/synth"
-file mkdir $OUT_DIR
-
-# CPU 최상위 모듈과 클럭 포트 (crosscompiler가 만든 이름)
-set CPU_TOP   "s_3_cpu_3_Cpu"
-set CPU_CLOCK "s_4_port_5_clock"
-# CPU는 MIG ui_clk로 동작한다. PA-EDU MIG 설정(PHY 4:1, 400MHz DDR3)에서 ui_clk는 100MHz다.
-set CLOCK_PERIOD_NS 10.0
-
-set fp [open "$RTL_DIR/sources.f" r]
-set count 0
-foreach line [split [read $fp] "\n"] {
-    set path [string trim $line]
-    if {$path eq ""} { continue }
-    read_verilog [file join $RTL_DIR $path]
-    incr count
+proc read_text {path} {
+    set fp [open $path r]
+    set text [read $fp]
+    close $fp
+    return $text
 }
-close $fp
-puts "Verilog 파일 $count 개를 읽었다"
 
-# 합성 단계부터 클럭을 알도록 제약을 XDC로 읽는다.
-set xdc "$OUT_DIR/cpu_clock.xdc"
-set fp [open $xdc w]
-puts $fp "create_clock -name ui_clk -period $CLOCK_PERIOD_NS \[get_ports $CPU_CLOCK\]"
-close $fp
-read_xdc -mode out_of_context $xdc
+proc write_text {path text} {
+    set fp [open $path w]
+    puts -nonewline $fp $text
+    close $fp
+}
 
-synth_design -top $CPU_TOP -part $PART -mode out_of_context
+# crosscompiler가 만든 Verilog 목록을 읽는다.
+proc read_sources {rtl_dir} {
+    set count 0
+    foreach line [split [read_text "$rtl_dir/sources.f"] "\n"] {
+        set path [string trim $line]
+        if {$path eq ""} { continue }
+        read_verilog [file join $rtl_dir $path]
+        incr count
+    }
+    puts "Verilog 파일 $count 개를 읽었다"
+}
 
-report_utilization                -file "$OUT_DIR/utilization.rpt"
-report_utilization -hierarchical  -file "$OUT_DIR/utilization_hier.rpt"
-report_timing_summary             -file "$OUT_DIR/timing_summary.rpt"
-write_checkpoint -force           "$OUT_DIR/cpu_synth.dcp"
+# MIG IP를 보드 설정(prj)으로 build/ip/<이름>/에 생성한다.
+# 스탬프(Vivado 버전, 부품, prj 내용)가 같고 생성물이 있으면 생성·합성을 건너뛰고 읽기만 한다.
+proc ensure_mig {name prj ip_root part} {
+    set ip_dir "$ip_root/$name"
+    set xci "$ip_dir/$name.xci"
+    set stamp_file "$ip_root/$name.stamp"
+    set stamp "[version -short] $part\n[read_text $prj]"
+    set current [expr {[file exists $stamp_file] && [file exists $xci] && [file exists "$ip_dir/$name.dcp"]
+                       && [read_text $stamp_file] eq $stamp}]
+    if {$current} {
+        puts "$name: 설정이 같아 생성물을 다시 쓴다 ($ip_dir)"
+        read_ip $xci
+        return
+    }
+    puts "$name: IP를 생성한다 ($prj)"
+    file delete -force $ip_dir $stamp_file
+    file mkdir $ip_root
+    create_ip -name mig_7series -vendor xilinx.com -library ip -module_name $name -dir $ip_root
+    file copy -force $prj "$ip_dir/mig_a.prj"
+    set_property -dict [list CONFIG.XML_INPUT_FILE {mig_a.prj} CONFIG.RESET_BOARD_INTERFACE {Custom} \
+                            CONFIG.MIG_DONT_TOUCH_PARAM {Custom} CONFIG.BOARD_MIG_PARAM {Custom}] [get_ips $name]
+    generate_target all [get_ips $name]
+    synth_ip [get_ips $name]
+    write_text $stamp_file $stamp
+}
+
+if {$TARGET eq "cpu"} {
+    set RTL_DIR "$SCRIPT_DIR/src/cpu"
+    set OUT_DIR "$SCRIPT_DIR/build/synth"
+    file mkdir $OUT_DIR
+
+    # CPU 최상위 모듈과 클럭 포트 (crosscompiler가 만든 이름)
+    set CPU_TOP   "s_3_cpu_3_Cpu"
+    set CPU_CLOCK "s_4_port_5_clock"
+    # CPU는 MIG ui_clk로 동작한다. PA-EDU MIG 설정(PHY 4:1, 400MHz DDR3)에서 ui_clk는 100MHz다.
+    set CLOCK_PERIOD_NS 10.0
+
+    read_sources $RTL_DIR
+
+    # 합성 단계부터 클럭을 알도록 제약을 XDC로 읽는다.
+    set xdc "$OUT_DIR/cpu_clock.xdc"
+    write_text $xdc "create_clock -name ui_clk -period $CLOCK_PERIOD_NS \[get_ports $CPU_CLOCK\]\n"
+    read_xdc -mode out_of_context $xdc
+
+    synth_design -top $CPU_TOP -part $PART -mode out_of_context
+
+    report_utilization                -file "$OUT_DIR/utilization.rpt"
+    report_utilization -hierarchical  -file "$OUT_DIR/utilization_hier.rpt"
+    report_timing_summary             -file "$OUT_DIR/timing_summary.rpt"
+    write_checkpoint -force           "$OUT_DIR/cpu_synth.dcp"
+} else {
+    set RTL_DIR "$SCRIPT_DIR/src/system"
+    set OUT_DIR "$SCRIPT_DIR/build/system"
+    set IP_ROOT "$SCRIPT_DIR/build/ip"
+    file mkdir $OUT_DIR
+
+    create_project -in_memory -part $PART
+    read_sources $RTL_DIR
+    if {[file exists "$RTL_DIR/ip.txt"]} {
+        foreach name [split [string trim [read_text "$RTL_DIR/ip.txt"]] "\n"] {
+            set name [string trim $name]
+            if {$name eq ""} { continue }
+            if {$name ne "mig_7series_0"} {
+                error "빌드가 생성 방법을 모르는 IP입니다: $name"
+            }
+            ensure_mig $name $MIG_PRJ $IP_ROOT $PART
+        }
+    }
+    # 보드 핀 제약. System에 없는 장치 핀(HDMI 등)은 포트가 없다는 경고만 낸다.
+    read_xdc $XDC_FILE
+
+    set TOP [string trim [read_text "$RTL_DIR/top.txt"]]
+    synth_design -top $TOP -part $PART
+    write_checkpoint -force "$OUT_DIR/system_synth.dcp"
+    opt_design
+    place_design
+    route_design
+    write_checkpoint -force           "$OUT_DIR/system_routed.dcp"
+    report_utilization                -file "$OUT_DIR/utilization.rpt"
+    report_utilization -hierarchical  -file "$OUT_DIR/utilization_hier.rpt"
+    report_timing_summary             -file "$OUT_DIR/timing_summary.rpt"
+    write_bitstream -force            "$OUT_DIR/system.bit"
+}
 
 puts "보고서: $OUT_DIR"

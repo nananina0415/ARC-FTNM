@@ -1,0 +1,137 @@
+// CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
+// 지금은 CPU와 Dma만 배치했다. HDMI·효과음 읽기 요청은 장치가 없어 쉬게 둔다.
+alias Cpu = cpu::Cpu
+alias Dma = dma::Dma
+
+// 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
+seq System {
+    pin sys_clk_p: In<bit,1>   // 200 MHz 차동 입력
+    pin sys_clk_n: In<bit,1>
+    pin sys_rstn: In<bit,1>    // 보드 리셋, active-low
+    pin ddr3: dma::Ddr3Pins
+
+    mut core: Cpu
+    mut memory: Dma
+}
+wire System {
+    sys_clk_p -> memory.sys_clk_p
+    sys_clk_n -> memory.sys_clk_n
+    sys_rstn -> memory.reset_n
+    memory.clock -> core.clock
+    memory.reset -> core.reset
+    memory.calibrated -> core.init_calib_complete
+
+    core.axi.read.arid -> memory.cpu.read.arid
+    core.axi.read.araddr -> memory.cpu.read.araddr
+    core.axi.read.arlen -> memory.cpu.read.arlen
+    core.axi.read.arsize -> memory.cpu.read.arsize
+    core.axi.read.arburst -> memory.cpu.read.arburst
+    core.axi.read.arlock -> memory.cpu.read.arlock
+    core.axi.read.arcache -> memory.cpu.read.arcache
+    core.axi.read.arprot -> memory.cpu.read.arprot
+    core.axi.read.arqos -> memory.cpu.read.arqos
+    core.axi.read.arvalid -> memory.cpu.read.arvalid
+    memory.cpu.read.arready -> core.axi.read.arready
+    memory.cpu.read.rid -> core.axi.read.rid
+    memory.cpu.read.rdata -> core.axi.read.rdata
+    memory.cpu.read.rresp -> core.axi.read.rresp
+    memory.cpu.read.rlast -> core.axi.read.rlast
+    memory.cpu.read.rvalid -> core.axi.read.rvalid
+    core.axi.read.rready -> memory.cpu.read.rready
+    core.axi.write.awid -> memory.cpu.write.awid
+    core.axi.write.awaddr -> memory.cpu.write.awaddr
+    core.axi.write.awlen -> memory.cpu.write.awlen
+    core.axi.write.awsize -> memory.cpu.write.awsize
+    core.axi.write.awburst -> memory.cpu.write.awburst
+    core.axi.write.awlock -> memory.cpu.write.awlock
+    core.axi.write.awcache -> memory.cpu.write.awcache
+    core.axi.write.awprot -> memory.cpu.write.awprot
+    core.axi.write.awqos -> memory.cpu.write.awqos
+    core.axi.write.awvalid -> memory.cpu.write.awvalid
+    memory.cpu.write.awready -> core.axi.write.awready
+    core.axi.write.wdata -> memory.cpu.write.wdata
+    core.axi.write.wstrb -> memory.cpu.write.wstrb
+    core.axi.write.wlast -> memory.cpu.write.wlast
+    core.axi.write.wvalid -> memory.cpu.write.wvalid
+    memory.cpu.write.wready -> core.axi.write.wready
+    memory.cpu.write.bid -> core.axi.write.bid
+    memory.cpu.write.bresp -> core.axi.write.bresp
+    memory.cpu.write.bvalid -> core.axi.write.bvalid
+    core.axi.write.bready -> memory.cpu.write.bready
+
+    // 정지·오류 표시와 해독 결과는 아직 받을 장치가 없다
+    core.done -> OPENED
+    core.fault -> OPENED
+    core.fault_reason -> OPENED
+    core.trip_req -> OPENED
+    core.decoded.valid -> OPENED
+    core.decoded.unsupported -> OPENED
+    core.decoded.halt -> OPENED
+    core.decoded.memory -> OPENED
+    core.decoded.store -> OPENED
+    core.decoded.memory_size -> OPENED
+    core.decoded.load_unsigned -> OPENED
+    core.decoded.store_constant -> OPENED
+    core.decoded.address_get -> OPENED
+    core.decoded.special_get -> OPENED
+    core.decoded.special_put -> OPENED
+    core.decoded.special_immediate -> OPENED
+    core.decoded.special_index -> OPENED
+    core.decoded.branch -> OPENED
+    core.decoded.branch_unconditional -> OPENED
+    core.decoded.branch_condition -> OPENED
+    core.decoded.branch_offset -> OPENED
+    core.decoded.writes_x -> OPENED
+    core.decoded.push -> OPENED
+    core.decoded.push_go -> OPENED
+    core.decoded.go -> OPENED
+    core.decoded.pop -> OPENED
+    core.decoded.put_g -> OPENED
+    core.decoded.put_l -> OPENED
+    core.decoded.save -> OPENED
+    core.decoded.unsave -> OPENED
+    core.decoded.trap -> OPENED
+    core.decoded.swym -> OPENED
+    core.decoded.alu_sel -> OPENED
+    core.decoded.op -> OPENED
+    core.decoded.r1_sel -> OPENED
+    core.decoded.r2_sel -> OPENED
+    core.decoded.w_sel -> OPENED
+    core.decoded.arg1_imm -> OPENED
+    core.decoded.arg2_imm -> OPENED
+    core.decoded.arg1_zero -> OPENED
+    core.decoded.arg2_wyde -> OPENED
+    core.decoded.imm_y -> OPENED
+    core.decoded.imm_z -> OPENED
+    core.decoded.imm_yz -> OPENED
+    core.decoded.imm_x -> OPENED
+
+    // HDMI·효과음 장치가 없어 읽기 요청을 내지 않는다
+    { memory.hdmi.start, memory.hdmi.space, memory.sfx.start, memory.sfx.space } <= 0
+    memory.hdmi.address <- 0
+    memory.sfx.address <- 0
+    memory.hdmi.beats <- 0
+    memory.sfx.beats <- 0
+    memory.hdmi.busy -> OPENED
+    memory.hdmi.valid -> OPENED
+    memory.hdmi.data -> OPENED
+    memory.sfx.busy -> OPENED
+    memory.sfx.valid -> OPENED
+    memory.sfx.data -> OPENED
+
+    memory.ddr3.addr -> ddr3.addr
+    memory.ddr3.ba -> ddr3.ba
+    memory.ddr3.ras_n -> ddr3.ras_n
+    memory.ddr3.cas_n -> ddr3.cas_n
+    memory.ddr3.we_n -> ddr3.we_n
+    memory.ddr3.reset_n -> ddr3.reset_n
+    memory.ddr3.ck_p -> ddr3.ck_p
+    memory.ddr3.ck_n -> ddr3.ck_n
+    memory.ddr3.cke -> ddr3.cke
+    memory.ddr3.cs_n -> ddr3.cs_n
+    memory.ddr3.dm -> ddr3.dm
+    memory.ddr3.odt -> ddr3.odt
+    memory.ddr3.dq <=> ddr3.dq
+    memory.ddr3.dqs_p <=> ddr3.dqs_p
+    memory.ddr3.dqs_n <=> ddr3.dqs_n
+}

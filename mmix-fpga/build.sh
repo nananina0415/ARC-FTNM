@@ -1,14 +1,27 @@
 #!/usr/bin/env bash
-# 사용법: build.sh [보드명]
-#   build.sh                  — 보드가 하나면 자동 선택
+# 사용법: build.sh [보드명] [cpu|system]
+#   build.sh                  — 보드가 하나면 자동 선택, 대상은 cpu
 #   build.sh PA100T-EDU       — 보드 지정 (앞부분 일치도 허용)
+#   build.sh system           — 보드 자동 선택, 대상 system
+#   build.sh PA100T-EDU system
 #
-# 1. crosscompiler로 의사코드(pseudo/)에서 CPU Verilog(src/cpu/)를 생성한다.
-# 2. Vivado로 CPU를 out-of-context 합성하고 사용량·타이밍 보고서를 build/synth/에 낸다.
-# 보드 최상위 모듈이 생기면 구현·비트스트림·업로드 단계를 붙인다.
+# cpu   : crosscompiler로 CPU Verilog(src/cpu/)를 생성하고, Vivado로 out-of-context 합성해
+#         사용량·타이밍 보고서를 build/synth/에 낸다.
+# system: crosscompiler로 보드 최상위 System Verilog(src/system/)를 생성하고, Vivado로 MIG IP 생성
+#         (설정이 같으면 건너뜀)·합성·배치·배선·비트스트림을 build/system/에 낸다.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+TARGET="cpu"
+ARGS=()
+for arg in "$@"; do
+    case "$arg" in
+        cpu|system) TARGET="$arg" ;;
+        *) ARGS+=("$arg") ;;
+    esac
+done
+set -- "${ARGS[@]}"
 
 # board/ 하위 디렉토리 목록 수집
 BOARDS=()
@@ -67,17 +80,23 @@ else
 fi
 
 # 1. 의사코드 → Verilog
-echo "[build] crosscompiler..."
+echo "[build] crosscompiler ($TARGET)..."
 cd "$SCRIPT_DIR"
-python3 -m crosscompiler pseudo --top cpu::Cpu --out src/cpu
+if [ "$TARGET" = "system" ]; then
+    python3 -m crosscompiler pseudo --top system::System --out src/system
+    REPORT_DIR="$SCRIPT_DIR/build/system/"
+else
+    python3 -m crosscompiler pseudo --top cpu::Cpu --out src/cpu
+    REPORT_DIR="$SCRIPT_DIR/build/synth/"
+fi
 
-# 2. Vivado: CPU out-of-context 합성
+# 2. Vivado
 echo "[build] vivado..."
 mkdir -p "$SCRIPT_DIR/build"
 "$VIVADO" -mode batch \
     -log     "$SCRIPT_DIR/build/vivado.log" \
     -journal "$SCRIPT_DIR/build/vivado.jou" \
     -source  "$SCRIPT_DIR/build.tcl" \
-    -tclargs "$BOARD"
+    -tclargs "$BOARD" "$TARGET"
 
-echo "[build] done. 보고서: $SCRIPT_DIR/build/synth/"
+echo "[build] done. 보고서: $REPORT_DIR"
