@@ -44,7 +44,7 @@ python -m crosscompiler pseudo --top cpu::Cpu --out build/rtl --single-file
 | typesys.py | 폴더 이름 공간, alias, 상수, 타입과 번들 해석 |
 | elaborator.py | 제네릭 특수화, 배열/번들 전개, 회로 연결과 정적 검사 |
 | ir.py | 모듈/인스턴스/핀/게이트와 union-find net 자료구조 |
-| builtins.py | DFF/Mux/Decoder/TriState/Adder/Multiplier/PipeMultiplier/Divider/IterDivider/SyncRam 계약과 RTL, 서드파티 Verilog 목록 |
+| builtins.py | DFF/Mux/Decoder/TriState/Adder/Multiplier/PipeMultiplier/Divider/IterDivider/SyncRam/Mig 계약과 RTL, 서드파티 Verilog·Vivado IP 목록 |
 | verilog.py | 모듈별 Verilog 출력, 펼친 포트, 파일 목록과 소스 맵 |
 | compiler.py | 소스 수집부터 결과 생성까지의 API |
 | output.py | 생성 파일 소유권, staging, 이전 생성물 교체와 I/O 실패 복원 |
@@ -76,10 +76,12 @@ PEG 엔진은 명세를 읽으므로 문장 구분을 줄 단위 치환으로 �
 - sources.f: Verilog 파일 목록. 경로는 출력 폴더 기준. 서드파티 Verilog를 인스턴스화하는
   내장 소자(IterDivider)를 쓰면 그 원본 파일을 목록 끝에 넣는다(`third_party/` 서브모듈이 있어야 한다).
 - top.txt: 생성한 최상위 모듈 이름.
+- ip.txt: Vivado IP를 인스턴스화하는 내장 소자(Mig)를 쓸 때만 생성한다. 빌드가 생성해야 할 IP 모듈 이름 목록이다.
 - source-map.json: 모듈·포트·인스턴스·게이트·net과 원본 파일 위치의 대응.
 - .crosscompiler-manifest.json: 버전·소스/문법 해시·옵션·생성 파일 목록.
 
 식별자는 길이를 포함해 인코딩하여 폴더/필드 이름을 단순히 합칠 때의 충돌을 피한다.
+`pin` 포트는 예외로 멤버 경로를 `_`로 이은 이름을 쓰고, 이름 충돌과 예약어는 변환 시 오류로 진단한다.
 제네릭 인자는 안정적인 해시를 이름에 포함한다. 생성 시각과 사용자 절대 경로는
 생성물에 넣지 않는다. 소스 오류가 있으면 출력 파일을 반영하지 않는다.
 

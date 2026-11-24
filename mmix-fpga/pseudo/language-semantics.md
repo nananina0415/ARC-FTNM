@@ -85,6 +85,12 @@
 - 연결된 핀의 net은 입력 핀이라도 다른 식에서 읽을 수 있다. 방향은 구동 권한을
   제한하며, 읽기 가능 여부와 혼동하지 않는다. 필수 입력의 구동기 존재는 별도 검사한다.
 - `*번들`은 In/Out을 재귀 반전하고 InOut은 유지한다. 포인터나 저장 소자를 생성하지 않는다.
+- `pin` 포트는 방향·폭·연결 규칙이 `pub` 포트와 같다. 다른 점은 다음뿐이다.
+  - 생성 Verilog의 포트 이름은 멤버 경로를 `_`로 이은 이름이다(배열 첨자도 경로 요소로 잇는다).
+    폭은 다른 포트처럼 `[N-1:0]` 벡터다. Vivado `get_ports x`는 `x[0]`과도 맞는다.
+  - 이름이 Verilog 식별자가 아니거나 예약어이거나, 변환기 내부 이름 형태(`s_<숫자>…`, `net_<숫자>`)이거나,
+    다른 `pin` 포트와 겹치면 오류다.
+  - `pin` 포트가 있는 회로는 인스턴스로 둘 수 없다. 최상위로 변환할 때만 쓴다.
 - `->`/`<-`는 같은 폭의 비트별 연결이다. `=>`/`<=`는 목록의 각 대상과 공통 endpoint를
   같은 폭으로 연결한다. `{}`는 복제/공유 연결 목록이고 `[]`처럼 이어 붙이지 않는다.
 - 단방향 화살표를 포트 방향 위반을 무시하는 근거로 사용하지 않는다.
@@ -120,6 +126,7 @@
 | Divider<N> | dividend 2N비트, divisor N비트 unsigned. quotient/remainder N비트 |
 | IterDivider<64> | seq. 64비트 반복 나눗셈. 아래 참고 |
 | SyncRam<d,w,l> | d는 2 이상 2의 거듭제곱, w는 l의 배수. 주소 폭 ceil(log2(d)). 아래 참고 |
+| Mig | seq. 제네릭 인자 없음. Vivado MIG 7 series IP 인스턴스. 아래 참고 |
 
 Divider의 몫이 N비트를 넘으면 하위 N비트로 내보낸다. divisor=0이면 결과는 X다.
 관련 MMIX 예외/대체 결과는 Div 회로가 처리하며 표준 소자가 MMIX 명령을 해석하지 않는다.
@@ -154,6 +161,19 @@ IterDivider<64>는 서드파티 OpenC906 `aq_iu_div`(Apache-2.0, `third_party/T-
 - 반복 한 번에 몫 2비트를 내며 앞자리 0만큼 건너뛴다. 최대 약 35클록이다.
   직전 연산과 피연산자·부호가 같으면 1클록에 끝난다(몫 다음 같은 피연산자의 나머지 요청).
 - `reset`=1 동안 내부 상태와 직전 피연산자 저장을 지운다.
+
+Mig는 Vivado MIG 7 series IP `mig_7series_0`을 인스턴스화한다. IP는 빌드가 보드 파일
+(`board/PA100T-EDU/mig.prj`)로 생성하며, 변환기는 이 소자를 쓰면 IP 이름을 `ip.txt`에 적는다.
+
+- 시스템 클럭은 차동 입력 `sys_clk_p`/`sys_clk_n`(200 MHz)이고 참조 클럭도 이 클럭을 쓴다.
+  `reset_n`은 MIG `sys_rst`(active-low)다.
+- `ui_clk`(100 MHz)와 `ui_reset`(`ui_clk_sync_rst`, 동기 active-high)을 낸다. `calibrated`는
+  `init_calib_complete`, `mmcm_locked`는 MIG 출력 그대로다.
+- `axi`는 AXI4 slave다. 주소 30비트, 데이터 256비트, ID 4비트, 좁은 버스트 미지원.
+  `aresetn`은 `ui_clk`에 동기인 active-low AXI reset이다.
+- `ddr3`는 DDR3 핀이다(주소 15, 뱅크 3, 데이터 32비트, dm·dqs 4개). `dq`, `dqs_p`, `dqs_n`은 InOut이다.
+- self-refresh·refresh·ZQ 요청(`app_*_req`)은 0으로 두고, IP의 XADC 온도 출력(`device_temp`)은 쓰지 않는다.
+- 시뮬레이션 모델은 없다(iverilog로 elaboration할 수 없다).
 
 ## 7. OPENED와 미정의
 

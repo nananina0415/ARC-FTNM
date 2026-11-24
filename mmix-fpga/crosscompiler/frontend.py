@@ -94,7 +94,7 @@ class Frontend:
         modifiers = self.children(node, "Modifier")
         modifier = None
         if modifiers:
-            modifier = "pub" if modifiers[0].children[0].rule == "KPub" else "mut"
+            modifier = {"KPub": "pub", "KMut": "mut", "KPin": "pin"}[modifiers[0].children[0].rule]
         return Member(self.name(self.one(node, "Identifier")), self.expression(self.one(node, "Type")),
                       modifier, self.loc(node))
 

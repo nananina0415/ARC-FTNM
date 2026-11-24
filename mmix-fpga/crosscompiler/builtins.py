@@ -12,6 +12,33 @@ EXTERNAL_SOURCES = {
     ),
 }
 
+# Primitives whose RTL instantiates a Vivado IP generated from a board file, by IP module name.
+# The build generates the IP (board/<board>/mig.prj for Mig); the names are listed in ip.txt.
+EXTERNAL_IP = {
+    "Mig": "mig_7series_0",
+}
+
+# AXI4 slave of mig_7series_0 (C0_S_AXI_*): address 30, data 256, ID 4 bits.
+MIG_AXI = {
+    "read": (("arid", "in", 4), ("araddr", "in", 30), ("arlen", "in", 8), ("arsize", "in", 3),
+             ("arburst", "in", 2), ("arlock", "in", 1), ("arcache", "in", 4), ("arprot", "in", 3),
+             ("arqos", "in", 4), ("arvalid", "in", 1), ("arready", "out", 1),
+             ("rid", "out", 4), ("rdata", "out", 256), ("rresp", "out", 2), ("rlast", "out", 1),
+             ("rvalid", "out", 1), ("rready", "in", 1)),
+    "write": (("awid", "in", 4), ("awaddr", "in", 30), ("awlen", "in", 8), ("awsize", "in", 3),
+              ("awburst", "in", 2), ("awlock", "in", 1), ("awcache", "in", 4), ("awprot", "in", 3),
+              ("awqos", "in", 4), ("awvalid", "in", 1), ("awready", "out", 1),
+              ("wdata", "in", 256), ("wstrb", "in", 32), ("wlast", "in", 1), ("wvalid", "in", 1),
+              ("wready", "out", 1), ("bid", "out", 4), ("bresp", "out", 2), ("bvalid", "out", 1),
+              ("bready", "in", 1)),
+}
+
+# DDR3 pins of mig_7series_0 (MT41K256M16 x2, 32-bit data).
+MIG_DDR3 = (("addr", "out", 15), ("ba", "out", 3), ("ras_n", "out", 1), ("cas_n", "out", 1),
+            ("we_n", "out", 1), ("reset_n", "out", 1), ("ck_p", "out", 1), ("ck_n", "out", 1),
+            ("cke", "out", 1), ("cs_n", "out", 1), ("dm", "out", 4), ("odt", "out", 1),
+            ("dq", "inout", 32), ("dqs_p", "inout", 4), ("dqs_n", "inout", 4))
+
 
 def identifier(parts):
     # Length-prefixed components are unambiguous, including underscores/digits.
@@ -74,6 +101,16 @@ def interface(spec):
         port("clock", "in")
         port("w_en", "in", lanes); port("w_addr", "in", address); port("w_data", "in", width)
         port("r_en", "in"); port("r_addr", "in", address); port("r_data", "out", width)
+    elif name == "Mig":
+        if args:
+            raise CompileError("Mig takes no generic arguments")
+        port("sys_clk_p", "in"); port("sys_clk_n", "in"); port("reset_n", "in")
+        port("ui_clk", "out"); port("ui_reset", "out"); port("mmcm_locked", "out")
+        port("calibrated", "out"); port("aresetn", "in")
+        channels = tuple((side, Record(tuple((key, Port(direction, width)) for key, direction, width in leaves)))
+                         for side, leaves in MIG_AXI.items())
+        fields.append(("axi", Record(channels)))
+        fields.append(("ddr3", Record(tuple((key, Port(direction, width)) for key, direction, width in MIG_DDR3))))
     else:
         raise CompileError(f"Unknown primitive {name}")
     return Record(tuple(fields))
@@ -166,4 +203,21 @@ def body(spec):
                 f"  if ({p('r_en')}) q <= mem[{p('r_addr')}];",
                 "end",
                 f"assign {p('r_data')} = q;"]
+    if name == "Mig":
+        # Vivado MIG 7 series IP (AXI4 slave, differential system clock, active-low sys_rst).
+        # Self-refresh/refresh/ZQ requests stay off; the IP's own XADC temperature output is unused.
+        result = ["wire app_sr_active, app_ref_ack, app_zq_ack;", "wire [11:0] device_temp;",
+                  f"{EXTERNAL_IP['Mig']} ip ("]
+        connections = [f"  .ddr3_{key}({p('ddr3', key)})" for key, _, _ in MIG_DDR3]
+        connections += [f"  .sys_clk_p({p('sys_clk_p')})", f"  .sys_clk_n({p('sys_clk_n')})",
+                        f"  .sys_rst({p('reset_n')})", "  .device_temp(device_temp)",
+                        f"  .ui_clk({p('ui_clk')})", f"  .ui_clk_sync_rst({p('ui_reset')})",
+                        f"  .mmcm_locked({p('mmcm_locked')})", f"  .init_calib_complete({p('calibrated')})",
+                        f"  .aresetn({p('aresetn')})", "  .app_sr_req(1'b0)", "  .app_ref_req(1'b0)",
+                        "  .app_zq_req(1'b0)", "  .app_sr_active(app_sr_active)",
+                        "  .app_ref_ack(app_ref_ack)", "  .app_zq_ack(app_zq_ack)"]
+        connections += [f"  .s_axi_{key}({p('axi', side, key)})"
+                        for side, leaves in MIG_AXI.items() for key, _, _ in leaves]
+        result += [line + ("," if index + 1 < len(connections) else "") for index, line in enumerate(connections)]
+        return result + [");"]
     raise CompileError(f"No backend for primitive {name}")

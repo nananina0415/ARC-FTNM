@@ -91,13 +91,16 @@ class Elaborator:
             resolved.append((member, type_))
             # Reserve names before allocation, including later members.
             context.values[member.name] = None
-        public = []
+        public, pin_members = [], set()
         for member, type_ in resolved:
-            if member.modifier == "pub":
+            if member.modifier in ("pub", "pin"):
                 if isinstance(type_, Spec):
-                    raise CompileError("pub requires a bundle/port type", member.loc)
+                    raise CompileError(f"{member.modifier} requires a bundle/port type", member.loc)
                 public.append((member.name, type_))
+                if member.modifier == "pin":
+                    pin_members.add(member.name)
         module = Module(spec, Record(tuple(public)), declaration.kind == "seq", declaration.loc)
+        module.pin_members = pin_members
         for member, type_ in resolved:
             context.values[member.name] = self.allocate(module, type_, (member.name,),
                                                         member.modifier, member.loc)
@@ -116,6 +119,9 @@ class Elaborator:
                 raise CompileError("Sequential instance requires mut", location)
             if modifier == "mut" and not child.sequential:
                 raise CompileError("mut requires a sequential circuit", location)
+            if child.pin_members:
+                raise CompileError(f"{'::'.join(child.spec.name)} has pin ports; pin is allowed only in the top circuit",
+                                   location)
             item = Instance(path, child, [], location)
             module.instances.append(item)
             return self.allocate(module, child.interface, (), None, location, item)
@@ -127,7 +133,7 @@ class Elaborator:
                     for i in range(type_.length)]
         if not isinstance(type_, Port):
             raise CompileError("Unknown member type", location)
-        if instance is None and modifier != "pub":
+        if instance is None and modifier not in ("pub", "pin"):
             raise CompileError("Signal members must be public ports; use wire aliases internally", location)
         if instance is not None and modifier == "mut":
             raise CompileError("mut cannot qualify a port", location)

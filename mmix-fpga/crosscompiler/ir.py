@@ -75,3 +75,4 @@ class Module:
     dependencies: set = field(default_factory=set)
     tri_outputs: set = field(default_factory=set)
     warnings: list = field(default_factory=list)
+    pin_members: set = field(default_factory=set)  # members declared `pin` (top circuit only)

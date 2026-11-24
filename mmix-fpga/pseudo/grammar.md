@@ -121,11 +121,17 @@ seq  Registers { ... }  // 순차회로
 | 수식어 | 붙이는 곳 |
 |---|---|
 | `pub` | 외부에 노출되는 번들(포트) |
+| `pin` | FPGA 핀이 되는 포트. 최상위 회로에서만 쓴다 |
 | `mut` | 내부에 삽입한 순차회로 |
+
+`pin`은 `pub`과 같은 포트지만, 생성 Verilog에서 이름을 인코딩하지 않고 선언 이름 그대로 낸다.
+번들이면 경로를 `_`로 잇는다. 예: `pin ddr3: Ddr3Pins`의 `dq` → `ddr3_dq`.
+보드 핀 제약(XDC)과 IP 제약이 이 이름을 찾는다. 핀 번호와 전압 규격은 의사코드에 쓰지 않고 보드 XDC에 둔다.
+`pin` 포트가 있는 회로를 다른 회로 안에 인스턴스로 두면 오류다.
 
 원시 내장 `D_FlipFlop`은 `mut` 없이 선언한다. 이 예외가 조합회로 안에 DFF를
 둘 수 있다는 뜻은 아니다. DFF를 직접·간접 포함하면 `seq`여야 한다.
-내장 `SyncRam`, `PipeMultiplier`, `IterDivider`는 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
+내장 `SyncRam`, `PipeMultiplier`, `IterDivider`, `Mig`는 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
 
 ## 6. 제네릭
 
@@ -229,6 +235,7 @@ sel_alu_op.out[6,7] -> OPENED   // 쓰지 않는 디코더 출력
 | `Divider<N>` | `dividend`, `divisor`, `quotient`, `remainder` | unsigned. `dividend`는 2N비트 |
 | `IterDivider<64>` | `clock`, `reset`, `start`, `signed`, `remainder`, `dividend`, `divisor`, `idle`, `done`, `result` | 순차 소자. 반복 나눗셈(OpenC906 `aq_iu_div`). 아래 참고 |
 | `SyncRam<d,w,l>` | `clock`, `w_en`, `w_addr`, `w_data`, `r_en`, `r_addr`, `r_data` | 깊이 d(2의 거듭제곱), 폭 w, 쓰기 레인 l개. 동기 읽기 1개 + 쓰기 1개. FPGA 블록 RAM으로 출력 |
+| `Mig` | `sys_clk_p`, `sys_clk_n`, `reset_n`, `ui_clk`, `ui_reset`, `mmcm_locked`, `calibrated`, `aresetn`, `axi.read.*`, `axi.write.*`, `ddr3.*` | 순차 소자. Vivado MIG 7 series IP(`mig_7series_0`, AXI4 slave). 아래 참고 |
 
 ## 9. 명명 규칙
 
