@@ -1,9 +1,10 @@
-// CPU(AXI master) 입장. mig_7series_0에 맞춘 AXI4: 주소 30비트, 데이터 256비트, ID 4비트.
-// FPGA RAM controller의 AXI slave에 연결. AXI 신호는 Cpu.clock과 같은 클록 도메인.
-// 현재 페치만 사용하므로 쓰기 채널은 Cpu에서 비활성화.
+// AXI master 입장. MIG(board/PA100T-EDU/mig.prj, mig_7series_0)의 AXI slave에 맞춘 AXI4:
+// 주소 30비트, 데이터 256비트, ID 4비트. AXI 신호는 MIG ui_clk 도메인.
+
+alias ID_WIDTH = 4
 
 bundle AxiRead {
-    arid:     Out<bit,4>
+    arid:     Out<bit,ID_WIDTH>
     araddr:   Out<bit,30>
     arlen:    Out<bit,8>
     arsize:   Out<bit,3>
@@ -15,7 +16,7 @@ bundle AxiRead {
     arvalid:  Out<bit,1>
     arready:  In<bit,1>
 
-    rid:      In<bit,4>
+    rid:      In<bit,ID_WIDTH>
     rdata:    In<bit,256>
     rresp:    In<bit,2>
     rlast:    In<bit,1>
@@ -24,7 +25,7 @@ bundle AxiRead {
 }
 
 bundle AxiWrite {
-    awid:     Out<bit,4>
+    awid:     Out<bit,ID_WIDTH>
     awaddr:   Out<bit,30>
     awlen:    Out<bit,8>
     awsize:   Out<bit,3>
@@ -42,7 +43,7 @@ bundle AxiWrite {
     wvalid:   Out<bit,1>
     wready:   In<bit,1>
 
-    bid:      In<bit,4>
+    bid:      In<bit,ID_WIDTH>
     bresp:    In<bit,2>
     bvalid:   In<bit,1>
     bready:   Out<bit,1>

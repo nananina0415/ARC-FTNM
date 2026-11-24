@@ -8,5 +8,6 @@ bundle WordInOut: InOut<bit,WORD_SIZE>
 
 alias TriState = TriState<64>
 
+alias AXI_ID_WIDTH = ::axi::ID_WIDTH
 alias AxiRead = ::axi::AxiRead
 alias AxiMaster = ::axi::AxiMaster

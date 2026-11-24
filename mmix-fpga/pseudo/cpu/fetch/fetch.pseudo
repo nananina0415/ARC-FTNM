@@ -66,7 +66,7 @@ wire Fetch {
     alias last_fire = and(r_fire, axi.rlast)
     alias consume = and(control.res_valid, control.res_ready)
     alias response_done = or(consume, flush)  // 지금 응답이 이번 클록에 끝난다
-    alias response_error = or(axi.rresp[0,1], axi.rid[0..4], not(axi.rlast))
+    alias response_error = or(axi.rresp[0,1], axi.rid[0..AXI_ID_WIDTH], not(axi.rlast))
     alias failed = and(last_fire, or(bus_error.out, response_error))
     alias filled = and(active, last_fire, not(bus_error.out), not(response_error))
     alias dropping = or(drop.out, flush)

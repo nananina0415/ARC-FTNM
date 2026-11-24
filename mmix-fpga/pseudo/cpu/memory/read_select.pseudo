@@ -9,7 +9,7 @@ seq ReadSelect {
     mut locked: reg::ValueReg<1>
     mut owner: reg::ValueReg<1>  // 0: 명령어, 1: 데이터
     choice: Mux<2,1>
-    arid_mux: Mux<2,4>
+    arid_mux: Mux<2,AXI_ID_WIDTH>
     araddr_mux: Mux<2,30>
     arlen_mux: Mux<2,8>
     arsize_mux: Mux<2,3>
