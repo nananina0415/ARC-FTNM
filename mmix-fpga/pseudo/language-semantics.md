@@ -127,6 +127,10 @@
 | IterDivider<64> | seq. 64비트 반복 나눗셈. 아래 참고 |
 | SyncRam<d,w,l> | d는 2 이상 2의 거듭제곱, w는 l의 배수. 주소 폭 ceil(log2(d)). 아래 참고 |
 | Mig | seq. 제네릭 인자 없음. Vivado MIG 7 series IP 인스턴스. 아래 참고 |
+| Hdmi | seq. 제네릭 인자 없음. hdl-util `hdmi` 인스턴스. 아래 참고 |
+| PixelClock | seq. 제네릭 인자 없음. MMCM. 아래 참고 |
+| DiffOut | comb. 제네릭 인자 없음. OBUFDS 차동 출력 |
+| AsyncFifo<d,w,r> | seq. d는 16 이상 2의 거듭제곱, 5 ≤ r ≤ d−7. 아래 참고 |
 
 Divider의 몫이 N비트를 넘으면 하위 N비트로 내보낸다. divisor=0이면 결과는 X다.
 관련 MMIX 예외/대체 결과는 Div 회로가 처리하며 표준 소자가 MMIX 명령을 해석하지 않는다.
@@ -174,6 +178,25 @@ Mig는 Vivado MIG 7 series IP `mig_7series_0`을 인스턴스화한다. IP는 �
 - `ddr3`는 DDR3 핀이다(주소 15, 뱅크 3, 데이터 32비트, dm·dqs 4개). `dq`, `dqs_p`, `dqs_n`은 InOut이다.
 - self-refresh·refresh·ZQ 요청(`app_*_req`)은 0으로 두고, IP의 XADC 온도 출력(`device_temp`)은 쓰지 않는다.
 - 시뮬레이션 모델은 없다(iverilog로 elaboration할 수 없다).
+
+Hdmi는 hdl-util `hdmi`(SystemVerilog, `third_party/hdl-util_hdmi`)를 고친 곳 없이 인스턴스화한다.
+생성 모듈은 `.sv`이고, 원본 파일은 `sources.f` 끝에 들어간다.
+
+- 640×480 60 Hz(CTA-861 VIDEO_ID_CODE 1), 오디오 포함 HDMI, 44.1 kHz 16비트 스테레오.
+- `clock`은 화소 클럭(25.2 MHz), `clock_x5`는 그 5배, `audio_clock`은 오디오 샘플 클럭이다.
+- `cx`, `cy`(각 10비트)는 같은 클록에 `rgb`가 실어야 할 화소 좌표다. 표시 영역은 cx < 640, cy < 480이고
+  한 프레임은 800×525다. `rgb`는 {R, G, B}(R이 [16..24])다.
+- `tmds`([0] 파랑, [1] 초록, [2] 빨강)와 `tmds_clock`은 직렬화된 단일 신호다. 핀으로는 DiffOut을 거친다.
+
+PixelClock은 MMCM(MMCME2_BASE) 하나와 BUFG 두 개다. `in`은 100 MHz여야 한다(VCO 630 MHz).
+`pixel`은 25.2 MHz, `pixel_x5`는 126 MHz, `locked`는 MMCM LOCKED다. `reset`은 MMCM RST(active-high)다.
+
+AsyncFifo는 Vivado XPM `xpm_fifo_async`(블록 RAM, first-word fall-through)다.
+
+- `read_data`는 `empty`=0인 동안 머리 항목이고, `pop`=1인 클록에 다음 항목으로 넘어간다.
+- `reset`은 쓰기 클록에 동기이며 두 쪽을 모두 비운다. `write_busy`·`read_busy` 동안 push·pop하지 않는다.
+- `full`에서 push, `empty`에서 pop은 무시된다. `nearly_full`은 빈 자리가 r 이하일 때 1이다.
+- 시뮬레이션 모델은 없다.
 
 ## 7. OPENED와 미정의
 

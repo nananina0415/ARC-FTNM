@@ -36,13 +36,17 @@ proc write_text {path text} {
     close $fp
 }
 
-# crosscompiler가 만든 Verilog 목록을 읽는다.
+# crosscompiler가 만든 Verilog 목록을 읽는다. .sv는 SystemVerilog로 읽는다.
 proc read_sources {rtl_dir} {
     set count 0
     foreach line [split [read_text "$rtl_dir/sources.f"] "\n"] {
         set path [string trim $line]
         if {$path eq ""} { continue }
-        read_verilog [file join $rtl_dir $path]
+        if {[file extension $path] eq ".sv"} {
+            read_verilog -sv [file join $rtl_dir $path]
+        } else {
+            read_verilog [file join $rtl_dir $path]
+        }
         incr count
     }
     puts "Verilog 파일 $count 개를 읽었다"

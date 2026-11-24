@@ -10,7 +10,14 @@ EXTERNAL_SOURCES = {
         "third_party/T-head-Semi_openc906/C906_RTL_FACTORY/gen_rtl/iu/rtl/aq_iu_div_shift2_kernel.v",
         "third_party/T-head-Semi_openc906/C906_RTL_FACTORY/gen_rtl/clk/rtl/gated_clk_cell.v",
     ),
+    "Hdmi": tuple(f"third_party/hdl-util_hdmi/src/{name}.sv" for name in (
+        "hdmi", "tmds_channel", "serializer", "packet_picker", "packet_assembler",
+        "audio_clock_regeneration_packet", "audio_info_frame", "audio_sample_packet",
+        "auxiliary_video_information_info_frame", "source_product_description_info_frame")),
 }
+
+# Primitives whose generated module is SystemVerilog (.sv): they connect unpacked-array ports.
+SYSTEMVERILOG = {"Hdmi"}
 
 # Primitives whose RTL instantiates a Vivado IP generated from a board file, by IP module name.
 # The build generates the IP (board/<board>/mig.prj for Mig); the names are listed in ip.txt.
@@ -111,6 +118,31 @@ def interface(spec):
                          for side, leaves in MIG_AXI.items())
         fields.append(("axi", Record(channels)))
         fields.append(("ddr3", Record(tuple((key, Port(direction, width)) for key, direction, width in MIG_DDR3))))
+    elif name == "Hdmi":
+        if args:
+            raise CompileError("Hdmi takes no generic arguments")
+        port("clock", "in"); port("clock_x5", "in"); port("audio_clock", "in"); port("reset", "in")
+        port("rgb", "in", 24); port("audio_left", "in", 16); port("audio_right", "in", 16)
+        port("tmds", "out", 3); port("tmds_clock", "out"); port("cx", "out", 10); port("cy", "out", 10)
+    elif name == "PixelClock":
+        if args:
+            raise CompileError("PixelClock takes no generic arguments")
+        port("in", "in"); port("reset", "in")
+        port("pixel", "out"); port("pixel_x5", "out"); port("locked", "out")
+    elif name == "DiffOut":
+        if args:
+            raise CompileError("DiffOut takes no generic arguments")
+        port("in", "in"); port("p", "out"); port("n", "out")
+    elif name == "AsyncFifo":
+        depth, width, room = args
+        if depth < 16 or depth & (depth - 1):
+            raise CompileError("AsyncFifo depth must be a power of two, at least 16")
+        if room < 5 or depth - room < 7:
+            raise CompileError("AsyncFifo room must leave the XPM programmable-full threshold in [7, depth-5]")
+        port("write_clock", "in"); port("reset", "in"); port("push", "in"); port("write_data", "in", width)
+        port("full", "out"); port("nearly_full", "out"); port("write_busy", "out")
+        port("read_clock", "in"); port("pop", "in"); port("read_data", "out", width)
+        port("empty", "out"); port("read_busy", "out")
     else:
         raise CompileError(f"Unknown primitive {name}")
     return Record(tuple(fields))
@@ -220,4 +252,51 @@ def body(spec):
                         for side, leaves in MIG_AXI.items() for key, _, _ in leaves]
         result += [line + ("," if index + 1 < len(connections) else "") for index, line in enumerate(connections)]
         return result + [");"]
+    if name == "Hdmi":
+        # hdl-util/hdmi, unmodified (Apache-2.0): 640x480 at 60 Hz (CTA-861 VIDEO_ID_CODE 1),
+        # HDMI with audio, 44.1 kHz 16-bit stereo. cx/cy are the coordinates of the pixel `rgb`
+        # must carry in the same clock; the active area is cx < 640, cy < 480. rgb is {R, G, B}.
+        return ["wire [15:0] audio_word [1:0];",
+                f"assign audio_word[0] = {p('audio_left')};",
+                f"assign audio_word[1] = {p('audio_right')};",
+                "wire [9:0] frame_width, frame_height, screen_width, screen_height;",
+                "hdmi #(.VIDEO_ID_CODE(1), .VIDEO_REFRESH_RATE(60.0), .AUDIO_RATE(44100), .AUDIO_BIT_WIDTH(16)) ip (",
+                f"  .clk_pixel_x5({p('clock_x5')}), .clk_pixel({p('clock')}), .clk_audio({p('audio_clock')}),",
+                f"  .reset({p('reset')}), .rgb({p('rgb')}), .audio_sample_word(audio_word),",
+                f"  .tmds({p('tmds')}), .tmds_clock({p('tmds_clock')}), .cx({p('cx')}), .cy({p('cy')}),",
+                "  .frame_width(frame_width), .frame_height(frame_height),",
+                "  .screen_width(screen_width), .screen_height(screen_height));"]
+    if name == "PixelClock":
+        # 7 series MMCM from a 100 MHz input: VCO 100/10*63 = 630 MHz,
+        # pixel 630/25 = 25.2 MHz (640x480 at 60 Hz) and pixel_x5 630/5 = 126 MHz for the TMDS serializer.
+        return ["wire feedback, pixel_raw, pixel_x5_raw;",
+                "MMCME2_BASE #(.CLKIN1_PERIOD(10.0), .DIVCLK_DIVIDE(10), .CLKFBOUT_MULT_F(63.0),",
+                "              .CLKOUT0_DIVIDE_F(5.0), .CLKOUT1_DIVIDE(25)) mmcm (",
+                f"  .CLKIN1({p('in')}), .RST({p('reset')}), .PWRDWN(1'b0), .CLKFBIN(feedback), .CLKFBOUT(feedback),",
+                f"  .CLKOUT0(pixel_x5_raw), .CLKOUT1(pixel_raw), .LOCKED({p('locked')}));",
+                f"BUFG pixel_x5_buffer (.I(pixel_x5_raw), .O({p('pixel_x5')}));",
+                f"BUFG pixel_buffer (.I(pixel_raw), .O({p('pixel')}));"]
+    if name == "DiffOut":
+        # Differential output buffer; the I/O standard comes from the pin constraints.
+        return [f"OBUFDS buffer (.I({p('in')}), .O({p('p')}), .OB({p('n')}));"]
+    if name == "AsyncFifo":
+        # Vivado XPM dual-clock FIFO, first-word fall-through: read_data is the head while not empty.
+        # reset is in the write clock domain; do not push while write_busy or pop while read_busy.
+        # nearly_full is high while `room` or fewer entries are free (XPM prog_full).
+        depth, width, room = args
+        return ["wire [0:0] wr_count, rd_count;",
+                "wire overflow, underflow, almost_full, almost_empty, wr_ack, data_valid, prog_empty, sbiterr, dbiterr;",
+                f"xpm_fifo_async #(.FIFO_MEMORY_TYPE(\"block\"), .FIFO_WRITE_DEPTH({depth}),",
+                f"  .WRITE_DATA_WIDTH({width}), .READ_DATA_WIDTH({width}), .READ_MODE(\"fwft\"), .FIFO_READ_LATENCY(0),",
+                f"  .PROG_FULL_THRESH({depth - room}), .PROG_EMPTY_THRESH(10), .CDC_SYNC_STAGES(2),",
+                "  .WR_DATA_COUNT_WIDTH(1), .RD_DATA_COUNT_WIDTH(1), .USE_ADV_FEATURES(\"0002\"),",
+                "  .DOUT_RESET_VALUE(\"0\"), .ECC_MODE(\"no_ecc\"), .RELATED_CLOCKS(0), .SIM_ASSERT_CHK(0)) ip (",
+                f"  .sleep(1'b0), .rst({p('reset')}), .wr_clk({p('write_clock')}), .wr_en({p('push')}),",
+                f"  .din({p('write_data')}), .full({p('full')}), .prog_full({p('nearly_full')}),",
+                f"  .wr_rst_busy({p('write_busy')}), .wr_data_count(wr_count), .overflow(overflow),",
+                "  .almost_full(almost_full), .wr_ack(wr_ack),",
+                f"  .rd_clk({p('read_clock')}), .rd_en({p('pop')}), .dout({p('read_data')}), .empty({p('empty')}),",
+                f"  .rd_rst_busy({p('read_busy')}), .rd_data_count(rd_count), .underflow(underflow),",
+                "  .almost_empty(almost_empty), .data_valid(data_valid), .prog_empty(prog_empty),",
+                "  .injectsbiterr(1'b0), .injectdbiterr(1'b0), .sbiterr(sbiterr), .dbiterr(dbiterr));"]
     raise CompileError(f"No backend for primitive {name}")

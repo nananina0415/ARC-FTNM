@@ -58,7 +58,8 @@ def check_pin_names(module):
 
 def module_path(spec):
     folder = ("builtin",) if spec.builtin else spec.name[:-1]
-    return "/".join(folder + (module_name(spec) + ".v",))
+    extension = ".sv" if spec.builtin and spec.name[-1] in builtins.SYSTEMVERILOG else ".v"
+    return "/".join(folder + (module_name(spec) + extension,))
 
 
 def concatenate(expressions):
@@ -168,8 +169,10 @@ def external_sources(modules, out_dir):
 def artifacts(modules, top, single_file=False, out_dir=None):
     ordered = sorted(modules, key=lambda module: module_path(module.spec))
     generated = {module_path(module.spec): generate(module) for module in ordered}
+    # One SystemVerilog module makes the single file SystemVerilog.
+    single_name = "design.sv" if any(path.endswith(".sv") for path in generated) else "design.v"
     if single_file:
-        generated = {"design.v": "\n".join(generated.values())}
+        generated = {single_name: "\n".join(generated.values())}
     files = sorted(generated)
     # Third-party files come last: generated modules restore `default_nettype wire`.
     generated["sources.f"] = "\n".join(files + external_sources(ordered, out_dir)) + "\n"
@@ -183,6 +186,6 @@ def artifacts(modules, top, single_file=False, out_dir=None):
                "modules": [source_map(module) for module in ordered]}
     if single_file:
         for entry in mapping["modules"]:
-            entry["file"] = "design.v"
+            entry["file"] = single_name
     generated["source-map.json"] = json.dumps(mapping, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     return generated
