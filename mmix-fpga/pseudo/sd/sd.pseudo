@@ -1,0 +1,111 @@
+// MicroSD SPI 마스터. 레지스터 배치는 drivers/PA100T-EDU/sd_card.c를 따른다(MMIO 블록 17).
+//   0x00 DATA    쓰기: 바이트를 보내기 시작한다. 읽기: 마지막으로 받은 바이트
+//   0x08 STATUS  bit0: 전송 중
+//   0x10 CS      bit0: 1이면 CS(sd_data3)를 low로 낸다
+//   0x18 CLKDIV  SPI 클럭 = clock / (2*(CLKDIV+1)), 하위 8비트
+// SPI mode 0, MSB 먼저. SCK가 올라가기 전에 MOSI를 내고, SCK가 내려가는 클록에 MISO를 담고 MOSI를 옮긴다.
+// MISO는 2단 동기화를 거치므로 SCK high 구간이 2클록 이상(CLKDIV >= 1)이어야 그 구간 안의 값을 담는다.
+seq SdSpi {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub sd_clk: Out<bit,1>
+    pub sd_cmd: Out<bit,1>    // MOSI
+    pub sd_data0: In<bit,1>   // MISO
+    pub sd_data3: Out<bit,1>  // CS, active-low
+    mut busy: cpu::reg::ValueReg<1>
+    mut sck: cpu::reg::ValueReg<1>
+    mut half: cpu::reg::ValueReg<4>    // 지난 SCK 반주기 수
+    mut div: cpu::reg::ValueReg<8>     // 반주기 안에서 남은 클록
+    mut clkdiv: cpu::reg::ValueReg<8>
+    mut select: cpu::reg::ValueReg<1>
+    mut tx: cpu::reg::ValueReg<8>
+    mut rx: cpu::reg::ValueReg<8>
+    mut miso_meta: cpu::reg::ValueReg<1>
+    mut miso: cpu::reg::ValueReg<1>
+    register: Decoder<2,4>
+    div_down: Adder<8>
+    div_next: Mux<2,8>
+    half_up: Adder<4>
+    half_next: Mux<2,4>
+    tx_next: Mux<2,8>
+    read_mux: Mux<4,WORD_SIZE>
+}
+wire SdSpi {
+    clock => { busy.clock, sck.clock, half.clock, div.clock, clkdiv.clock, select.clock, tx.clock, rx.clock, miso_meta.clock, miso.clock }
+    reset => { busy.reset, sck.reset, half.reset, div.reset, clkdiv.reset, select.reset, tx.reset, rx.reset, miso_meta.reset, miso.reset }
+
+    // 레지스터 선택. 블록 안 0x20 이후는 오류다.
+    alias in_range = not(or(io.address[5..12]))
+    alias write = and(io.req, io.write, in_range)
+    io.address[3..5] -> register.in
+    alias start = and(write, register.out[0])
+    register.out[1] -> OPENED
+    io.req -> io.ack
+    io.error <- and(io.req, not(in_range))
+
+    // 반주기 타이머: 시작과 반주기 끝(tick)에 CLKDIV를 다시 싣고, 그 사이엔 1씩 줄인다.
+    alias tick = and(busy.out, not(or(div.out[0..8])))
+    alias fall = and(tick, sck.out)
+    alias load = or(start, tick)
+    div.w_en <- or(start, busy.out)
+    div_down.a <- div.out
+    div_down.b <- 255
+    div_down.c_in <- 0
+    div_down.c_out -> OPENED
+    div_next.select <- load
+    div_next.option[0] <- div_down.sum
+    div_next.option[1] <- clkdiv.out
+    div_next.selected -> div.in
+
+    sck.w_en <- load
+    sck.in <- and(not(start), not(sck.out))
+    half.w_en <- load
+    half_up.a <- half.out
+    half_up.b <- 0
+    half_up.c_in <- 1
+    half_up.c_out -> OPENED
+    half_next.select <- start
+    half_next.option[0] <- half_up.sum
+    half_next.option[1] <- 0
+    half_next.selected -> half.in
+    // 16번째 반주기(마지막 SCK 하강)에서 끝난다
+    busy.w_en <- 1
+    busy.in <- or(start, and(busy.out, not(and(fall, and(half.out[0..4])))))
+
+    // MOSI: 시작할 때 바이트를 싣고, SCK 하강마다 한 비트 올린다
+    tx.w_en <- or(start, fall)
+    tx_next.select <- start
+    tx_next.option[0][0] <- 1
+    tx_next.option[0][1..8] <- tx.out[0..7]
+    tx_next.option[1] <- io.write_data[0..8]
+    tx_next.selected -> tx.in
+    tx.out[7] -> sd_cmd
+    sck.out -> sd_clk
+
+    // MISO: 2단 동기화 후 SCK 하강 클록에 담는다
+    miso_meta.w_en <- 1
+    sd_data0 -> miso_meta.in
+    miso.w_en <- 1
+    miso_meta.out -> miso.in
+    rx.w_en <- fall
+    rx.in[0] <- miso.out
+    rx.in[1..8] <- rx.out[0..7]
+
+    select.w_en <- and(write, register.out[2])
+    select.in <- io.write_data[0]
+    sd_data3 <- not(select.out)
+    clkdiv.w_en <- and(write, register.out[3])
+    clkdiv.in <- io.write_data[0..8]
+
+    read_mux.select <- io.address[3..5]
+    read_mux.option[0][0..8] <- rx.out
+    read_mux.option[0][8..WORD_SIZE] <- 0
+    read_mux.option[1][0] <- busy.out
+    read_mux.option[1][1..WORD_SIZE] <- 0
+    read_mux.option[2][0] <- select.out
+    read_mux.option[2][1..WORD_SIZE] <- 0
+    read_mux.option[3][0..8] <- clkdiv.out
+    read_mux.option[3][8..WORD_SIZE] <- 0
+    read_mux.selected -> io.read_data
+}
