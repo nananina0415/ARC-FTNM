@@ -6,8 +6,26 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU와 DMA 모듈만 배치했고, HDMI·효과음 읽기 요청은 장치가 없어 0으로 둔다.
-바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`)으로 나온다.
+지금은 CPU, DMA 모듈, MMIO 주소 디코더, SD, HDMI를 배치했고, 효과음 읽기 요청은 장치가 없어 0으로 둔다.
+바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
+
+## 장치 레지스터(MMIO)
+
+CPU는 주소 [2^48, 2^49)의 octa load/store를 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 낸다.
+장치 주소는 `(1<<48) | (블록<<12)`이다(nnix-os `kernel/device/types.h`의 `mmio_base`).
+`MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다.
+
+| 블록 | 장치 | 모듈 |
+|---|---|---|
+| 17 | SD (SPI) | `sd::SdSpi` |
+| 24~27 | HDMI | `hdmi::HdmiOut` |
+
+블록 번호는 `drivers/PA100T-EDU/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`)를 따른다.
+
+- SD: SPI mode 0. `sd_clk`, `sd_cmd`(MOSI), `sd_data0`(MISO), `sd_data3`(CS)만 쓴다.
+  SPI 클럭은 ui_clk 100 MHz 기준이다. 드라이버 주석은 60 MHz 기준이라 CLKDIV 74는 약 333 kHz, 1은 25 MHz가 된다.
+- HDMI: 640×480 60 Hz 고정, 화소 클럭 25.2 MHz(ui_clk에서 MMCM). 프레임은 DDR의 RGB 24비트를
+  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 오디오는 아직 무음이다.
 
 빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
 MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,
@@ -16,7 +34,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | 구성요소 | 역할 | 핀 |
 |---|---|---|
 | CPU (`cpu::Cpu`) | MMIX 코어, AXI 마스터, MIG `ui_clk` 100 MHz | 없음 |
-| 주소 디코더 | CPU 요청을 RAM(DMA 모듈)과 각 장치 MMIO로 나눈다 | 없음 |
+| 주소 디코더 | CPU가 RAM(AXI)과 MMIO를 나누고, `MmioDecoder`가 MMIO를 장치별로 나눈다 | 없음 |
 | DMA 모듈 | DDR3 접근을 모으고 RAM 핀을 배선한다(아래) | DDR3 |
 | HDMI (`hdl-util/hdmi`) | 영상과 오디오를 TMDS로 직접 낸다 | `hdmi_*` |
 | OPL3 (`gtaylormb/opl3_fpga`) | 음악(FM 합성) | 없음 |
