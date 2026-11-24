@@ -1,0 +1,276 @@
+// HDMI 출력 장치. 레지스터 배치는 drivers/PA100T-EDU/video.c를 따른다(MMIO 블록 24~27).
+//   0x00 width   0x08 height   0x10 dma_addr   0x18 dma_stride   (쓰고 읽는다. 하위 16/16/30/24비트)
+//   0x20 ctrl    쓰기 bit0=1: 다음 프레임부터 dma_addr의 프레임을 낸다. 읽기 bit0: 아직 반영 전
+//   0x28 status  bit0: 마지막 ctrl 요청의 프레임이 반영됐다
+// 화면은 640x480 60 Hz로 고정이다(Hdmi 내장 소자). 프레임은 DDR의 RGB 24비트(바이트 R, G, B)이고
+// stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전에는 검은 화면이다.
+//
+// 클록 도메인: 레지스터와 프레임 읽기(Dma의 hdmi 읽기 스트림)는 clock(MIG ui_clk),
+// 화소 출력은 PixelClock의 25.2 MHz. 두 도메인 사이는 AsyncFifo와 2단 동기화로만 넘긴다.
+//
+// 프레임 맞추기: 화소 쪽이 수직 공백(cy >= 480)에 들어가면 clock 쪽이 FIFO를 비우고 그 프레임 읽기를
+// 시작한다(읽기가 아직 끝나지 않았으면 그 프레임은 건너뛴다). 화소 쪽은 마지막 공백 줄(cy = 524)에서
+// 첫 beat를 받아 두고, 표시 영역에서 화소마다 3바이트씩 넘긴다.
+
+bundle HdmiPins {
+    clk_p: Out<bit,1>
+    clk_n: Out<bit,1>
+    d0_p:  Out<bit,1>  // 파랑
+    d0_n:  Out<bit,1>
+    d1_p:  Out<bit,1>  // 초록
+    d1_n:  Out<bit,1>
+    d2_p:  Out<bit,1>  // 빨강
+    d2_n:  Out<bit,1>
+}
+
+seq HdmiOut {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub frame: *dma::ReadStreamIO
+    pub pins: HdmiPins
+
+    // 레지스터 (clock)
+    register: Decoder<3,8>
+    read_mux: Mux<8,WORD_SIZE>
+    mut width: cpu::reg::ValueReg<16>
+    mut height: cpu::reg::ValueReg<16>
+    mut address: cpu::reg::ValueReg<30>
+    mut stride: cpu::reg::ValueReg<24>
+    mut pending: cpu::reg::ValueReg<1>
+    mut status: cpu::reg::ValueReg<1>
+
+    // 프레임 읽기 (clock)
+    mut base: cpu::reg::ValueReg<30>
+    mut enabled: cpu::reg::ValueReg<1>
+    mut blank_meta: cpu::reg::ValueReg<1>
+    mut blank_sync: cpu::reg::ValueReg<1>
+    mut blank_prev: cpu::reg::ValueReg<1>
+    mut flush: cpu::reg::ValueReg<1>
+    mut want: cpu::reg::ValueReg<1>
+    size: Multiplier<24>
+    mut fifo: AsyncFifo<512,256,32>
+
+    // 화소 (pixel)
+    mut clocks: PixelClock
+    mut video: Hdmi
+    mut reset_meta: cpu::reg::ValueReg<1>
+    mut pixel_reset: cpu::reg::ValueReg<1>
+    mut blank: cpu::reg::ValueReg<1>
+    mut low: cpu::reg::ValueReg<256>
+    mut offset: cpu::reg::ValueReg<5>
+    mut primed: cpu::reg::ValueReg<1>
+    step: Adder<5>
+    offset_next: Mux<2,5>
+    pick: Mux<32,24>
+    shown: Mux<2,24>
+    mut audio_count: cpu::reg::ValueReg<9>
+    mut audio_clock: cpu::reg::ValueReg<1>
+    audio_up: Adder<9>
+    audio_next: Mux<2,9>
+    clk_out: DiffOut
+    d0_out: DiffOut
+    d1_out: DiffOut
+    d2_out: DiffOut
+}
+wire HdmiOut {
+    clock => { width.clock, height.clock, address.clock, stride.clock, pending.clock, status.clock, base.clock, enabled.clock, blank_meta.clock, blank_sync.clock, blank_prev.clock, flush.clock, want.clock }
+    reset => { width.reset, height.reset, address.reset, stride.reset, pending.reset, status.reset, base.reset, enabled.reset, blank_meta.reset, blank_sync.reset, blank_prev.reset, flush.reset, want.reset }
+
+    // ── 레지스터 ──
+    alias in_range = and(not(and(io.address[4], io.address[5])), not(or(io.address[6..14])))
+    alias write = and(io.req, io.write, in_range)
+    io.address[3..6] -> register.in
+    io.req -> io.ack
+    io.error <- and(io.req, not(in_range))
+    alias present = and(write, register.out[4], io.write_data[0])
+    register.out[5] -> OPENED
+    register.out[6] -> OPENED
+    register.out[7] -> OPENED
+    width.w_en <- and(write, register.out[0])
+    width.in <- io.write_data[0..16]
+    height.w_en <- and(write, register.out[1])
+    height.in <- io.write_data[0..16]
+    address.w_en <- and(write, register.out[2])
+    address.in <- io.write_data[0..30]
+    stride.w_en <- and(write, register.out[3])
+    stride.in <- io.write_data[0..24]
+
+    read_mux.select <- io.address[3..6]
+    read_mux.option[0][0..16] <- width.out
+    read_mux.option[0][16..WORD_SIZE] <- 0
+    read_mux.option[1][0..16] <- height.out
+    read_mux.option[1][16..WORD_SIZE] <- 0
+    read_mux.option[2][0..30] <- address.out
+    read_mux.option[2][30..WORD_SIZE] <- 0
+    read_mux.option[3][0..24] <- stride.out
+    read_mux.option[3][24..WORD_SIZE] <- 0
+    read_mux.option[4][0] <- pending.out
+    read_mux.option[4][1..WORD_SIZE] <- 0
+    read_mux.option[5][0] <- status.out
+    read_mux.option[5][1..WORD_SIZE] <- 0
+    read_mux.option[6] <- 0
+    read_mux.option[7] <- 0
+    read_mux.selected -> io.read_data
+
+    // ── 프레임 읽기 (clock) ──
+    // 화소 쪽 공백 신호를 2단 동기화해 올라가는 클록을 찾는다.
+    { blank_meta.w_en, blank_sync.w_en, blank_prev.w_en } <= 1
+    blank.out -> blank_meta.in
+    blank_meta.out -> blank_sync.in
+    blank_sync.out -> blank_prev.in
+    alias blank_start = and(blank_sync.out, not(blank_prev.out))
+
+    // ctrl 요청은 다음 공백 시작에 반영한다
+    alias latch = and(blank_start, pending.out)
+    pending.w_en <- 1
+    pending.in <- or(present, and(pending.out, not(blank_start)))
+    status.w_en <- or(present, latch)
+    status.in <- not(present)
+    base.w_en <- latch
+    address.out -> base.in
+    enabled.w_en <- latch
+    enabled.in <- 1
+
+    // 공백 시작에 읽기가 끝나 있으면 FIFO를 비운다. reset은 XPM이 write_busy를 낼 때까지 유지한다.
+    alias showing = or(enabled.out, latch)
+    flush.w_en <- 1
+    flush.in <- or(and(blank_start, showing, not(frame.busy)), and(flush.out, not(fifo.write_busy)))
+    alias begin = and(want.out, not(flush.out), not(fifo.write_busy), not(frame.busy))
+    want.w_en <- 1
+    want.in <- or(and(flush.out, fifo.write_busy), and(want.out, not(begin)))
+
+    // 프레임 크기: stride × height 바이트를 32바이트 beat 수로
+    size.a <- stride.out
+    size.b[0..16] <- height.out
+    size.b[16..24] <- 0
+    size.signed <- 0
+    size.hi -> OPENED
+    size.lo[0..5] -> OPENED
+    begin -> frame.start
+    base.out -> frame.address
+    frame.beats[0..19] <- size.lo[5..24]
+    frame.beats[19..24] <- 0
+    frame.space <- not(fifo.nearly_full)
+
+    clock -> fifo.write_clock
+    fifo.reset <- or(reset, flush.out)
+    frame.valid -> fifo.push
+    frame.data -> fifo.write_data
+    fifo.full -> OPENED
+
+    // ── 화소 클록과 reset ──
+    clock -> clocks.in
+    reset -> clocks.reset
+    alias pixel = clocks.pixel
+    pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock }
+    { reset_meta.reset, pixel_reset.reset } <= 0
+    { reset_meta.w_en, pixel_reset.w_en } <= 1
+    reset_meta.in <- or(reset, not(clocks.locked))
+    reset_meta.out -> pixel_reset.in
+    pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset }
+    clocks.pixel_x5 -> video.clock_x5
+
+    // ── 화소 (pixel) ──
+    alias cx = video.cx
+    alias cy = video.cy
+    cx[0..7] -> OPENED
+    alias vertical_blank = or(cy[9], and(cy[8], cy[7], cy[6], cy[5]))
+    alias active = and(not(and(cx[9], or(cx[8], cx[7]))), not(vertical_blank))
+    alias last_line = and(cy[2], cy[3], cy[9], not(cy[0]), not(cy[1]), not(or(cy[4..9])))
+    blank.w_en <- 1
+    blank.in <- vertical_blank
+
+    // 창: low(지금 beat)와 FIFO 머리(다음 beat). offset 바이트부터 3바이트가 이번 화소다.
+    alias prime = and(last_line, not(primed.out), not(fifo.empty), not(fifo.read_busy))
+    alias advance = and(active, primed.out)
+    alias cross = and(advance, step.c_out)
+    fifo.pop <- or(prime, cross)
+    low.w_en <- or(prime, cross)
+    fifo.read_data -> low.in
+    primed.w_en <- or(prime, and(vertical_blank, not(last_line)))
+    primed.in <- prime
+    step.a <- offset.out
+    step.b <- 3
+    step.c_in <- 0
+    offset.w_en <- or(advance, vertical_blank)
+    offset_next.select <- vertical_blank
+    offset_next.option[0] <- step.sum
+    offset_next.option[1] <- 0
+    offset_next.selected -> offset.in
+
+    offset.out -> pick.select
+    pick.option[0] <- low.out[0..24]
+    pick.option[1] <- low.out[8..32]
+    pick.option[2] <- low.out[16..40]
+    pick.option[3] <- low.out[24..48]
+    pick.option[4] <- low.out[32..56]
+    pick.option[5] <- low.out[40..64]
+    pick.option[6] <- low.out[48..72]
+    pick.option[7] <- low.out[56..80]
+    pick.option[8] <- low.out[64..88]
+    pick.option[9] <- low.out[72..96]
+    pick.option[10] <- low.out[80..104]
+    pick.option[11] <- low.out[88..112]
+    pick.option[12] <- low.out[96..120]
+    pick.option[13] <- low.out[104..128]
+    pick.option[14] <- low.out[112..136]
+    pick.option[15] <- low.out[120..144]
+    pick.option[16] <- low.out[128..152]
+    pick.option[17] <- low.out[136..160]
+    pick.option[18] <- low.out[144..168]
+    pick.option[19] <- low.out[152..176]
+    pick.option[20] <- low.out[160..184]
+    pick.option[21] <- low.out[168..192]
+    pick.option[22] <- low.out[176..200]
+    pick.option[23] <- low.out[184..208]
+    pick.option[24] <- low.out[192..216]
+    pick.option[25] <- low.out[200..224]
+    pick.option[26] <- low.out[208..232]
+    pick.option[27] <- low.out[216..240]
+    pick.option[28] <- low.out[224..248]
+    pick.option[29] <- low.out[232..256]
+    pick.option[30][0..16] <- low.out[240..256]
+    pick.option[30][16..24] <- fifo.read_data[0..8]
+    pick.option[31][0..8] <- low.out[248..256]
+    pick.option[31][8..24] <- fifo.read_data[0..16]
+    fifo.read_data[16..256] -> OPENED
+    shown.select <- primed.out
+    shown.option[0] <- 0
+    shown.option[1] <- pick.selected
+    // 바이트 순서 R, G, B → rgb {R, G, B}
+    video.rgb[16..24] <- shown.selected[0..8]
+    video.rgb[8..16] <- shown.selected[8..16]
+    video.rgb[0..8] <- shown.selected[16..24]
+
+    // 오디오: 믹서가 붙기 전까지 무음. clk_audio는 25.2 MHz / 572 = 약 44.06 kHz
+    alias audio_wrap = and(audio_count.out[0], audio_count.out[2], audio_count.out[3], audio_count.out[4], audio_count.out[8], not(audio_count.out[1]), not(or(audio_count.out[5..8])))
+    audio_count.w_en <- 1
+    audio_up.a <- audio_count.out
+    audio_up.b <- 0
+    audio_up.c_in <- 1
+    audio_up.c_out -> OPENED
+    audio_next.select <- audio_wrap
+    audio_next.option[0] <- audio_up.sum
+    audio_next.option[1] <- 0
+    audio_next.selected -> audio_count.in
+    audio_clock.w_en <- audio_wrap
+    audio_clock.in <- not(audio_clock.out)
+    audio_clock.out -> video.audio_clock
+    video.audio_left <- 0
+    video.audio_right <- 0
+
+    // ── TMDS 차동 출력 ──
+    video.tmds_clock -> clk_out.in
+    video.tmds[0] -> d0_out.in
+    video.tmds[1] -> d1_out.in
+    video.tmds[2] -> d2_out.in
+    clk_out.p -> pins.clk_p
+    clk_out.n -> pins.clk_n
+    d0_out.p -> pins.d0_p
+    d0_out.n -> pins.d0_n
+    d1_out.p -> pins.d1_p
+    d1_out.n -> pins.d1_n
+    d2_out.p -> pins.d2_p
+    d2_out.n -> pins.d2_n
+}
