@@ -13,6 +13,7 @@ seq Cpu {
     pub reset: In<bit,1>  // 동기 active-high. MIG.ui_clk_sync_rst 및 AXI reset과 함께 사용
     pub init_calib_complete: In<bit,1>  // MIG 출력. 1일 때만 새 페치 요청 수락
     pub axi: AxiMaster   // FPGA RAM controller의 AXI slave에 연결
+    pub mmio: MmioMaster  // 장치 레지스터 접근. System의 주소 디코더에 연결
 
     pub decoded: DecodeControl  // PRE 단계 명령의 해독 결과
     pub done: Out<bit,1>  // HALT 명령으로 정지
@@ -45,6 +46,13 @@ wire Cpu {
     init_calib_complete => { fetch.ram_ready, memory.ram_ready }
     memory.instruction_invalidate -> fetch.invalidate
     memory.instruction_invalidate_address -> fetch.invalidate_address
+    memory.mmio.req -> mmio.req
+    memory.mmio.write -> mmio.write
+    memory.mmio.address -> mmio.address
+    memory.mmio.write_data -> mmio.write_data
+    mmio.ack -> memory.mmio.ack
+    mmio.read_data -> memory.mmio.read_data
+    mmio.error -> memory.mmio.error
     control.done -> done
     control.fault -> fault
     control.fault_reason -> fault_reason

@@ -1,0 +1,39 @@
+// CPU의 장치 레지스터 요청을 블록 번호(주소 [12..28])로 장치에 나눈다.
+// 블록 번호는 drivers/PA100T-EDU/memmap.c를 따른다. SD(SPI) 17, HDMI 24~27.
+// 장치가 없는 주소는 같은 클록에 오류로 응답한다.
+comb MmioDecoder {
+    pub cpu: MmioDevice
+    pub sd: MmioMaster
+    pub hdmi: MmioMaster
+    ack_mux: Mux<4,1>  // 0: SD, 1: HDMI, 2·3: 없는 주소
+    data_mux: Mux<4,WORD_SIZE>
+    error_mux: Mux<4,1>
+}
+wire MmioDecoder {
+    alias upper_zero = not(or(cpu.address[17..48]))
+    alias is_sd = and(upper_zero, cpu.address[12], not(cpu.address[13]), not(cpu.address[14]), not(cpu.address[15]), cpu.address[16])
+    alias is_hdmi = and(upper_zero, not(cpu.address[14]), cpu.address[15], cpu.address[16])
+    alias unmapped = not(or(is_sd, is_hdmi))
+
+    sd.req <- and(cpu.req, is_sd)
+    hdmi.req <- and(cpu.req, is_hdmi)
+    cpu.write => { sd.write, hdmi.write }
+    cpu.address => { sd.address, hdmi.address }
+    cpu.write_data => { sd.write_data, hdmi.write_data }
+
+    { ack_mux.select[0], data_mux.select[0], error_mux.select[0] } <= is_hdmi
+    { ack_mux.select[1], data_mux.select[1], error_mux.select[1] } <= unmapped
+    ack_mux.option[0] <- sd.ack
+    ack_mux.option[1] <- hdmi.ack
+    { ack_mux.option[2], ack_mux.option[3] } <= cpu.req
+    ack_mux.selected -> cpu.ack
+    data_mux.option[0] <- sd.read_data
+    data_mux.option[1] <- hdmi.read_data
+    data_mux.option[2] <- 0
+    data_mux.option[3] <- 0
+    data_mux.selected -> cpu.read_data
+    error_mux.option[0] <- sd.error
+    error_mux.option[1] <- hdmi.error
+    { error_mux.option[2], error_mux.option[3] } <= 1
+    error_mux.selected -> cpu.error
+}

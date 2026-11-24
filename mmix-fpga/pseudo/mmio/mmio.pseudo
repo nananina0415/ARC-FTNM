@@ -1,0 +1,20 @@
+// CPU의 장치 레지스터(MMIO) 접근. 주소 [2^48, 2^49) 구간의 octa load/store를 한 건씩 보낸다.
+// 장치 주소는 2^48 기준 오프셋이고 블록 번호는 [12..28]이다(nnix-os kernel/device/types.h의 mmio_base).
+// 모든 신호는 MIG ui_clk 도메인이다.
+//
+// 핸드셰이크: master는 req를 ack를 받을 때까지 유지한다. 장치는 요청을 처리한 클록에 ack를 한 클록 낸다.
+// 쓰기는 ack 클록에 반영되고, read_data와 error는 ack 클록에 유효하다.
+
+alias ADDRESS_WIDTH = 48
+
+bundle MmioMaster {
+    req:        Out<bit,1>
+    write:      Out<bit,1>
+    address:    Out<bit,ADDRESS_WIDTH>  // octa 정렬(하위 3비트 0)
+    write_data: Out<bit,64>
+    ack:        In<bit,1>
+    read_data:  In<bit,64>
+    error:      In<bit,1>
+}
+
+bundle MmioDevice: *MmioMaster
