@@ -30,6 +30,7 @@ CPU는 주소 [2^48, 2^49)의 octa load/store를 `mmio` 포트(`pseudo/mmio/mmio
 빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
 MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,
 Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건너뛴다. 대상을 빼면 CPU 단독 합성(`cpu`)이다.
+설계 제약(클럭 도메인 관계)은 `constraints/system.xdc`에 있다. 타이밍 위반 분석 절차는 `docs/system-timing-closure.md`에 있다.
 
 | 구성요소 | 역할 | 핀 |
 |---|---|---|
@@ -53,7 +54,8 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 모든 신호는 MIG `ui_clk` 도메인이다.
 
 - MIG(`Mig` 내장 소자, IP `mig_7series_0`): 설정은 `board/PA100T-EDU/mig.prj`로,
-  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정 그대로다.
+  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정에서 좁은 버스트 지원만 껐다.
+  모든 AXI 마스터가 32바이트 전체 폭(arsize/awsize 5)으로만 접근한다.
   DDR3 400 MHz, 시스템 클럭 200 MHz 차동(R4/T4), AXI 주소 30비트·데이터 256비트·ID 4비트.
   CPU의 AXI(`pseudo/axi/axi.pseudo`)는 이 IP에 맞춘다.
 - `ReadArbiter`: CPU, HDMI, 효과음의 읽기를 중재한다. 우선순위는 HDMI > 효과음 > CPU이고,

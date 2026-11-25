@@ -4,7 +4,7 @@
 # cpu    (기본): CPU 코어(Cpu, AXI 마스터)를 out-of-context로 합성해 사용량과 타이밍을 보고한다.
 #                입력 src/cpu/sources.f, 출력 build/synth/
 # system       : 보드 최상위(System)를 합성·배치·배선하고 비트스트림을 만든다.
-#                입력 src/system/sources.f·ip.txt, 보드 핀 제약, 출력 build/system/
+#                입력 src/system/sources.f·ip.txt, 보드 핀 제약, constraints/system.xdc, 출력 build/system/
 #                ip.txt의 Vivado IP는 build/ip/에 생성하고, 설정이 같으면 다시 만들지 않는다.
 
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
@@ -125,10 +125,14 @@ if {$TARGET eq "cpu"} {
 
     set TOP [string trim [read_text "$RTL_DIR/top.txt"]]
     synth_design -top $TOP -part $PART
+    # 설계 제약(클럭 도메인 관계)은 합성 결과의 인스턴스 핀을 찾으므로 합성 뒤에 읽는다.
+    read_xdc "$SCRIPT_DIR/constraints/system.xdc"
     write_checkpoint -force "$OUT_DIR/system_synth.dcp"
     opt_design
-    place_design
-    route_design
+    place_design -directive ExtraTimingOpt
+    phys_opt_design -directive AggressiveExplore
+    route_design -directive Explore
+    phys_opt_design
     write_checkpoint -force           "$OUT_DIR/system_routed.dcp"
     report_utilization                -file "$OUT_DIR/utilization.rpt"
     report_utilization -hierarchical  -file "$OUT_DIR/utilization_hier.rpt"
