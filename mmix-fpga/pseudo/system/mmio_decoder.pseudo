@@ -1,39 +1,56 @@
 // CPU의 장치 레지스터 요청을 블록 번호(주소 [12..28])로 장치에 나눈다.
-// 블록 번호는 drivers/PA100T-EDU/memmap.c를 따른다. SD(SPI) 17, HDMI 24~27.
-// 장치가 없는 주소는 같은 클록에 오류로 응답한다.
+// 블록 번호는 drivers/PA100T-EDU/memmap.c(SD 17, HDMI 24~27)와 drivers/fpga/memmap.c(OPL 0xFFFF,
+// 믹서 0xFFFE)를 따른다. 장치가 없는 주소는 같은 클록에 오류로 응답한다.
 comb MmioDecoder {
     pub cpu: MmioDevice
     pub sd: MmioMaster
     pub hdmi: MmioMaster
-    ack_mux: Mux<4,1>  // 0: SD, 1: HDMI, 2·3: 없는 주소
-    data_mux: Mux<4,WORD_SIZE>
-    error_mux: Mux<4,1>
+    pub opl: MmioMaster
+    pub mixer: MmioMaster
+    ack_mux: Mux<8,1>  // 0: SD, 1: HDMI, 2: OPL, 3: 믹서, 4~7: 없는 주소
+    data_mux: Mux<8,WORD_SIZE>
+    error_mux: Mux<8,1>
 }
 wire MmioDecoder {
-    alias upper_zero = not(or(cpu.address[17..48]))
-    alias is_sd = and(upper_zero, cpu.address[12], not(cpu.address[13]), not(cpu.address[14]), not(cpu.address[15]), cpu.address[16])
-    alias is_hdmi = and(upper_zero, not(cpu.address[14]), cpu.address[15], cpu.address[16])
-    alias unmapped = not(or(is_sd, is_hdmi))
+    alias upper_zero = not(or(cpu.address[28..48]))
+    alias low_board = and(upper_zero, not(or(cpu.address[17..28])))
+    alias is_sd = and(low_board, cpu.address[12], not(cpu.address[13]), not(cpu.address[14]), not(cpu.address[15]), cpu.address[16])
+    alias is_hdmi = and(low_board, not(cpu.address[14]), cpu.address[15], cpu.address[16])
+    alias fpga_block = and(upper_zero, and(cpu.address[13..28]))
+    alias is_opl = and(fpga_block, cpu.address[12])
+    alias is_mixer = and(fpga_block, not(cpu.address[12]))
+    alias unmapped = not(or(is_sd, is_hdmi, is_opl, is_mixer))
 
     sd.req <- and(cpu.req, is_sd)
     hdmi.req <- and(cpu.req, is_hdmi)
-    cpu.write => { sd.write, hdmi.write }
-    cpu.address => { sd.address, hdmi.address }
-    cpu.write_data => { sd.write_data, hdmi.write_data }
+    opl.req <- and(cpu.req, is_opl)
+    mixer.req <- and(cpu.req, is_mixer)
+    cpu.write => { sd.write, hdmi.write, opl.write, mixer.write }
+    cpu.address => { sd.address, hdmi.address, opl.address, mixer.address }
+    cpu.write_data => { sd.write_data, hdmi.write_data, opl.write_data, mixer.write_data }
 
-    { ack_mux.select[0], data_mux.select[0], error_mux.select[0] } <= is_hdmi
-    { ack_mux.select[1], data_mux.select[1], error_mux.select[1] } <= unmapped
+    { ack_mux.select[0], data_mux.select[0], error_mux.select[0] } <= or(is_hdmi, is_mixer)
+    { ack_mux.select[1], data_mux.select[1], error_mux.select[1] } <= or(is_opl, is_mixer)
+    { ack_mux.select[2], data_mux.select[2], error_mux.select[2] } <= unmapped
     ack_mux.option[0] <- sd.ack
     ack_mux.option[1] <- hdmi.ack
-    { ack_mux.option[2], ack_mux.option[3] } <= cpu.req
+    ack_mux.option[2] <- opl.ack
+    ack_mux.option[3] <- mixer.ack
+    { ack_mux.option[4], ack_mux.option[5], ack_mux.option[6], ack_mux.option[7] } <= cpu.req
     ack_mux.selected -> cpu.ack
     data_mux.option[0] <- sd.read_data
     data_mux.option[1] <- hdmi.read_data
-    data_mux.option[2] <- 0
-    data_mux.option[3] <- 0
+    data_mux.option[2] <- opl.read_data
+    data_mux.option[3] <- mixer.read_data
+    data_mux.option[4] <- 0
+    data_mux.option[5] <- 0
+    data_mux.option[6] <- 0
+    data_mux.option[7] <- 0
     data_mux.selected -> cpu.read_data
     error_mux.option[0] <- sd.error
     error_mux.option[1] <- hdmi.error
-    { error_mux.option[2], error_mux.option[3] } <= 1
+    error_mux.option[2] <- opl.error
+    error_mux.option[3] <- mixer.error
+    { error_mux.option[4], error_mux.option[5], error_mux.option[6], error_mux.option[7] } <= 1
     error_mux.selected -> cpu.error
 }

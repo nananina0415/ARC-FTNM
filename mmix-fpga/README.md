@@ -6,7 +6,8 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, MMIO 주소 디코더, SD, HDMI를 배치했고, 효과음 읽기 요청은 장치가 없어 0으로 둔다.
+지금은 CPU, DMA 모듈, MMIO 주소 디코더, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
+`PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
 ## 장치 레지스터(MMIO)
@@ -19,13 +20,15 @@ CPU는 주소 [2^48, 2^49)의 octa load/store를 `mmio` 포트(`pseudo/mmio/mmio
 |---|---|---|
 | 17 | SD (SPI) | `sd::SdSpi` |
 | 24~27 | HDMI | `hdmi::HdmiOut` |
+| 0xFFFF | OPL3 | `audio::OplDevice` |
+| 0xFFFE | 오디오 믹서 | `audio::Mixer` |
 
-블록 번호는 `drivers/PA100T-EDU/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`)를 따른다.
+블록 번호는 `drivers/PA100T-EDU/memmap.c`와 `drivers/fpga/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`, `audio.c`)를 따른다.
 
 - SD: SPI mode 0. `sd_clk`, `sd_cmd`(MOSI), `sd_data0`(MISO), `sd_data3`(CS)만 쓴다.
   SPI 클럭은 ui_clk 100 MHz 기준이다. 드라이버 주석은 60 MHz 기준이라 CLKDIV 74는 약 333 kHz, 1은 25 MHz가 된다.
 - HDMI: 640×480 60 Hz 고정, 화소 클럭 25.2 MHz(ui_clk에서 MMCM). 프레임은 DDR의 RGB 24비트를
-  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 오디오는 아직 무음이다.
+  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 오디오는 믹서 출력을 함께 보낸다(아래 "오디오").
 
 빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
 MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,
@@ -43,7 +46,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | USB HID 호스트 (`m1nl/usb_hid_host`) | 키보드 입력 | `usb_dp`, `usb_dm` (J11) |
 | SD 카드 | 파일 시스템 저장소 | `sd_*` |
 | 타이머 | 시간 제공 | 없음 |
-| 클럭·리셋 | 200 MHz 차동 입력, MIG `ui_clk`, HDMI 픽셀 클럭 | `sys_clk_p`, `sys_rstn` |
+| 클럭·리셋 | 200 MHz 차동 입력, MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭 | `sys_clk_p`, `sys_rstn` |
 
 보드의 UART, 7세그먼트, 버튼, LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
@@ -87,13 +90,21 @@ DDR에서 직접 읽어야 하는 이유:
 
 레지스터 배치는 `drivers/fpga/audio.c`, 블록 번호는 `drivers/fpga/memmap.c`에 있다.
 
-출력 경로:
+OPL3(`audio::OplDevice`):
 
-- 믹서가 효과음과 OPL3 출력(`sample_l`, `sample_r`, `sample_valid`)을 섞는다.
-- 섞은 값은 HDMI 모듈의 `audio_sample_word[2]`(스테레오, `AUDIO_BIT_WIDTH` 기본 16)와
-  `clk_audio`로 영상과 함께 보낸다. 별도 오디오 핀은 없다.
-- HDMI 오디오 샘플레이트는 `AUDIO_RATE`(기본 44100)다. 효과음(11025 Hz)과 OPL3 출력을
-  이 샘플레이트에 맞춰야 한다. OPL3 출력 샘플레이트는 확인하지 않았다.
+- `gtaylormb/opl3_fpga`를 고치지 않고 쓴다(`Opl3` 내장 소자). 패키지 기본값(`CLK_FREQ` 12.727 MHz)에 맞춰 PixelClock MMCM에서 12.727 MHz를 주므로 원 칩과 같은 49.716 kHz 샘플과 음 높이가 나온다.
+- addr 쓰기는 OPL 버스 주소 0/2(bit8 뱅크), data 쓰기는 1/3으로 코어의 두 클록 FIFO에 넣는다. status bit0(busy)은 쓰기 뒤 32클록 동안 1이다.
+
+믹서(`audio::Mixer`):
+
+- ctrl 요청마다 `sfx_buf_ptr`부터 `sfx_buf_len` 바이트를 Dma의 효과음 읽기 스트림으로 읽어 FIFO에 이어 붙인다. 앞 버퍼 읽기가 끝나야 다음 요청을 시작하고, 포인터가 0이면 읽지 않는다.
+- 효과음 버퍼는 16비트 스테레오(L, R)이고 MMIX big-endian 바이트 순서다.
+- HDMI 오디오 샘플(약 44.06 kHz, `AUDIO_RATE` 44100)마다 효과음과 OPL3 샘플을 더하고 16비트 범위로 자른다. 보간은 하지 않는다.
+  - 효과음: 누산기에 `sfx_sample_rate`를 더해 44100 이상이 될 때만 다음 샘플로 넘어간다. 11025 Hz면 같은 샘플을 4번 낸다. 44100보다 높은 샘플레이트는 지원하지 않는다.
+  - OPL3: 49.716 kHz 샘플 중 그때의 최신 값을 쓴다(약 11%는 버려진다).
+- 섞은 값은 HDMI 모듈의 `audio_sample_word[2]`와 `clk_audio`로 영상과 함께 보낸다. 별도 오디오 핀은 없다.
+
+소프트웨어 쪽에는 MIDI→OPL 변환이 필요하다. PureDOOM의 `doom_tick_midi()`는 MIDI 단문 메시지를 돌려주고 OPL 레지스터 값을 주지 않는다. 변환(GENMIDI 악기 정의)은 아직 없다.
 
 ## 서드파티 단독 합성 측정값
 

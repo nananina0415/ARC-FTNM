@@ -1,0 +1,88 @@
+// OPL3 FM 합성기 장치. 레지스터 배치는 drivers/fpga/audio.c를 따른다(MMIO 블록 0xFFFF).
+//   0x00 addr    쓰기: 9비트 레지스터 주소(bit8 = 보조 뱅크)를 OPL3에 래치한다
+//   0x08 data    쓰기: 8비트 데이터를 래치한 주소에 쓴다
+//   0x10 status  bit0: 쓰기 진행 중(busy)
+// 레지스터는 clock(MIG ui_clk), 합성은 opl_clock(12.727 MHz, 49.716 kHz 샘플)이다. 쓰기는 Opl3 코어 안의
+// 두 클록 FIFO로 넘어가고, busy는 쓰기 뒤 32클록 동안 1이라 그동안 코어가 FIFO 항목을 가져간다.
+// 샘플은 opl_clock 도메인에서 sample_valid마다 담아 두고 sample_toggle을 뒤집는다. 받는 쪽은 toggle을
+// 동기화해 바뀐 클록에 sample_left/right를 읽는다(다음 샘플까지 값이 그대로다).
+
+seq OplDevice {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub opl_clock: In<bit,1>
+    pub sample_left: Out<bit,16>   // opl_clock 도메인, 부호 있는 16비트
+    pub sample_right: Out<bit,16>
+    pub sample_toggle: Out<bit,1>  // 새 샘플마다 뒤집힌다
+    register: Decoder<2,4>
+    mut bank: cpu::reg::ValueReg<1>
+    mut bus_address: cpu::reg::ValueReg<2>
+    mut bus_data: cpu::reg::ValueReg<8>
+    mut strobe: cpu::reg::ValueReg<1>
+    mut count: cpu::reg::ValueReg<5>
+    count_down: Adder<5>
+    count_next: Mux<2,5>
+    bank_select: Mux<2,1>
+    mut core: Opl3
+    mut left: cpu::reg::ValueReg<16>
+    mut right: cpu::reg::ValueReg<16>
+    mut toggle: cpu::reg::ValueReg<1>
+}
+wire OplDevice {
+    clock => { bank.clock, bus_address.clock, bus_data.clock, strobe.clock, count.clock, core.host_clock }
+    reset => { bank.reset, bus_address.reset, bus_data.reset, strobe.reset, count.reset }
+
+    // ── 레지스터 (clock) ──
+    alias in_range = and(not(or(io.address[5..12])), not(and(io.address[3], io.address[4])))
+    alias write = and(io.req, io.write, in_range)
+    io.address[3..5] -> register.in
+    register.out[3] -> OPENED
+    io.req -> io.ack
+    io.error <- and(io.req, not(in_range))
+    alias address_write = and(write, register.out[0])
+    alias data_write = and(write, register.out[1])
+    alias busy = or(count.out[0..5])
+    io.read_data[0] <- and(register.out[2], busy)
+    io.read_data[1..WORD_SIZE] <- 0
+
+    // 버스 값과 쓰기 펄스를 같은 클록에 바꿔, 코어가 펄스 클록에 주소와 데이터를 함께 받는다.
+    // address[0]: 0 주소 래치 / 1 데이터, address[1]: 뱅크
+    bank.w_en <- address_write
+    bank.in <- io.write_data[8]
+    bus_address.w_en <- or(address_write, data_write)
+    bus_data.w_en <- or(address_write, data_write)
+    bus_address.in[0] <- data_write
+    bank_select.select <- address_write
+    bank_select.option[0] <- bank.out
+    bank_select.option[1] <- io.write_data[8]
+    bank_select.selected -> bus_address.in[1]
+    bus_data.in <- io.write_data[0..8]
+    strobe.w_en <- 1
+    strobe.in <- or(address_write, data_write)
+
+    count.w_en <- or(write, busy)
+    count_down.a <- count.out
+    count_down.b <- 31
+    count_down.c_in <- 0
+    count_down.c_out -> OPENED
+    count_next.select <- write
+    count_next.option[0] <- count_down.sum
+    count_next.option[1] <- 31
+    count_next.selected -> count.in
+
+    // ── 합성 (opl_clock) ──
+    opl_clock => { core.clock, left.clock, right.clock, toggle.clock }
+    { left.reset, right.reset, toggle.reset } <= 0
+    core.host_reset_n <- not(reset)
+    strobe.out -> core.write
+    bus_address.out -> core.address
+    bus_data.out -> core.data
+    { left.w_en, right.w_en, toggle.w_en } <= core.sample_valid
+    core.sample_l -> left.in
+    core.sample_r -> right.in
+    toggle.in <- not(toggle.out)
+    left.out -> sample_left
+    right.out -> sample_right
+    toggle.out -> sample_toggle
+}

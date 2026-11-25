@@ -6,7 +6,10 @@
 // stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전에는 검은 화면이다.
 //
 // 클록 도메인: 레지스터와 프레임 읽기(Dma의 hdmi 읽기 스트림)는 clock(MIG ui_clk),
-// 화소 출력은 PixelClock의 25.2 MHz. 두 도메인 사이는 AsyncFifo와 2단 동기화로만 넘긴다.
+// 화소 출력은 pixel_clock(System의 PixelClock, 25.2 MHz). 두 도메인 사이는 AsyncFifo와 2단 동기화로만 넘긴다.
+//
+// 오디오: audio_clock(약 44.06 kHz)을 내고, 그 클록이 내려가는 화소 클록에 audio_tick을 한 클록 낸다.
+// 믹서는 audio_tick에 audio_left/right를 바꾸고, Hdmi는 다음 audio_clock 상승에서 그 값을 받는다.
 //
 // 프레임 맞추기: 화소 쪽이 수직 공백(cy >= 480)에 들어가면 clock 쪽이 FIFO를 비우고 그 프레임 읽기를
 // 시작한다(읽기가 아직 끝나지 않았으면 그 프레임은 건너뛴다). 화소 쪽은 마지막 공백 줄(cy = 524)에서
@@ -29,6 +32,12 @@ seq HdmiOut {
     pub io: MmioDevice
     pub frame: *dma::ReadStreamIO
     pub pins: HdmiPins
+    pub pixel_clock: In<bit,1>     // 25.2 MHz
+    pub pixel_x5_clock: In<bit,1>  // 126 MHz
+    pub clocks_locked: In<bit,1>   // PixelClock locked
+    pub audio_tick: Out<bit,1>     // pixel_clock 도메인. 다음 오디오 샘플을 낼 클록
+    pub audio_left: In<bit,16>     // pixel_clock 도메인, 부호 있는 16비트
+    pub audio_right: In<bit,16>
 
     // 레지스터 (clock)
     register: Decoder<3,8>
@@ -52,7 +61,6 @@ seq HdmiOut {
     mut fifo: AsyncFifo<512,256,32>
 
     // 화소 (pixel)
-    mut clocks: PixelClock
     mut video: Hdmi
     mut reset_meta: cpu::reg::ValueReg<1>
     mut pixel_reset: cpu::reg::ValueReg<1>
@@ -160,16 +168,14 @@ wire HdmiOut {
     fifo.full -> OPENED
 
     // ── 화소 클록과 reset ──
-    clock -> clocks.in
-    reset -> clocks.reset
-    alias pixel = clocks.pixel
+    alias pixel = pixel_clock
     pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock }
     { reset_meta.reset, pixel_reset.reset } <= 0
     { reset_meta.w_en, pixel_reset.w_en } <= 1
-    reset_meta.in <- or(reset, not(clocks.locked))
+    reset_meta.in <- or(reset, not(clocks_locked))
     reset_meta.out -> pixel_reset.in
     pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset }
-    clocks.pixel_x5 -> video.clock_x5
+    pixel_x5_clock -> video.clock_x5
 
     // ── 화소 (pixel) ──
     alias cx = video.cx
@@ -243,7 +249,7 @@ wire HdmiOut {
     video.rgb[8..16] <- shown.selected[8..16]
     video.rgb[0..8] <- shown.selected[16..24]
 
-    // 오디오: 믹서가 붙기 전까지 무음. clk_audio는 25.2 MHz / 572 = 약 44.06 kHz
+    // 오디오: clk_audio는 25.2 MHz / 572 = 약 44.06 kHz. 내려가는 클록이 audio_tick이다
     alias audio_wrap = and(audio_count.out[0], audio_count.out[2], audio_count.out[3], audio_count.out[4], audio_count.out[8], not(audio_count.out[1]), not(or(audio_count.out[5..8])))
     audio_count.w_en <- 1
     audio_up.a <- audio_count.out
@@ -257,8 +263,9 @@ wire HdmiOut {
     audio_clock.w_en <- audio_wrap
     audio_clock.in <- not(audio_clock.out)
     audio_clock.out -> video.audio_clock
-    video.audio_left <- 0
-    video.audio_right <- 0
+    audio_tick <- and(audio_wrap, audio_clock.out)
+    audio_left -> video.audio_left
+    audio_right -> video.audio_right
 
     // ── TMDS 차동 출력 ──
     video.tmds_clock -> clk_out.in

@@ -1,0 +1,207 @@
+// 오디오 믹서. 레지스터 배치는 drivers/fpga/audio.c를 따른다(MMIO 블록 0xFFFE).
+//   0x00 sfx_buf_ptr      효과음 PCM 버퍼의 DDR 주소(하위 30비트). 0이면 읽지 않는다
+//   0x08 sfx_buf_len      버퍼 바이트 수(하위 24비트)
+//   0x10 sfx_sample_rate  효과음 샘플레이트 Hz(하위 16비트, 44100 이하)
+//   0x18 ctrl             쓰기 bit0=1: 버퍼를 읽기 시작한다. 읽기 bit0: 아직 시작 전
+// 효과음 버퍼는 16비트 스테레오(L, R 순서, MMIX big-endian)다. ctrl 요청은 앞 버퍼 읽기가 끝나면 시작하고,
+// 읽은 샘플은 FIFO 뒤에 이어 붙어 끊김 없이 재생된다. FIFO가 비면 효과음은 0이다.
+//
+// 출력: HdmiOut의 audio_tick(약 44.06 kHz, pixel_clock 도메인)마다 효과음과 OPL3 샘플을 더하고
+// 16비트 범위로 자른다. 샘플레이트는 보간하지 않는다.
+//   효과음: 누산기에 sfx_sample_rate를 더해 44100 이상이 될 때만 다음 샘플로 넘어간다(11025 Hz면 4번씩).
+//   OPL3: 49.716 kHz 샘플 중 tick 때의 최신 값을 쓴다(남는 샘플은 버린다).
+// 클록 도메인: 레지스터·DMA는 clock(MIG ui_clk), 출력은 pixel_clock. 효과음 데이터는 AsyncFifo,
+// OPL3 샘플은 toggle 2단 동기화로 넘긴다. sfx_sample_rate는 드라이버가 초기화 때 한 번 쓰는 값이라 2단 레지스터로만 넘긴다.
+
+seq Mixer {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub sfx: *dma::ReadStreamIO
+    pub pixel_clock: In<bit,1>
+    pub clocks_locked: In<bit,1>
+    pub audio_tick: In<bit,1>
+    pub audio_left: Out<bit,16>
+    pub audio_right: Out<bit,16>
+    pub opl_left: In<bit,16>    // OplDevice, opl_clock 도메인에서 다음 toggle까지 유지
+    pub opl_right: In<bit,16>
+    pub opl_toggle: In<bit,1>
+
+    // 레지스터와 DMA (clock)
+    register: Decoder<2,4>
+    read_mux: Mux<4,WORD_SIZE>
+    mut pointer: cpu::reg::ValueReg<30>
+    mut length: cpu::reg::ValueReg<24>
+    mut rate: cpu::reg::ValueReg<16>
+    mut pending: cpu::reg::ValueReg<1>
+    beats: Adder<24>
+    mut fifo: AsyncFifo<128,256,32>
+
+    // 출력 (pixel_clock)
+    mut reset_meta: cpu::reg::ValueReg<1>
+    mut pixel_reset: cpu::reg::ValueReg<1>
+    mut rate_meta: cpu::reg::ValueReg<16>
+    mut rate_sync: cpu::reg::ValueReg<16>
+    mut phase: cpu::reg::ValueReg<16>
+    mut index: cpu::reg::ValueReg<3>
+    phase_add: Adder<16>
+    phase_wrap: Adder<17>
+    phase_next: Mux<2,16>
+    index_up: Adder<3>
+    pick: Mux<8,32>
+    sfx_left: Mux<2,16>
+    sfx_right: Mux<2,16>
+    mut toggle_meta: cpu::reg::ValueReg<1>
+    mut toggle_sync: cpu::reg::ValueReg<1>
+    mut toggle_prev: cpu::reg::ValueReg<1>
+    mut opl_hold_left: cpu::reg::ValueReg<16>
+    mut opl_hold_right: cpu::reg::ValueReg<16>
+    sum_left: Adder<17>
+    sum_right: Adder<17>
+    clip_left: Mux<2,16>
+    clip_right: Mux<2,16>
+    mut out_left: cpu::reg::ValueReg<16>
+    mut out_right: cpu::reg::ValueReg<16>
+}
+wire Mixer {
+    clock => { pointer.clock, length.clock, rate.clock, pending.clock }
+    reset => { pointer.reset, length.reset, rate.reset, pending.reset }
+
+    // ── 레지스터 (clock) ──
+    alias in_range = not(or(io.address[5..12]))
+    alias write = and(io.req, io.write, in_range)
+    io.address[3..5] -> register.in
+    io.req -> io.ack
+    io.error <- and(io.req, not(in_range))
+    pointer.w_en <- and(write, register.out[0])
+    pointer.in <- io.write_data[0..30]
+    length.w_en <- and(write, register.out[1])
+    length.in <- io.write_data[0..24]
+    rate.w_en <- and(write, register.out[2])
+    rate.in <- io.write_data[0..16]
+    read_mux.select <- io.address[3..5]
+    read_mux.option[0][0..30] <- pointer.out
+    read_mux.option[0][30..WORD_SIZE] <- 0
+    read_mux.option[1][0..24] <- length.out
+    read_mux.option[1][24..WORD_SIZE] <- 0
+    read_mux.option[2][0..16] <- rate.out
+    read_mux.option[2][16..WORD_SIZE] <- 0
+    read_mux.option[3][0] <- pending.out
+    read_mux.option[3][1..WORD_SIZE] <- 0
+    read_mux.selected -> io.read_data
+
+    // ── 효과음 버퍼 읽기 (clock) ──
+    // ctrl 요청은 읽기 스트림이 비었을 때 시작한다. 포인터가 0이면 읽지 않고 요청만 지운다.
+    alias request = and(write, register.out[3], io.write_data[0])
+    alias begin = and(pending.out, not(sfx.busy))
+    pending.w_en <- 1
+    pending.in <- or(request, and(pending.out, not(begin)))
+    sfx.start <- and(begin, or(pointer.out[0..30]))
+    pointer.out -> sfx.address
+    // beat 수 = ceil(바이트 / 32)
+    beats.a <- length.out
+    beats.b <- 31
+    beats.c_in <- 0
+    beats.sum[0..5] -> OPENED
+    sfx.beats[0..19] <- beats.sum[5..24]
+    sfx.beats[19] <- beats.c_out
+    sfx.beats[20..24] <- 0
+    sfx.space <- and(not(fifo.nearly_full), not(fifo.write_busy))
+    clock -> fifo.write_clock
+    reset -> fifo.reset
+    sfx.valid -> fifo.push
+    sfx.data -> fifo.write_data
+    fifo.full -> OPENED
+
+    // ── 출력 (pixel_clock) ──
+    alias pixel = pixel_clock
+    pixel => { fifo.read_clock, reset_meta.clock, pixel_reset.clock, rate_meta.clock, rate_sync.clock, phase.clock, index.clock, toggle_meta.clock, toggle_sync.clock, toggle_prev.clock, opl_hold_left.clock, opl_hold_right.clock, out_left.clock, out_right.clock }
+    { reset_meta.reset, pixel_reset.reset } <= 0
+    { reset_meta.w_en, pixel_reset.w_en } <= 1
+    reset_meta.in <- or(reset, not(clocks_locked))
+    reset_meta.out -> pixel_reset.in
+    pixel_reset.out => { rate_meta.reset, rate_sync.reset, phase.reset, index.reset, toggle_meta.reset, toggle_sync.reset, toggle_prev.reset, opl_hold_left.reset, opl_hold_right.reset, out_left.reset, out_right.reset }
+    { rate_meta.w_en, rate_sync.w_en } <= 1
+    rate.out -> rate_meta.in
+    rate_meta.out -> rate_sync.in
+
+    // 효과음: FIFO 머리 beat(32바이트 = 스테레오 샘플 8개)에서 index번째 샘플
+    alias have = and(not(fifo.empty), not(fifo.read_busy))
+    index.out -> pick.select
+    pick.option[0] <- fifo.read_data[0..32]
+    pick.option[1] <- fifo.read_data[32..64]
+    pick.option[2] <- fifo.read_data[64..96]
+    pick.option[3] <- fifo.read_data[96..128]
+    pick.option[4] <- fifo.read_data[128..160]
+    pick.option[5] <- fifo.read_data[160..192]
+    pick.option[6] <- fifo.read_data[192..224]
+    pick.option[7] <- fifo.read_data[224..256]
+    // 바이트 순서: L 상위, L 하위, R 상위, R 하위 (big-endian)
+    { sfx_left.select, sfx_right.select } <= have
+    { sfx_left.option[0], sfx_right.option[0] } <= 0
+    sfx_left.option[1][8..16] <- pick.selected[0..8]
+    sfx_left.option[1][0..8] <- pick.selected[8..16]
+    sfx_right.option[1][8..16] <- pick.selected[16..24]
+    sfx_right.option[1][0..8] <- pick.selected[24..32]
+
+    // 샘플레이트 누산: phase + rate가 44100 이상이면 다음 샘플로 넘어가고 44100을 뺀다
+    phase_add.a <- phase.out
+    phase_add.b <- rate_sync.out
+    phase_add.c_in <- 0
+    phase_wrap.a[0..16] <- phase_add.sum
+    phase_wrap.a[16] <- phase_add.c_out
+    phase_wrap.b <- 86972  // 2^17 - 44100
+    phase_wrap.c_in <- 0
+    phase_wrap.sum[16] -> OPENED
+    alias step = phase_wrap.c_out
+    phase.w_en <- audio_tick
+    phase_next.select <- step
+    phase_next.option[0] <- phase_add.sum
+    phase_next.option[1] <- phase_wrap.sum[0..16]
+    phase_next.selected -> phase.in
+    alias advance = and(audio_tick, step, have)
+    index.w_en <- advance
+    index_up.a <- index.out
+    index_up.b <- 0
+    index_up.c_in <- 1
+    index_up.sum -> index.in
+    index_up.c_out -> OPENED
+    fifo.pop <- and(advance, index.out[0], index.out[1], index.out[2])
+
+    // OPL3: toggle이 바뀐 클록에 유지 중인 샘플을 담는다
+    { toggle_meta.w_en, toggle_sync.w_en, toggle_prev.w_en } <= 1
+    opl_toggle -> toggle_meta.in
+    toggle_meta.out -> toggle_sync.in
+    toggle_sync.out -> toggle_prev.in
+    alias opl_new = xor(toggle_sync.out, toggle_prev.out)
+    { opl_hold_left.w_en, opl_hold_right.w_en } <= opl_new
+    opl_left -> opl_hold_left.in
+    opl_right -> opl_hold_right.in
+
+    // 합산과 포화: 17비트 합의 위 두 비트가 다르면 넘친 것이다
+    sum_left.a[0..16] <- sfx_left.selected
+    sum_left.a[16] <- sfx_left.selected[15]
+    sum_left.b[0..16] <- opl_hold_left.out
+    sum_left.b[16] <- opl_hold_left.out[15]
+    sum_left.c_in <- 0
+    sum_left.c_out -> OPENED
+    sum_right.a[0..16] <- sfx_right.selected
+    sum_right.a[16] <- sfx_right.selected[15]
+    sum_right.b[0..16] <- opl_hold_right.out
+    sum_right.b[16] <- opl_hold_right.out[15]
+    sum_right.c_in <- 0
+    sum_right.c_out -> OPENED
+    clip_left.select <- xor(sum_left.sum[15], sum_left.sum[16])
+    clip_left.option[0] <- sum_left.sum[0..16]
+    clip_left.option[1][15] <- sum_left.sum[16]
+    { clip_left.option[1][0..15] } <= not(sum_left.sum[16])
+    clip_right.select <- xor(sum_right.sum[15], sum_right.sum[16])
+    clip_right.option[0] <- sum_right.sum[0..16]
+    clip_right.option[1][15] <- sum_right.sum[16]
+    { clip_right.option[1][0..15] } <= not(sum_right.sum[16])
+    { out_left.w_en, out_right.w_en } <= audio_tick
+    clip_left.selected -> out_left.in
+    clip_right.selected -> out_right.in
+    out_left.out -> audio_left
+    out_right.out -> audio_right
+}

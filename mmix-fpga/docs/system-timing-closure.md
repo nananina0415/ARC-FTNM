@@ -84,7 +84,7 @@ MIG 좁은 버스트 지원을 켠 설정에서는 ui_clk 안 위반 65개 중 �
 
 ### 적용
 
-- `constraints/system.xdc`: 화소 클럭(PixelClock MMCM 출력)과 `clk_pll_i`를 비동기 그룹으로 선언한다. 인스턴스 핀으로 클럭을 찾으므로 `build.tcl`이 합성 뒤에 읽는다.
+- `constraints/system.xdc`: 화소 클럭(PixelClock MMCM 출력)과 `clk_pll_i`를 비동기 그룹으로 선언한다. OPL3를 붙이면서 같은 MMCM의 OPL3 클럭(CLKOUT0)도 별도 그룹으로 넣었다. 인스턴스 핀으로 클럭을 찾으므로 `build.tcl`이 합성 뒤에 읽는다.
 - `build.tcl`: 변형 B의 구현 옵션을 쓴다.
 
 E(pblock)는 여유가 가장 컸지만 CPU가 커질 때마다 영역을 다시 잡아야 해서 쓰지 않는다. 주변장치를 더 붙여 여유가 부족해지면 다시 검토한다.

@@ -1,9 +1,12 @@
 // CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
-// 지금은 CPU, Dma, SD, HDMI를 배치했다. 효과음 읽기 요청은 장치가 없어 쉬게 둔다.
+// 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
+// PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을 함께 만든다.
 alias Cpu = cpu::Cpu
 alias Dma = dma::Dma
 alias SdSpi = sd::SdSpi
 alias HdmiOut = hdmi::HdmiOut
+alias OplDevice = audio::OplDevice
+alias Mixer = audio::Mixer
 
 // 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
 seq System {
@@ -22,6 +25,9 @@ seq System {
     mmio_map: MmioDecoder
     mut sd: SdSpi
     mut display: HdmiOut
+    mut clocks: PixelClock
+    mut opl: OplDevice
+    mut mixer: Mixer
 }
 wire System {
     sys_clk_p -> memory.sys_clk_p
@@ -124,8 +130,26 @@ wire System {
     mmio_map.cpu.ack -> core.mmio.ack
     mmio_map.cpu.read_data -> core.mmio.read_data
     mmio_map.cpu.error -> core.mmio.error
-    memory.clock => { sd.clock, display.clock }
-    memory.reset => { sd.reset, display.reset }
+    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock }
+    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset }
+    clocks.pixel => { display.pixel_clock, mixer.pixel_clock }
+    clocks.pixel_x5 -> display.pixel_x5_clock
+    clocks.opl -> opl.opl_clock
+    clocks.locked => { display.clocks_locked, mixer.clocks_locked }
+    mmio_map.opl.req -> opl.io.req
+    mmio_map.opl.write -> opl.io.write
+    mmio_map.opl.address -> opl.io.address
+    mmio_map.opl.write_data -> opl.io.write_data
+    opl.io.ack -> mmio_map.opl.ack
+    opl.io.read_data -> mmio_map.opl.read_data
+    opl.io.error -> mmio_map.opl.error
+    mmio_map.mixer.req -> mixer.io.req
+    mmio_map.mixer.write -> mixer.io.write
+    mmio_map.mixer.address -> mixer.io.address
+    mmio_map.mixer.write_data -> mixer.io.write_data
+    mixer.io.ack -> mmio_map.mixer.ack
+    mixer.io.read_data -> mmio_map.mixer.read_data
+    mixer.io.error -> mmio_map.mixer.error
     mmio_map.sd.req -> sd.io.req
     mmio_map.sd.write -> sd.io.write
     mmio_map.sd.address -> sd.io.address
@@ -164,13 +188,20 @@ wire System {
     display.pins.d2_p -> hdmi.d2_p
     display.pins.d2_n -> hdmi.d2_n
 
-    // 효과음 장치가 없어 읽기 요청을 내지 않는다
-    { memory.sfx.start, memory.sfx.space } <= 0
-    memory.sfx.address <- 0
-    memory.sfx.beats <- 0
-    memory.sfx.busy -> OPENED
-    memory.sfx.valid -> OPENED
-    memory.sfx.data -> OPENED
+    // 오디오: 효과음 읽기 스트림, OPL3 샘플, HDMI 오디오
+    mixer.sfx.start -> memory.sfx.start
+    mixer.sfx.address -> memory.sfx.address
+    mixer.sfx.beats -> memory.sfx.beats
+    mixer.sfx.space -> memory.sfx.space
+    memory.sfx.busy -> mixer.sfx.busy
+    memory.sfx.valid -> mixer.sfx.valid
+    memory.sfx.data -> mixer.sfx.data
+    opl.sample_left -> mixer.opl_left
+    opl.sample_right -> mixer.opl_right
+    opl.sample_toggle -> mixer.opl_toggle
+    display.audio_tick -> mixer.audio_tick
+    mixer.audio_left -> display.audio_left
+    mixer.audio_right -> display.audio_right
 
     memory.ddr3.addr -> ddr3.addr
     memory.ddr3.ba -> ddr3.ba
