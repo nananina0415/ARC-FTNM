@@ -131,7 +131,7 @@ seq  Registers { ... }  // 순차회로
 
 원시 내장 `D_FlipFlop`은 `mut` 없이 선언한다. 이 예외가 조합회로 안에 DFF를
 둘 수 있다는 뜻은 아니다. DFF를 직접·간접 포함하면 `seq`여야 한다.
-내장 `SyncRam`, `PipeMultiplier`, `IterDivider`, `Mig`, `Hdmi`, `PixelClock`, `AsyncFifo`는 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
+내장 `SyncRam`, `PipeMultiplier`, `IterDivider`, `Mig`, `Hdmi`, `PixelClock`, `AsyncFifo`, `Opl3`는 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
 
 ## 6. 제네릭
 
@@ -237,7 +237,8 @@ sel_alu_op.out[6,7] -> OPENED   // 쓰지 않는 디코더 출력
 | `SyncRam<d,w,l>` | `clock`, `w_en`, `w_addr`, `w_data`, `r_en`, `r_addr`, `r_data` | 깊이 d(2의 거듭제곱), 폭 w, 쓰기 레인 l개. 동기 읽기 1개 + 쓰기 1개. FPGA 블록 RAM으로 출력 |
 | `Mig` | `sys_clk_p`, `sys_clk_n`, `reset_n`, `ui_clk`, `ui_reset`, `mmcm_locked`, `calibrated`, `aresetn`, `axi.read.*`, `axi.write.*`, `ddr3.*` | 순차 소자. Vivado MIG 7 series IP(`mig_7series_0`, AXI4 slave). 아래 참고 |
 | `Hdmi` | `clock`, `clock_x5`, `audio_clock`, `reset`, `rgb`, `audio_left`, `audio_right`, `tmds`, `tmds_clock`, `cx`, `cy` | 순차 소자. 640×480 60 Hz HDMI 송신(hdl-util `hdmi`) |
-| `PixelClock` | `in`, `reset`, `pixel`, `pixel_x5`, `locked` | 순차 소자. 100 MHz 입력에서 25.2 MHz와 126 MHz를 만드는 MMCM |
+| `PixelClock` | `in`, `reset`, `pixel`, `pixel_x5`, `opl`, `locked` | 순차 소자. 100 MHz 입력에서 25.2 MHz, 126 MHz, 12.727 MHz를 만드는 MMCM |
+| `Opl3` | `clock`, `host_clock`, `host_reset_n`, `write`, `address`, `data`, `sample_valid`, `sample_l`, `sample_r` | 순차 소자. OPL3 FM 합성기(gtaylormb `opl3_fpga`) |
 | `DiffOut` | `in`, `p`, `n` | 차동 출력 버퍼(OBUFDS) |
 | `AsyncFifo<d,w,r>` | `write_clock`, `reset`, `push`, `write_data`, `full`, `nearly_full`, `write_busy`, `read_clock`, `pop`, `read_data`, `empty`, `read_busy` | 순차 소자. 깊이 d, 폭 w의 두 클록 FIFO(XPM). 빈 자리가 r 이하이면 `nearly_full` |
 

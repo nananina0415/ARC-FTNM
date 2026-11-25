@@ -14,10 +14,24 @@ EXTERNAL_SOURCES = {
         "hdmi", "tmds_channel", "serializer", "packet_picker", "packet_assembler",
         "audio_clock_regeneration_packet", "audio_info_frame", "audio_sample_packet",
         "auxiliary_video_information_info_frame", "source_product_description_info_frame")),
+    # The package comes first; the AXI wrapper (opl3_fpga_v2_0) and I2S output are not used.
+    "Opl3": tuple(f"third_party/gtaylormb_opl3_fpga/fpga/modules/{name}" for name in (
+        "top_level/pkg/opl3_pkg.sv", "top_level/src/opl3.sv",
+        "host_if/src/host_if.sv", "host_if/src/trick_sw_detection.sv",
+        "clks/src/clk_div.sv", "clks/src/reset_sync.sv",
+        "channels/src/channels.sv", "channels/src/control_operators.sv", "channels/src/dac_prep.sv",
+        "operator/src/operator.sv", "operator/src/calc_envelope_shift.sv", "operator/src/calc_phase_inc.sv",
+        "operator/src/calc_rhythm_phase.sv", "operator/src/envelope_generator.sv",
+        "operator/src/ksl_add_rom.sv", "operator/src/opl3_exp_lut.sv", "operator/src/opl3_log_sine_lut.sv",
+        "operator/src/phase_generator.sv", "operator/src/tremolo.sv", "operator/src/vibrato.sv",
+        "timers/src/timers.sv", "timers/src/timer.sv",
+        "misc/src/afifo.v", "misc/src/edge_detector.sv", "misc/src/leds.sv",
+        "misc/src/mem_multi_bank.sv", "misc/src/mem_multi_bank_reset.sv",
+        "misc/src/pipeline_sr.sv", "misc/src/synchronizer.sv")),
 }
 
 # Primitives whose generated module is SystemVerilog (.sv): they connect unpacked-array ports.
-SYSTEMVERILOG = {"Hdmi"}
+SYSTEMVERILOG = {"Hdmi", "Opl3"}
 
 # Primitives whose RTL instantiates a Vivado IP generated from a board file, by IP module name.
 # The build generates the IP (board/<board>/mig.prj for Mig); the names are listed in ip.txt.
@@ -128,7 +142,13 @@ def interface(spec):
         if args:
             raise CompileError("PixelClock takes no generic arguments")
         port("in", "in"); port("reset", "in")
-        port("pixel", "out"); port("pixel_x5", "out"); port("locked", "out")
+        port("pixel", "out"); port("pixel_x5", "out"); port("opl", "out"); port("locked", "out")
+    elif name == "Opl3":
+        if args:
+            raise CompileError("Opl3 takes no generic arguments")
+        port("clock", "in"); port("host_clock", "in"); port("host_reset_n", "in")
+        port("write", "in"); port("address", "in", 2); port("data", "in", 8)
+        port("sample_valid", "out"); port("sample_l", "out", 16); port("sample_r", "out", 16)
     elif name == "DiffOut":
         if args:
             raise CompileError("DiffOut takes no generic arguments")
@@ -267,15 +287,31 @@ def body(spec):
                 "  .frame_width(frame_width), .frame_height(frame_height),",
                 "  .screen_width(screen_width), .screen_height(screen_height));"]
     if name == "PixelClock":
-        # 7 series MMCM from a 100 MHz input: VCO 100/10*63 = 630 MHz,
-        # pixel 630/25 = 25.2 MHz (640x480 at 60 Hz) and pixel_x5 630/5 = 126 MHz for the TMDS serializer.
-        return ["wire feedback, pixel_raw, pixel_x5_raw;",
+        # 7 series MMCM from a 100 MHz input: VCO 100/10*63 = 630 MHz.
+        # CLKOUT0 (fractional) opl 630/49.5 = 12.727 MHz, the OPL3 core's CLK_FREQ (49.716 kHz samples);
+        # CLKOUT1 pixel 630/25 = 25.2 MHz (640x480 at 60 Hz); CLKOUT2 pixel_x5 630/5 = 126 MHz for TMDS.
+        return ["wire feedback, opl_raw, pixel_raw, pixel_x5_raw;",
                 "MMCME2_BASE #(.CLKIN1_PERIOD(10.0), .DIVCLK_DIVIDE(10), .CLKFBOUT_MULT_F(63.0),",
-                "              .CLKOUT0_DIVIDE_F(5.0), .CLKOUT1_DIVIDE(25)) mmcm (",
+                "              .CLKOUT0_DIVIDE_F(49.5), .CLKOUT1_DIVIDE(25), .CLKOUT2_DIVIDE(5)) mmcm (",
                 f"  .CLKIN1({p('in')}), .RST({p('reset')}), .PWRDWN(1'b0), .CLKFBIN(feedback), .CLKFBOUT(feedback),",
-                f"  .CLKOUT0(pixel_x5_raw), .CLKOUT1(pixel_raw), .LOCKED({p('locked')}));",
+                f"  .CLKOUT0(opl_raw), .CLKOUT1(pixel_raw), .CLKOUT2(pixel_x5_raw), .LOCKED({p('locked')}));",
+                f"BUFG opl_buffer (.I(opl_raw), .O({p('opl')}));",
                 f"BUFG pixel_x5_buffer (.I(pixel_x5_raw), .O({p('pixel_x5')}));",
                 f"BUFG pixel_buffer (.I(pixel_raw), .O({p('pixel')}));"]
+    if name == "Opl3":
+        # gtaylormb/opl3_fpga, unmodified (LGPL-3.0), package defaults: clock must be 12.727 MHz
+        # (CLK_FREQ), giving 49.716 kHz samples. A one-clock `write` on host_clock queues {address, data}
+        # in the core's own CDC FIFO; address[0]=0 latches a register address, 1 writes data, address[1]
+        # is the bank. sample_l/r are the 16-bit channel sums (the core's 24-bit DAC words >> 5),
+        # valid on `clock` and held until the next sample_valid pulse.
+        return ["wire [23:0] dac_l, dac_r;", "wire [7:0] dout;", "wire [3:0] led;", "wire irq_n;",
+                "opl3 ip (",
+                f"  .clk({p('clock')}), .clk_host({p('host_clock')}), .clk_dac(1'b0), .ic_n({p('host_reset_n')}),",
+                f"  .cs_n(~{p('write')}), .rd_n(1'b1), .wr_n(~{p('write')}), .address({p('address')}), .din({p('data')}),",
+                f"  .dout(dout), .sample_valid({p('sample_valid')}), .sample_l(dac_l), .sample_r(dac_r),",
+                "  .led(led), .irq_n(irq_n));",
+                f"assign {p('sample_l')} = dac_l[20:5];",
+                f"assign {p('sample_r')} = dac_r[20:5];"]
     if name == "DiffOut":
         # Differential output buffer; the I/O standard comes from the pin constraints.
         return [f"OBUFDS buffer (.I({p('in')}), .O({p('p')}), .OB({p('n')}));"]

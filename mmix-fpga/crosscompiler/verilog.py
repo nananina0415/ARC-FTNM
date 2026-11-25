@@ -152,7 +152,8 @@ def source_map(module):
 
 
 def external_sources(modules, out_dir):
-    """Third-party Verilog that builtin primitives instantiate, as paths relative to out_dir."""
+    """Third-party Verilog that builtin primitives instantiate, as paths relative to out_dir.
+    Each primitive's list order is kept: a SystemVerilog package must come before its users."""
     root = Path(__file__).resolve().parent.parent
     found = []
     for module in modules:
@@ -163,7 +164,7 @@ def external_sources(modules, out_dir):
                     raise CompileError(f"{module.spec.name[-1]} needs {relative}; initialize the git submodule")
                 entry = relative if out_dir is None else os.path.relpath(path, Path(out_dir).resolve())
                 found.append(entry.replace("\\", "/"))
-    return sorted(set(found))
+    return list(dict.fromkeys(found))
 
 
 def artifacts(modules, top, single_file=False, out_dir=None):

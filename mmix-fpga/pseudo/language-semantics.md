@@ -131,6 +131,7 @@
 | PixelClock | seq. 제네릭 인자 없음. MMCM. 아래 참고 |
 | DiffOut | comb. 제네릭 인자 없음. OBUFDS 차동 출력 |
 | AsyncFifo<d,w,r> | seq. d는 16 이상 2의 거듭제곱, 5 ≤ r ≤ d−7. 아래 참고 |
+| Opl3 | seq. 제네릭 인자 없음. gtaylormb `opl3_fpga` 인스턴스. 아래 참고 |
 
 Divider의 몫이 N비트를 넘으면 하위 N비트로 내보낸다. divisor=0이면 결과는 X다.
 관련 MMIX 예외/대체 결과는 Div 회로가 처리하며 표준 소자가 MMIX 명령을 해석하지 않는다.
@@ -188,8 +189,19 @@ Hdmi는 hdl-util `hdmi`(SystemVerilog, `third_party/hdl-util_hdmi`)를 고친 �
   한 프레임은 800×525다. `rgb`는 {R, G, B}(R이 [16..24])다.
 - `tmds`([0] 파랑, [1] 초록, [2] 빨강)와 `tmds_clock`은 직렬화된 단일 신호다. 핀으로는 DiffOut을 거친다.
 
-PixelClock은 MMCM(MMCME2_BASE) 하나와 BUFG 두 개다. `in`은 100 MHz여야 한다(VCO 630 MHz).
-`pixel`은 25.2 MHz, `pixel_x5`는 126 MHz, `locked`는 MMCM LOCKED다. `reset`은 MMCM RST(active-high)다.
+PixelClock은 MMCM(MMCME2_BASE) 하나와 BUFG 세 개다. `in`은 100 MHz여야 한다(VCO 630 MHz).
+`opl`은 12.727 MHz(CLKOUT0, 분주 49.5), `pixel`은 25.2 MHz(CLKOUT1), `pixel_x5`는 126 MHz(CLKOUT2),
+`locked`는 MMCM LOCKED다. `reset`은 MMCM RST(active-high)다.
+
+Opl3는 gtaylormb `opl3_fpga`(SystemVerilog, LGPL-3.0, `third_party/gtaylormb_opl3_fpga`)를 고친 곳 없이
+인스턴스화한다. 생성 모듈은 `.sv`이고, 원본 파일은 패키지(`opl3_pkg.sv`)부터 `sources.f` 끝에 들어간다.
+
+- `clock`은 12.727 MHz여야 한다(패키지 `CLK_FREQ`). 샘플은 49.716 kHz다.
+- `host_clock` 도메인에서 `write`가 1인 클록에 {`address`, `data`}를 코어의 두 클록 FIFO에 넣는다.
+  `address[0]`=0이면 레지스터 주소 래치, 1이면 데이터 쓰기, `address[1]`은 뱅크다. `host_reset_n`은 active-low다.
+- `sample_valid`는 `clock` 도메인의 한 클록 펄스이고, `sample_l`·`sample_r`(부호 있는 16비트 채널 합)은
+  다음 펄스까지 유지된다. 읽기·타이머·LED 출력은 쓰지 않는다.
+- 시뮬레이션 모델은 없다.
 
 AsyncFifo는 Vivado XPM `xpm_fifo_async`(블록 RAM, first-word fall-through)다.
 
