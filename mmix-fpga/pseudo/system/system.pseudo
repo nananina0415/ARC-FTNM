@@ -7,6 +7,8 @@ alias SdSpi = sd::SdSpi
 alias HdmiOut = hdmi::HdmiOut
 alias OplDevice = audio::OplDevice
 alias Mixer = audio::Mixer
+alias BootRomDevice = boot::BootRomDevice
+alias SysControl = boot::SysControl
 
 // 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
 seq System {
@@ -28,6 +30,8 @@ seq System {
     mut clocks: PixelClock
     mut opl: OplDevice
     mut mixer: Mixer
+    mut boot_rom: BootRomDevice
+    mut sys: SysControl
 }
 wire System {
     sys_clk_p -> memory.sys_clk_p
@@ -130,8 +134,24 @@ wire System {
     mmio_map.cpu.ack -> core.mmio.ack
     mmio_map.cpu.read_data -> core.mmio.read_data
     mmio_map.cpu.error -> core.mmio.error
-    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock }
-    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset }
+    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock }
+    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset, boot_rom.reset, sys.reset }
+    // 부트: reset 뒤 CPU가 0번지에서 부트 ROM을 실행하고, ROM이 sys.boot를 끈다
+    sys.boot -> core.boot
+    mmio_map.rom.req -> boot_rom.io.req
+    mmio_map.rom.write -> boot_rom.io.write
+    mmio_map.rom.address -> boot_rom.io.address
+    mmio_map.rom.write_data -> boot_rom.io.write_data
+    boot_rom.io.ack -> mmio_map.rom.ack
+    boot_rom.io.read_data -> mmio_map.rom.read_data
+    boot_rom.io.error -> mmio_map.rom.error
+    mmio_map.sys.req -> sys.io.req
+    mmio_map.sys.write -> sys.io.write
+    mmio_map.sys.address -> sys.io.address
+    mmio_map.sys.write_data -> sys.io.write_data
+    sys.io.ack -> mmio_map.sys.ack
+    sys.io.read_data -> mmio_map.sys.read_data
+    sys.io.error -> mmio_map.sys.error
     clocks.pixel => { display.pixel_clock, mixer.pixel_clock }
     clocks.pixel_x5 -> display.pixel_x5_clock
     clocks.opl -> opl.opl_clock

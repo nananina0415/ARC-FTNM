@@ -1,0 +1,53 @@
+// 부트 ROM과 부트 플래그.
+//
+// 설계 제약: MMIO 오프셋 0(블록 0~15, 64KB)은 부트 ROM이다. reset 뒤 boot=1이면 CPU가 [0, 2^16)을
+// 같은 오프셋의 MMIO로 보내므로, CPU는 0번지에서 부트 ROM의 첫 명령을 실행한다.
+// ROM은 nnix-os/rom(rom.ld로 2^48에 링크)이고, 진입 코드가 2^48 쪽 주소로 옮겨 간 뒤 SysControl의
+// boot를 0으로 써서 [0, 2^16)을 RAM으로 돌린다.
+
+// 부트 ROM(MMIO 블록 0~15). octa 읽기만 받는다. 내용은 빌드가 BOOT_ROM_INIT로 넘기는 hex 파일이고,
+// 한 줄이 octa 하나(MMIX 값, 낮은 주소의 바이트가 상위)다.
+seq BootRomDevice {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    mut rom: BootRom<8192,64>
+    mut reading: cpu::reg::ValueReg<1>  // 읽기를 낸 다음 클록(값이 나온다)
+}
+wire BootRomDevice {
+    clock => { rom.clock, reading.clock }
+    reset -> reading.reset
+    alias read = and(io.req, not(io.write))
+    rom.r_en <- read
+    io.address[3..16] -> rom.r_addr
+    io.address[0..3] -> OPENED
+    io.address[16..48] -> OPENED
+    io.write_data -> OPENED
+    reading.w_en <- 1
+    reading.in <- and(read, not(reading.out))
+    rom.r_data -> io.read_data
+    io.ack <- or(reading.out, and(io.req, io.write))
+    io.error <- and(io.req, io.write)
+}
+
+// 시스템 제어 레지스터(MMIO 블록 0xFFFD).
+//   0x00 boot  bit0: 1이면 [0, 2^16)이 부트 ROM을 가리킨다. reset 뒤 1, 쓰기로 바꾼다
+seq SysControl {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub boot: Out<bit,1>
+    mut booted: cpu::reg::ValueReg<1>  // boot의 반전(reset 값 0)
+}
+wire SysControl {
+    clock -> booted.clock
+    reset -> booted.reset
+    alias in_range = not(or(io.address[3..12]))
+    io.req -> io.ack
+    io.error <- and(io.req, not(in_range))
+    booted.w_en <- and(io.req, io.write, in_range)
+    booted.in <- not(io.write_data[0])
+    boot <- not(booted.out)
+    io.read_data[0] <- not(booted.out)
+    io.read_data[1..WORD_SIZE] <- 0
+}

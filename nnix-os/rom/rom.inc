@@ -33,6 +33,11 @@ RAM_FATBUF	IS	0x400
 ! FAT32 클러스터 번호의 유효 범위: 2 이상, EOC(0x0FFFFFF8) 미만
 FAT_EOC	IS	0x0FFFFFF8
 
+! 시스템 제어 레지스터 (FPGA MMIO 블록 0xFFFD, 주소 0x0001_0000_0FFF_D000).
+! boot(bit0)가 1이면 [0, 2^16)이 부트 ROM을 가리킨다. reset 뒤 1이고, ROM이 0으로 써서 RAM으로 돌린다.
+SYS_CONTROL_ML	IS	0x0FFF
+SYS_CONTROL_L	IS	0xD000
+
 ! 실패 시 $255에 넣고 멈추는 오류 코드
 ERR_SD	IS	1
 ERR_MOUNT	IS	2

@@ -6,22 +6,35 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, MMIO 주소 디코더, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
+지금은 CPU, DMA 모듈, MMIO 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
 ## 장치 레지스터(MMIO)
 
-CPU는 주소 [2^48, 2^49)의 octa load/store를 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 낸다.
+CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 낸다.
 장치 주소는 `(1<<48) | (블록<<12)`이다(nnix-os `kernel/device/types.h`의 `mmio_base`).
 `MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다.
 
 | 블록 | 장치 | 모듈 |
 |---|---|---|
+| 0~15 | 부트 ROM (64KB) | `boot::BootRomDevice` |
 | 17 | SD (SPI) | `sd::SdSpi` |
 | 24~27 | HDMI | `hdmi::HdmiOut` |
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
+| 0xFFFD | 시스템 제어 (boot) | `boot::SysControl` |
+
+CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 페치도 MMIO를 읽는다(캐시 없음).
+
+## 부트
+
+설계 제약: MMIO 오프셋 0(블록 0~15)은 부트 ROM이다.
+
+- reset 뒤 시스템 제어의 boot=1이다. 이때 CPU는 [0, 2^16)을 같은 오프셋의 MMIO로 보내므로, reset 벡터 0에서 부트 ROM의 첫 명령을 실행한다.
+- ROM(`nnix-os/rom`, `rom.ld`로 2^48에 링크)의 진입 코드는 2^48 쪽 주소로 GO한 뒤 boot에 0을 써서 [0, 2^16)을 RAM으로 돌린다. 이후 ROM은 2^48 쪽에서 실행된다.
+- ROM 내용은 비트스트림에 들어간다. `build.sh ... system`은 `nnix-os/build/rom/rom.bin`이 없을 때만 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`이면 항상 다시 만든다. `tools/bin2mem.py`가 octa 단위 `$readmemh` 파일(`build/rom/boot_rom.mem`)로 바꿔 합성에 넘긴다.
+- ROM 빌드에는 MMIX 툴체인(`mmix-knuth-mmixware-as`, `-ld`)이 필요하다. 찾는 순서는 `MMIX_TOOLCHAIN` 환경 변수, PATH, 저장소와 같은 디렉토리의 `mmix-gcc/bin`이다.
 
 블록 번호는 `drivers/PA100T-EDU/memmap.c`와 `drivers/fpga/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`, `audio.c`)를 따른다.
 

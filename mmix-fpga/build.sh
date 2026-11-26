@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# 사용법: build.sh [보드명] [cpu|system]
+# 사용법: build.sh [보드명] [cpu|system] [--rebuild-rom]
 #   build.sh                  — 보드가 하나면 자동 선택, 대상은 cpu
 #   build.sh PA100T-EDU       — 보드 지정 (앞부분 일치도 허용)
 #   build.sh system           — 보드 자동 선택, 대상 system
-#   build.sh PA100T-EDU system
+#   build.sh PA100T-EDU system --rebuild-rom
 #
 # cpu   : crosscompiler로 CPU Verilog(src/cpu/)를 생성하고, Vivado로 out-of-context 합성해
 #         사용량·타이밍 보고서를 build/synth/에 낸다.
 # system: crosscompiler로 보드 최상위 System Verilog(src/system/)를 생성하고, Vivado로 MIG IP 생성
 #         (설정이 같으면 건너뜀)·합성·배치·배선·비트스트림을 build/system/에 낸다.
+#         부트 ROM 내용은 nnix-os/build/rom/rom.bin이다. 없을 때만 nnix-os/rom/build.sh로 만들고,
+#         --rebuild-rom이면 항상 다시 만든다(MMIX 툴체인 필요, nnix-os/rom/build.sh 참고).
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 TARGET="cpu"
+REBUILD_ROM=0
 ARGS=()
 for arg in "$@"; do
     case "$arg" in
         cpu|system) TARGET="$arg" ;;
+        --rebuild-rom) REBUILD_ROM=1 ;;
         *) ARGS+=("$arg") ;;
     esac
 done
@@ -82,9 +87,22 @@ fi
 # 1. 의사코드 → Verilog
 echo "[build] crosscompiler ($TARGET)..."
 cd "$SCRIPT_DIR"
+ROM_MEM=""
 if [ "$TARGET" = "system" ]; then
     python3 -m crosscompiler pseudo --top system::System --out src/system
     REPORT_DIR="$SCRIPT_DIR/build/system/"
+
+    # 부트 ROM: nnix-os 쪽 빌드 결과가 없거나 --rebuild-rom이면 만든다
+    ROM_BIN="$REPO_DIR/nnix-os/build/rom/rom.bin"
+    if [ "$REBUILD_ROM" = 1 ] || [ ! -f "$ROM_BIN" ]; then
+        echo "[build] 부트 ROM ($BOARD)..."
+        bash "$REPO_DIR/nnix-os/rom/build.sh" "$BOARD"
+    else
+        echo "[build] 부트 ROM: 기존 $ROM_BIN 사용 (--rebuild-rom으로 다시 만든다)"
+    fi
+    # BootRom<8192,64>(pseudo/boot/boot.pseudo)의 초기값
+    ROM_MEM="$SCRIPT_DIR/build/rom/boot_rom.mem"
+    python3 "$SCRIPT_DIR/tools/bin2mem.py" "$ROM_BIN" "$ROM_MEM" 8192
 else
     python3 -m crosscompiler pseudo --top cpu::Cpu --out src/cpu
     REPORT_DIR="$SCRIPT_DIR/build/synth/"
@@ -97,6 +115,6 @@ mkdir -p "$SCRIPT_DIR/build"
     -log     "$SCRIPT_DIR/build/vivado.log" \
     -journal "$SCRIPT_DIR/build/vivado.jou" \
     -source  "$SCRIPT_DIR/build.tcl" \
-    -tclargs "$BOARD" "$TARGET"
+    -tclargs "$BOARD" "$TARGET" "$ROM_MEM"
 
 echo "[build] done. 보고서: $REPORT_DIR"

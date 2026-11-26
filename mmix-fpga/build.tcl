@@ -14,6 +14,8 @@ if {[llength $argv] < 1 || [lindex $argv 0] eq ""} {
 }
 set BOARD [lindex $argv 0]
 set TARGET [expr {[llength $argv] > 1 ? [lindex $argv 1] : "cpu"}]
+# system: 부트 ROM 초기값 파일(build.sh가 nnix-os/build/rom/rom.bin에서 만든다)
+set ROM_MEM [expr {[llength $argv] > 2 ? [lindex $argv 2] : ""}]
 if {$TARGET ni {cpu system}} {
     error "대상은 cpu 또는 system 입니다: $TARGET"
 }
@@ -124,7 +126,11 @@ if {$TARGET eq "cpu"} {
     read_xdc $XDC_FILE
 
     set TOP [string trim [read_text "$RTL_DIR/top.txt"]]
-    synth_design -top $TOP -part $PART
+    if {$ROM_MEM eq "" || ![file exists $ROM_MEM]} {
+        error "부트 ROM 초기값 파일이 없습니다: '$ROM_MEM' (build.sh로 빌드하세요)"
+    }
+    # BootRom 내장 소자가 $readmemh로 읽는다
+    synth_design -top $TOP -part $PART -verilog_define "BOOT_ROM_INIT=\"[file normalize $ROM_MEM]\""
     # 설계 제약(클럭 도메인 관계)은 합성 결과의 인스턴스 핀을 찾으므로 합성 뒤에 읽는다.
     read_xdc "$SCRIPT_DIR/constraints/system.xdc"
     write_checkpoint -force "$OUT_DIR/system_synth.dcp"
