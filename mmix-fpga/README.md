@@ -34,7 +34,7 @@ CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 �
 - reset 뒤 시스템 제어의 boot=1이다. 이때 CPU는 [0, 2^16)을 같은 오프셋의 MMIO로 보내므로, reset 벡터 0에서 부트 ROM의 첫 명령을 실행한다.
 - ROM(`nnix-os/rom`, `rom.ld`로 2^48에 링크)의 진입 코드는 2^48 쪽 주소로 GO한 뒤 boot에 0을 써서 [0, 2^16)을 RAM으로 돌린다. 이후 ROM은 2^48 쪽에서 실행된다.
 - ROM 내용은 비트스트림에 들어간다. `build.sh ... system`은 `nnix-os/build/rom/rom.bin`이 없을 때만 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`이면 항상 다시 만든다. `tools/bin2mem.py`가 octa 단위 `$readmemh` 파일(`build/rom/boot_rom.mem`)로 바꿔 합성에 넘긴다.
-- ROM 빌드에는 MMIX 툴체인(`mmix-knuth-mmixware-as`, `-ld`)이 필요하다. 찾는 순서는 `MMIX_TOOLCHAIN` 환경 변수, PATH, 저장소와 같은 디렉토리의 `mmix-gcc/bin`이다.
+- ROM 빌드에는 CMake와 MMIX 툴체인이 필요하다. `nnix-os/rom/build.sh`는 `nnix-os/rom/CMakeLists.txt`를 `toolchain/mmix.cmake`로 빌드하며, 툴체인은 `MMIX_TOOLCHAIN` 환경 변수, PATH, 저장소와 같은 디렉토리의 `mmix-gcc/bin` 순으로 찾는다.
 
 블록 번호는 `drivers/PA100T-EDU/memmap.c`와 `drivers/fpga/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`, `audio.c`)를 따른다.
 

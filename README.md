@@ -44,6 +44,7 @@ CPU 설계와 검증 도구는 `mmix-fpga/AGENTS.md`, `mmix-fpga/test/cpu/README
 
 ```
 ARC-FTNM/
+├── toolchain/mmix.cmake           — MMIX 크로스 컴파일 툴체인 (MMIX_TOOLCHAIN, PATH, 저장소 옆 mmix-gcc/bin 순으로 찾음)
 ├── tools/
 │   ├── gen_license_notice.py      — 빌드 단위별 NOTICE 파일 자동 생성
 │   └── mkexe.py                   — ELF를 nnix 실행파일(헤더 + 이미지 + 레지스터 영역)로 변환
@@ -55,7 +56,6 @@ ARC-FTNM/
 │       │   ├── test_on_sim.c      — 시뮬레이터 빌드 진입점
 │       │   └── test_stdio.c       — libc stdio 검증 테스트
 │       ├── freedoom-0.13.0/       — Freedoom WAD 데이터 (BSD 3-Clause)
-│       ├── toolchain/mmix.cmake   — MMIX 크로스 컴파일 툴체인 설정
 │       ├── gen_puredoom_h.py      — PureDOOM.h 패치 생성 스크립트
 │       ├── check-fp.sh            — 부동소수점 명령어 검출 스크립트
 │       ├── notice-map.json        — 라이선스 고지 매핑

@@ -3,7 +3,7 @@ project(nnix_os C ASM)
 
 add_custom_target(notice_nnix_os ALL
     COMMAND python3
-        "${CMAKE_SOURCE_DIR}/tools/gen_license_notice.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_license_notice.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/notice-map.json"
         "${CMAKE_CURRENT_BINARY_DIR}/NOTICE"
     COMMENT "Generating NOTICE for nnix-os"
@@ -20,6 +20,9 @@ add_custom_command(
     COMMENT "Generating unifont.h"
 )
 add_custom_target(unifont_h DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/unifont.h)
+
+# BIOS ROM(rom.bin). FPGA 비트스트림에 들어갈 ROM은 mmix-fpga/build.sh가 nnix-os/rom/build.sh로 따로 만든다.
+add_subdirectory(rom)
 
 # 커널(파일 시스템, 드라이버, 메모리, 앱 실행)은 앱과 같은 정적 라이브러리를 쓴다.
 include(${CMAKE_CURRENT_SOURCE_DIR}/kernel/kernel.cmake)

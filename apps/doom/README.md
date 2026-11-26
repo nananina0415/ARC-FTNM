@@ -24,7 +24,6 @@ apps/doom/
 ├── gen_puredoom_h.py      — PureDOOM.h 재생성 스크립트 (패치 삽입)
 ├── notice-map.json        — 라이선스 고지 매핑
 ├── LICENSE                — GPL v2
-├── toolchain/mmix.cmake   — MMIX 크로스 컴파일 툴체인 설정
 └── CMakeLists.txt
 ```
 
@@ -39,11 +38,11 @@ FPGA 빌드는 커널 라이브러리(`nnix-os/kernel`)를 정적 링크해 파�
 
 ```sh
 # 루트 디렉토리에서
-cmake -B build -DCMAKE_TOOLCHAIN_FILE=apps/doom/toolchain/mmix.cmake
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
 cmake --build build
 ```
 
-출력: `build/apps/doom/doom` (nnix 실행파일). 링크 결과 `doom.elf`를 `tools/mkexe.py`가 변환한다.
+출력: `build/apps/doom/doom` (nnix 실행파일). 링크 결과 `doom.elf`를 `tools/mkexe.py`가 변환한다. 같은 빌드에서 `build/nnix-os/nnix.os`와 BIOS ROM `build/nnix-os/rom/rom.bin`도 나온다.
 
 ### 시뮬레이터 빌드
 
