@@ -14,7 +14,49 @@ ARC-FTNM은 MMIX를 구현하지만, 스펙을 온전히 따르지는 않습니�
 
 ### MMIX 소프트웨어 (nnix-os / apps)
 
-MMIX 크로스컴파일러(`mmix-gcc`)가 필요하다.
+MMIX 크로스 툴체인(`mmix-knuth-mmixware-gcc`, `-as`, `-ld`)과 CMake 3.15 이상이 필요하다. 툴체인은 저장소에 들어 있지 않으므로 아래 절차로 따로 만든다.
+
+#### MMIX 툴체인 준비
+
+binutils 2.44와 GCC 14.2.0을 `mmix-knuth-mmixware` 대상으로 빌드한다. GCC는 C 컴파일러만 만들고 libgcc는 만들지 않는다(nnix-os와 앱은 `-nostdlib`로 링크한다).
+
+```sh
+# 설치 위치. 저장소와 같은 디렉토리의 mmix-gcc에 두면 toolchain/mmix.cmake가 따로 지정하지 않아도 찾는다.
+PREFIX="$(cd ARC-FTNM/.. && pwd)/mmix-gcc"
+export PATH="$PREFIX/bin:$PATH"
+
+# binutils 2.44
+wget https://ftp.gnu.org/gnu/binutils/binutils-2.44.tar.xz
+tar xf binutils-2.44.tar.xz
+mkdir build-binutils && cd build-binutils
+../binutils-2.44/configure --target=mmix-knuth-mmixware --prefix="$PREFIX" --disable-nls
+make -j"$(nproc)" && make install
+cd ..
+
+# GCC 14.2.0 (C 컴파일러만)
+wget https://ftp.gnu.org/gnu/gcc/gcc-14.2.0/gcc-14.2.0.tar.xz
+tar xf gcc-14.2.0.tar.xz
+(cd gcc-14.2.0 && ./contrib/download_prerequisites)
+mkdir build-gcc && cd build-gcc
+../gcc-14.2.0/configure --target=mmix-knuth-mmixware --prefix="$PREFIX" \
+    --enable-languages=c --disable-nls --disable-shared --disable-threads \
+    --disable-libssp --disable-libquadmath --disable-libgomp --without-headers
+make -j"$(nproc)" all-gcc && make install-gcc
+```
+
+`toolchain/mmix.cmake`와 `nnix-os/rom/build.sh`는 툴체인을 다음 순서로 찾는다.
+
+1. 환경 변수 `MMIX_TOOLCHAIN`: 도구 이름 앞부분까지의 접두어 (예: `export MMIX_TOOLCHAIN=/opt/mmix-gcc/bin/mmix-knuth-mmixware-`)
+2. PATH의 `mmix-knuth-mmixware-gcc`
+3. 저장소와 같은 디렉토리의 `mmix-gcc/bin`
+
+#### 빌드
+
+```sh
+# 저장소 최상위에서. nnix-os(build/nnix-os/nnix.os), BIOS ROM(build/nnix-os/rom/rom.bin), 앱(build/apps/doom/doom)을 만든다.
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
+cmake --build build
+```
 
 자세한 빌드방법은 각 앱 폴더의 리드미 참고.
 
@@ -22,28 +64,41 @@ nnix-os는 파일명을 nnix.os로 하여 SD카드 루트에 두어야 부트로
 
 ### FPGA (mmix-fpga)
 
-CPU는 회로 의사코드(`mmix-fpga/pseudo/`)로 작성하고, 변환기(`mmix-fpga/crosscompiler/`)가 Verilog(`mmix-fpga/src/cpu/`)로 바꾼다.
-Python 3.10 이상과 Xilinx Vivado가 필요하다.
+CPU와 주변장치는 회로 의사코드(`mmix-fpga/pseudo/`)로 작성하고, 변환기(`mmix-fpga/crosscompiler/`)가 Verilog로 바꾼다.
+
+Python 3.10 이상과 Xilinx Vivado가 필요하다. Vivado는 PATH, `/opt/Xilinx`, `/tools/Xilinx` 순으로 찾는다. `system` 대상은 부트 ROM을 만들기 때문에 위의 MMIX 툴체인과 CMake도 필요하다.
+
+외부 RTL은 git 서브모듈이므로 먼저 받아 둔다.
 
 ```sh
-# 의사코드 → Verilog → CPU out-of-context 합성 (사용량·타이밍 보고서: mmix-fpga/build/synth/)
-mmix-fpga/build.sh [보드명]
+git submodule update --init \
+    mmix-fpga/third_party/hdl-util_hdmi mmix-fpga/third_party/gtaylormb_opl3_fpga \
+    mmix-fpga/third_party/m1nl_usb_hid_host mmix-fpga/third_party/T-head-Semi_openc906
 ```
 
-보드 최상위 모듈(CPU·MIG·주변장치 연결)은 아직 없어 구현·비트스트림·업로드 단계는 없다.
-CPU 설계와 검증 도구는 `mmix-fpga/AGENTS.md`, `mmix-fpga/test/cpu/README.md` 참고.
+```sh
+mmix-fpga/build.sh [보드명] [cpu|system] [--rebuild-rom]
+```
+
+- `cpu`(기본값): CPU Verilog(`mmix-fpga/src/cpu/`)를 만들고 out-of-context 합성한다. 사용량·타이밍 보고서는 `mmix-fpga/build/synth/`에 나온다.
+- `system`: 보드 최상위 System(CPU·MIG·SD·HDMI·OPL3·믹서·부트 ROM)의 Verilog(`mmix-fpga/src/system/`)를 만들고 MIG IP 생성, 합성, 배치, 배선, 비트스트림까지 진행한다. 결과는 `mmix-fpga/build/system/system.bit`와 보고서다.
+- 부트 ROM 내용은 `nnix-os/build/rom/rom.bin`이다. 없을 때만 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`이면 항상 다시 만든다.
+
+보드 업로드 단계는 없다. CPU 설계와 검증 도구는 `mmix-fpga/README.md`, `mmix-fpga/AGENTS.md`, `mmix-fpga/test/cpu/README.md` 참고.
 
 `board/` 아래에 보드가 하나뿐이면 보드명 생략 가능. 앞부분만 입력해도 유일하게 특정되면 자동 선택된다.
 
 보드별 설정은 `mmix-fpga/board/<보드명>/` 안에서만 관리한다:
 - `board.tcl` — 파트번호, JTAG 장치명, XDC 경로
 - `pins.xdc` — 핀 배치, 타이밍, 비트스트림 설정
+- `mig.prj` — DDR3 MIG IP 설정
 
 
 ## 디렉터리 구조
 
 ```
 ARC-FTNM/
+├── CMakeLists.txt                 — MMIX 소프트웨어 통합 빌드 (nnix-os·BIOS ROM·앱)
 ├── toolchain/mmix.cmake           — MMIX 크로스 컴파일 툴체인 (MMIX_TOOLCHAIN, PATH, 저장소 옆 mmix-gcc/bin 순으로 찾음)
 ├── tools/
 │   ├── gen_license_notice.py      — 빌드 단위별 NOTICE 파일 자동 생성
@@ -51,7 +106,8 @@ ARC-FTNM/
 ├── apps/
 │   └── doom/                      — DOOM 포팅 (GPL v2)
 │       ├── src/
-│       │   ├── main.c             — FPGA 빌드 진입점 (입력·오디오·비디오 루프)
+│       │   ├── main.c             — FPGA 빌드 진입점 (입력·오디오·음악·비디오 루프)
+│       │   ├── DOOM.c             — PureDOOM 오버라이드 (게임 루프 진입 변경)
 │       │   ├── patch_puredoom.h   — MMIX 빅엔디언 버그 패치
 │       │   ├── test_on_sim.c      — 시뮬레이터 빌드 진입점
 │       │   └── test_stdio.c       — libc stdio 검증 테스트
@@ -60,55 +116,78 @@ ARC-FTNM/
 │       ├── check-fp.sh            — 부동소수점 명령어 검출 스크립트
 │       ├── notice-map.json        — 라이선스 고지 매핑
 │       ├── link.ld                — ELF 링커 스크립트 (tools/mkexe.py로 실행파일 변환)
+│       ├── PureDOOM_kr.md         — PureDOOM 리드미 한국어 번역
 │       └── PureDOOM/              — 외부 라이브러리 (GPL v2)
 ├── drivers/
 │   ├── fpga/                      — FPGA 공통 드라이버 (보드 독립)
 │   │   ├── audio.c                — OPL3·오디오 믹서 MMIO
 │   │   └── memmap.c               — FPGA MMIO 맵 테이블
-│   └── PA100T-EDU/                — PA100T-EDU 보드 전용 드라이버
-│       ├── memmap.c               — 보드 MMIO 맵 테이블
-│       ├── video.c                — HDMI·LCD 프레임버퍼 출력
-│       ├── timer.c                — 하드웨어 타이머 (미구현, 항상 0)
-│       └── sd_card.h              — SD 카드 SPI 인터페이스
-├── mmix-fpga/                     — FPGA CPU (회로 의사코드 → Verilog)
-│   ├── build.sh                   — 빌드 자동화 (crosscompiler → Vivado 합성)
-│   ├── build.tcl                  — Vivado 배치 스크립트 (CPU out-of-context 합성과 보고서)
+│   ├── PA100T-EDU/                — PA100T-EDU 보드 전용 드라이버
+│   │   ├── board.ld               — 보드 상수 (BIOS ROM 링크용)
+│   │   ├── memmap.c               — 보드 MMIO 맵 테이블
+│   │   ├── video.c                — HDMI·LCD 프레임버퍼 출력
+│   │   ├── sd_card.h/c            — SD 카드 SPI 인터페이스
+│   │   ├── usb.c                  — USB HID 조이스틱
+│   │   └── timer.c                — 하드웨어 타이머 (미구현, 항상 0)
+│   └── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
+├── mmix-fpga/                     — FPGA 컴퓨터 (회로 의사코드 → Verilog)
+│   ├── README.md                  — 시스템 구성, MMIO 맵, 부트, DMA, 오디오
+│   ├── build.sh                   — 빌드 자동화 (crosscompiler → 부트 ROM → Vivado)
+│   ├── build.tcl                  — Vivado 스크립트 (cpu: out-of-context 합성, system: MIG·합성·배치·배선·비트스트림)
 │   ├── board/                     — 빌드에 필요한 보드와 칩에 종속적인 설정들
 │   │   └── PA100T-EDU/
 │   │       ├── board.tcl          — 보드 종속 설정 (파트번호, JTAG 장치명, XDC 경로)
-│   │       └── pins.xdc           — 핀 배치 제약
+│   │       ├── pins.xdc           — 핀 배치 제약
+│   │       └── mig.prj            — DDR3 MIG IP 설정
+│   ├── constraints/system.xdc     — 보드 독립 타이밍 제약 (비동기 클럭 그룹)
 │   ├── pa_edu_ddr3_mig.xdc        — DDR3 MIG 핀 배치
-│   ├── pseudo/                    — CPU 회로 의사코드 (문법: pseudo/grammar.md)
+│   ├── pseudo/                    — CPU·주변장치 회로 의사코드 (문법: pseudo/grammar.md)
 │   ├── crosscompiler/             — 의사코드 → Verilog 변환기
 │   ├── src/cpu/                   — 생성된 CPU Verilog (sources.f)
+│   ├── src/rom/                   — BIOS 동작 메모 (ROM 코드는 nnix-os/rom/)
+│   ├── tools/bin2mem.py           — rom.bin을 부트 ROM 초기값($readmemh)으로 변환
 │   ├── verification/              — 생성 RTL 검증과 명령어별 회귀 테스트 실행기
 │   ├── test/cpu/                  — 명령어별 MMIXAL 프로그램과 기대값
-│   ├── docs/                      — 분석 보고서
-│   ├── src/rom/                   — BIOS 동작 메모 (ROM 코드는 nnix-os/rom/)
-│   └── third_party/
+│   ├── docs/                      — 분석 보고서와 타이밍 클로저 기록
+│   ├── op체크리스트.md            — MMIX 명령어 구현 체크리스트
+│   ├── 구현범위 / 할것            — 구현 범위와 할 일 메모
+│   ├── mmix-doc.pdf               — MMIX 사양 문서
+│   └── third_party/               — git 서브모듈
 │       ├── gtaylormb_opl3_fpga/   — OPL3 FM 합성기 RTL (LGPL v3)
 │       ├── hdl-util_hdmi/         — HDMI 인코더 RTL (MIT / Apache-2.0)
 │       ├── m1nl_usb_hid_host/     — USB HID 호스트 RTL, FS+LS (Apache-2.0)
 │       └── T-head-Semi_openc906/  — 정수 나눗셈기 RTL aq_iu_div (Apache-2.0)
 └── nnix-os/
+    ├── CMakeLists.txt             — nnix.os·BIOS ROM 빌드
     ├── link.ld                    — 로우 바이너리 링커 스크립트
     ├── notice-map.json            — 라이선스 고지 매핑
     ├── res/
     │   └── unifont-17.0.05.bdf    — GNU Unifont (SIL OFL v1.1)
     ├── tools/
     │   └── gen_font.py            — unifont.h 빌드 타임 생성 스크립트
+    ├── rom/                       — BIOS ROM (MMIX 어셈블리, MMIO 블록 0~15에 올라감)
+    │   ├── CMakeLists.txt         — rom.bin 빌드 (nnix_rom 타깃)
+    │   ├── build.sh               — ROM만 따로 빌드 (mmix-fpga/build.sh가 호출)
+    │   ├── rom.ld / rom.inc       — 링커 스크립트, 공용 상수
+    │   ├── main.s                 — 진입점 (ROM 주소로 이동 후 부트 플래그 해제)
+    │   ├── boot.s / loader.s      — OS 실행파일 탐색, 실행파일 적재와 레지스터 복원
+    │   ├── sd.s / fat.s           — SD 카드 SPI, FAT32 읽기
+    │   └── test/                  — 시뮬레이터용 ROM 테스트 (run_rom_test.py)
     ├── libc/                      — 앱이 링크하는 C 런타임 API
     │   ├── crt0.s                 — 공통 스타트업 (BSS 초기화·스택 설정·main 호출)
+    │   ├── args.c                 — argc/argv 초기화 (_args_init)
     │   ├── stdio.h/c
     │   ├── stdlib.h/c
     │   ├── string.h/c
     │   ├── unistd.h/c
+    │   ├── alloca.h
     │   ├── _print.h/c             — 포맷 이터레이터 (printf 내부)
     │   └── sys/time.h
     ├── kernel/                    — 커널 정적 라이브러리 (OS와 앱이 함께 링크)
     │   ├── kernel.cmake           — 라이브러리 정의 (FatFs·보드 드라이버 포함)
-    │   ├── sys.h/c                — 커널 API (파일·앱 실행·장치). 앱이 직접 호출
+    │   ├── sys.h/c                — 커널 API (파일·앱 실행·장치·MIDI). 앱이 직접 호출
     │   ├── syscall.h              — 함수 번호 (시뮬레이터 TRAP과 주석의 옛 TRAP 규약)
+    │   ├── midi.h/c               — MIDI → OPL3 신디사이저 (GENMIDI 악기)
     │   ├── device/                — 장치 인터페이스 헤더
     │   │   ├── types.h            — MMIO 맵 구조체·장치 열거형
     │   │   ├── audio.h            — PCM 오디오 믹서
