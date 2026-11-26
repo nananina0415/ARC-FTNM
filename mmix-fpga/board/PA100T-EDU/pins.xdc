@@ -33,17 +33,18 @@ set_property -dict {PACKAGE_PIN AA18 IOSTANDARD LVCMOS33} [get_ports sd_data1]
 set_property -dict {PACKAGE_PIN AB22 IOSTANDARD LVCMOS33} [get_ports sd_data2]
 
 # ─── USB 호스트 (m1nl_usb_hid_host, J11 IIC 헤더 전용) ──────────────────────
-# J11 핀 배정: SCL(N13)→D+, SDA(N14)→D−
+# J11 핀: 1=GND, 2=VDD_3V3, 3=B20(IO_L16P_16), 4=A20(IO_L16N_16). 보드에서 핀 구동으로 확인함
+# 조이스틱 배선: VBUS→2(3.3V에서 동작 확인), GND→1, D+→3, D−→4
 # 커넥터에 27Ω 직렬 저항 + 3.6V 제너 권장 (USB 전기적 보호)
-set_property -dict {PACKAGE_PIN N13 IOSTANDARD LVCMOS33} [get_ports usb_dp]
-set_property -dict {PACKAGE_PIN N14 IOSTANDARD LVCMOS33} [get_ports usb_dm]
+set_property -dict {PACKAGE_PIN B20 IOSTANDARD LVCMOS33} [get_ports usb_dp]
+set_property -dict {PACKAGE_PIN A20 IOSTANDARD LVCMOS33} [get_ports usb_dm]
 
 # ─── UART (CH340E USB-UART 브리지, 디버그 콘솔) ──────────────────────────────
 set_property -dict {PACKAGE_PIN P15 IOSTANDARD LVCMOS33} [get_ports uart_tx]
 set_property -dict {PACKAGE_PIN P14 IOSTANDARD LVCMOS33} [get_ports uart_rx]
 
 # ─── DDR3 (MIG IP 자동 생성 XDC가 담당) ─────────────────────────────────────
-# mig_a.prj 로부터 Vivado MIG Wizard가 제약 생성. 중복 지정하지 않음.
+# mig.prj로 MIG IP를 생성할 때 제약도 함께 생성된다. 중복 지정하지 않음.
 
 # ─── 7세그먼트 LED (SEG1) ────────────────────────────────────────────────────
 # seg1_led 활성 고, seg1_sel 활성 고 1-hot
