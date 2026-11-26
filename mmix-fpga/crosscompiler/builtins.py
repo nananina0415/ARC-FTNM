@@ -144,6 +144,12 @@ def interface(spec):
             raise CompileError("PixelClock takes no generic arguments")
         port("in", "in"); port("reset", "in")
         port("pixel", "out"); port("pixel_x5", "out"); port("opl", "out"); port("locked", "out")
+    elif name == "BootRom":
+        depth, width = args
+        if depth < 2 or depth & (depth - 1):
+            raise CompileError("BootRom depth must be a power of two, at least 2")
+        port("clock", "in"); port("r_en", "in"); port("r_addr", "in", (depth - 1).bit_length())
+        port("r_data", "out", width)
     elif name == "Opl3":
         if args:
             raise CompileError("Opl3 takes no generic arguments")
@@ -299,6 +305,23 @@ def body(spec):
                 f"BUFG opl_buffer (.I(opl_raw), .O({p('opl')}));",
                 f"BUFG pixel_x5_buffer (.I(pixel_x5_raw), .O({p('pixel_x5')}));",
                 f"BUFG pixel_buffer (.I(pixel_raw), .O({p('pixel')}));"]
+    if name == "BootRom":
+        # Block RAM ROM with one registered read port. Its contents are the hex file named by the
+        # BOOT_ROM_INIT Verilog define (one width-bit word per line, $readmemh), which the build passes
+        # to synthesis; without the define the ROM is all zero.
+        depth, width = args
+        return [f'(* rom_style = "block" *) reg [{width - 1}:0] mem [0:{depth - 1}];',
+                f"reg [{width - 1}:0] q;",
+                "integer i;",
+                "initial begin",
+                f"  for (i = 0; i < {depth}; i = i + 1) mem[i] = {width}'d0;",
+                "`ifdef BOOT_ROM_INIT",
+                "  $readmemh(`BOOT_ROM_INIT, mem);",
+                "`endif",
+                f"  q = {width}'d0;",
+                "end",
+                f"always @(posedge {p('clock')}) if ({p('r_en')}) q <= mem[{p('r_addr')}];",
+                f"assign {p('r_data')} = q;"]
     if name == "Opl3":
         # gtaylormb/opl3_fpga, unmodified (LGPL-3.0), package defaults: clock must be 12.727 MHz
         # (CLK_FREQ), giving 49.716 kHz samples. A one-clock `write` on host_clock queues {address, data}

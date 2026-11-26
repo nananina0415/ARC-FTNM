@@ -132,6 +132,7 @@
 | DiffOut | comb. 제네릭 인자 없음. OBUFDS 차동 출력 |
 | AsyncFifo<d,w,r> | seq. d는 16 이상 2의 거듭제곱, 5 ≤ r ≤ d−7. 아래 참고 |
 | Opl3 | seq. 제네릭 인자 없음. gtaylormb `opl3_fpga` 인스턴스. 아래 참고 |
+| BootRom<d,w> | seq. d는 2 이상 2의 거듭제곱. 주소 폭 ceil(log2(d)). 아래 참고 |
 
 Divider의 몫이 N비트를 넘으면 하위 N비트로 내보낸다. divisor=0이면 결과는 X다.
 관련 MMIX 예외/대체 결과는 Div 회로가 처리하며 표준 소자가 MMIX 명령을 해석하지 않는다.
@@ -202,6 +203,10 @@ Opl3는 gtaylormb `opl3_fpga`(SystemVerilog, LGPL-3.0, `third_party/gtaylormb_op
 - `sample_valid`는 `clock` 도메인의 한 클록 펄스이고, `sample_l`·`sample_r`(부호 있는 16비트 채널 합)은
   다음 펄스까지 유지된다. 읽기·타이머·LED 출력은 쓰지 않는다.
 - 시뮬레이션 모델은 없다.
+
+BootRom은 블록 RAM ROM이다. `r_en`=1인 클록에 `r_addr`를 읽어 다음 클록부터 `r_data`로 낸다.
+내용은 Verilog define `BOOT_ROM_INIT`가 가리키는 `$readmemh` 파일(한 줄에 w비트 값 하나)이고,
+build.tcl이 합성 때 넘긴다. define이 없으면 모두 0이다. 한 설계에 BootRom 인스턴스는 하나만 둔다.
 
 AsyncFifo는 Vivado XPM `xpm_fifo_async`(블록 RAM, first-word fall-through)다.
 
