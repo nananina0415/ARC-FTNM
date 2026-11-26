@@ -34,6 +34,9 @@ long sys_gettime(int* sec, int* usec);
 long sys_video_present(int dev, const void* buf);  // dev: 0=기본 1=HDMI 2=LCD
 long sys_audio_write(const int16_t* buf, long len);
 long sys_input_joystick(int dev, joystick_t* out);
-long sys_opl_write(unsigned int reg, unsigned int data);
+long sys_opl_write(unsigned int reg, unsigned int data);  // OPL3 레지스터 하나
+// 음악(MIDI → OPL3). 먼저 GENMIDI lump를 넘기고, MIDI 단문 메시지(status | d1<<8 | d2<<16)를 하나씩 넘긴다.
+long sys_midi_patches(const void* genmidi, long len);    // 0, 형식 오류 -1
+long sys_midi_write(unsigned long msg);                  // 0, 악기 정의 전 -1
 
 #endif

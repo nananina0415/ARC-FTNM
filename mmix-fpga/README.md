@@ -117,7 +117,7 @@ OPL3(`audio::OplDevice`):
   - OPL3: 49.716 kHz 샘플 중 그때의 최신 값을 쓴다(약 11%는 버려진다).
 - 섞은 값은 HDMI 모듈의 `audio_sample_word[2]`와 `clk_audio`로 영상과 함께 보낸다. 별도 오디오 핀은 없다.
 
-소프트웨어 쪽에는 MIDI→OPL 변환이 필요하다. PureDOOM의 `doom_tick_midi()`는 MIDI 단문 메시지를 돌려주고 OPL 레지스터 값을 주지 않는다. 변환(GENMIDI 악기 정의)은 아직 없다.
+MIDI 음악은 커널(`nnix-os/kernel/midi.c`)이 GENMIDI 악기 정의로 OPL3 레지스터 쓰기로 바꿔 이 장치에 쓴다.
 
 ## 서드파티 단독 합성 측정값
 

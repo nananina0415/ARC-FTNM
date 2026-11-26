@@ -39,15 +39,16 @@ static void do_audio(void)
     sys_audio_write(buf, AUDIO_BUF_BYTES);
 }
 
-/* 음악: doom_tick_midi() 반환값 (reg<<8)|data 를 FPGA OPL3로 전달.
+/* 음악: doom_tick_midi() 반환값(MIDI 단문 메시지 status | d1<<8 | d2<<16)을 커널 MIDI 신디사이저로 전달.
+ * 커널이 GENMIDI 악기로 OPL3 레지스터 쓰기로 바꾼다.
  * 140Hz 기준이나 게임 루프(35Hz)에서 드레인하므로 한 번에 여러 이벤트 처리. */
 static void do_music(void)
 {
     uint32_t msg;
     while ((msg = doom_tick_midi())) {
         // register long r255 __asm__("$255") = (long)msg;
-        // FPGA_TRAP(SC_OPL_WRITE, "0");
-        sys_opl_write(msg >> 8, msg & 0xFF);
+        // FPGA_TRAP(SC_MIDI_WRITE, "0");
+        sys_midi_write(msg);
     }
 }
 
@@ -184,6 +185,11 @@ int main(int argc, char** argv)
     doom_set_default_int("mouse_move",      0);
 
     doom_init(argc, argv, 0);
+
+    /* 음악 악기: WAD의 GENMIDI lump(OPL 악기 정의)를 커널 MIDI 신디사이저에 넘긴다 */
+    int genmidi = W_CheckNumForName("GENMIDI");
+    if (genmidi >= 0)
+        sys_midi_patches(W_CacheLumpNum(genmidi, PU_STATIC), W_LumpLength(genmidi));
 
     while (1)
     {

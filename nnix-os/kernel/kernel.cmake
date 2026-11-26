@@ -13,6 +13,7 @@ add_library(nnix_kernel STATIC
     ${NNIX_KERNEL_DIR}/fs.c
     ${NNIX_KERNEL_DIR}/mem.c
     ${NNIX_KERNEL_DIR}/proc.c
+    ${NNIX_KERNEL_DIR}/midi.c
     ${NNIX_KERNEL_DIR}/diskio.c          # third_party/fatfs/diskio.c 대신 사용
 
     # FatFs (diskio.c 제외)

@@ -4,6 +4,7 @@
 #include "device/types.h"
 #include "device/timer.h"
 #include "device/opl.h"
+#include "midi.h"
 #include "device/hdmi.h"
 #include "device/lcd.h"
 #include "device/audio.h"
@@ -171,4 +172,12 @@ long sys_input_joystick(int dev, joystick_t* out) {
 
 long sys_opl_write(unsigned int reg, unsigned int data) {
     return (long)opl_write(reg, data);
+}
+
+long sys_midi_patches(const void* genmidi, long len) {
+    return (long)midi_set_patches(genmidi, len);
+}
+
+long sys_midi_write(unsigned long msg) {
+    return (long)midi_write(msg);
 }

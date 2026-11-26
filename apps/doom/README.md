@@ -127,7 +127,7 @@ HDMI DMA 출력: 640×480 (`DOOM_OUT_WIDTH` / `DOOM_OUT_HEIGHT`)
 
 ### 오디오
 
-- **음악 (OPL3):** `doom_tick_midi()` 반환값을 커널 `sys_opl_write()`로 FPGA OPL3에 전달. 게임 루프(35Hz)에서 드레인.
+- **음악 (OPL3):** 시작할 때 WAD의 GENMIDI lump를 커널 `sys_midi_patches()`로 넘기고, `doom_tick_midi()` 반환값(MIDI 단문 메시지)을 커널 `sys_midi_write()`로 전달한다. 커널(`nnix-os/kernel/midi.c`)이 GENMIDI 악기로 OPL3 레지스터 쓰기로 바꾼다. 게임 루프(35Hz)에서 드레인.
 - **효과음 (PCM):** `doom_get_sound_buffer()`로 믹서 버퍼를 받아 커널 `sys_audio_write()`로 FPGA PCM DMA에 전달.
 
 ### 입력 (USB HID 조이스틱)
