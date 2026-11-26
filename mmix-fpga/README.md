@@ -59,7 +59,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | USB HID 호스트 (`m1nl/usb_hid_host`) | 키보드 입력 | `usb_dp`, `usb_dm` (J11) |
 | SD 카드 | 파일 시스템 저장소 | `sd_*` |
 | 타이머 | 시간 제공 | 없음 |
-| 클럭·리셋 | 200 MHz 차동 입력, MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭 | `sys_clk_p`, `sys_rstn` |
+| 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭 | `sys_clk_p`, `sys_rstn` |
 
 보드의 UART, 7세그먼트, 버튼, LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
@@ -70,9 +70,10 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 모든 신호는 MIG `ui_clk` 도메인이다.
 
 - MIG(`Mig` 내장 소자, IP `mig_7series_0`): 설정은 `board/PA100T-EDU/mig.prj`로,
-  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정에서 좁은 버스트 지원만 껐다.
+  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정에서 좁은 버스트 지원을 끄고 시스템 클럭을 No Buffer로 바꿨다.
   모든 AXI 마스터가 32바이트 전체 폭(arsize/awsize 5)으로만 접근한다.
-  DDR3 400 MHz, 시스템 클럭 200 MHz 차동(R4/T4), AXI 주소 30비트·데이터 256비트·ID 4비트.
+  No Buffer라서 200 MHz(R4/T4) 입력 버퍼는 System이 두고, 버퍼를 거친 클럭(`sys_clk`)을 MIG와 다른 클럭 생성기가 함께 쓴다.
+  DDR3 400 MHz, AXI 주소 30비트·데이터 256비트·ID 4비트.
   CPU의 AXI(`pseudo/axi/axi.pseudo`)는 이 IP에 맞춘다.
 - `ReadArbiter`: CPU, HDMI, 효과음의 읽기를 중재한다. 우선순위는 HDMI > 효과음 > CPU이고,
   ARVALID부터 RLAST까지 한 쪽을 유지해 한 번에 버스트 하나만 진행한다.
@@ -81,7 +82,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
   장치가 `space`(16 beat를 받을 자리)를 낼 때만 버스트를 요청한다. `start`는 `busy`=0일 때만 받는다.
 - 쓰기 채널: 쓰는 쪽이 CPU뿐이라 MIG에 그대로 연결한다.
 - MIG AXI reset(`aresetn`)은 `ui_clk_sync_rst`를 한 클록 늦춰 반전한다.
-- 바깥 포트: `sys_clk_p`/`sys_clk_n`, `reset_n`, DDR3 핀(`Ddr3Pins`), `clock`·`reset`·`calibrated`(CPU로).
+- 바깥 포트: `sys_clk`(200 MHz, 입력 버퍼를 거친 것), `reset_n`, DDR3 핀(`Ddr3Pins`), `clock`·`reset`·`calibrated`(CPU로).
 
 HDMI와 효과음 장치의 핀, 레지스터, FIFO와 클록 도메인 변환은 각 장치가 맡는다.
 

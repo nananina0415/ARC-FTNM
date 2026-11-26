@@ -235,12 +235,13 @@ sel_alu_op.out[6,7] -> OPENED   // 쓰지 않는 디코더 출력
 | `Divider<N>` | `dividend`, `divisor`, `quotient`, `remainder` | unsigned. `dividend`는 2N비트 |
 | `IterDivider<64>` | `clock`, `reset`, `start`, `signed`, `remainder`, `dividend`, `divisor`, `idle`, `done`, `result` | 순차 소자. 반복 나눗셈(OpenC906 `aq_iu_div`). 아래 참고 |
 | `SyncRam<d,w,l>` | `clock`, `w_en`, `w_addr`, `w_data`, `r_en`, `r_addr`, `r_data` | 깊이 d(2의 거듭제곱), 폭 w, 쓰기 레인 l개. 동기 읽기 1개 + 쓰기 1개. FPGA 블록 RAM으로 출력 |
-| `Mig` | `sys_clk_p`, `sys_clk_n`, `reset_n`, `ui_clk`, `ui_reset`, `mmcm_locked`, `calibrated`, `aresetn`, `axi.read.*`, `axi.write.*`, `ddr3.*` | 순차 소자. Vivado MIG 7 series IP(`mig_7series_0`, AXI4 slave). 아래 참고 |
+| `Mig` | `sys_clk`, `reset_n`, `ui_clk`, `ui_reset`, `mmcm_locked`, `calibrated`, `aresetn`, `axi.read.*`, `axi.write.*`, `ddr3.*` | 순차 소자. Vivado MIG 7 series IP(`mig_7series_0`, AXI4 slave). 아래 참고 |
 | `Hdmi` | `clock`, `clock_x5`, `audio_clock`, `reset`, `rgb`, `audio_left`, `audio_right`, `tmds`, `tmds_clock`, `cx`, `cy` | 순차 소자. 640×480 60 Hz HDMI 송신(hdl-util `hdmi`) |
 | `PixelClock` | `in`, `reset`, `pixel`, `pixel_x5`, `opl`, `locked` | 순차 소자. 100 MHz 입력에서 25.2 MHz, 126 MHz, 12.727 MHz를 만드는 MMCM |
 | `BootRom<d,w>` | `clock`, `r_en`, `r_addr`, `r_data` | 순차 소자. 깊이 d, 폭 w의 블록 RAM ROM. 동기 읽기 1개. 내용은 빌드가 넘기는 파일 |
 | `Opl3` | `clock`, `host_clock`, `host_reset_n`, `write`, `address`, `data`, `sample_valid`, `sample_l`, `sample_r` | 순차 소자. OPL3 FM 합성기(gtaylormb `opl3_fpga`) |
 | `DiffOut` | `in`, `p`, `n` | 차동 출력 버퍼(OBUFDS) |
+| `DiffClockIn` | `p`, `n`, `out` | 차동 클럭 입력 버퍼(IBUFDS)와 글로벌 클럭 버퍼(BUFG) |
 | `AsyncFifo<d,w,r>` | `write_clock`, `reset`, `push`, `write_data`, `full`, `nearly_full`, `write_busy`, `read_clock`, `pop`, `read_data`, `empty`, `read_busy` | 순차 소자. 깊이 d, 폭 w의 두 클록 FIFO(XPM). 빈 자리가 r 이하이면 `nearly_full` |
 
 ## 9. 명명 규칙

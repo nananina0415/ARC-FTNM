@@ -130,6 +130,7 @@
 | Hdmi | seq. 제네릭 인자 없음. hdl-util `hdmi` 인스턴스. 아래 참고 |
 | PixelClock | seq. 제네릭 인자 없음. MMCM. 아래 참고 |
 | DiffOut | comb. 제네릭 인자 없음. OBUFDS 차동 출력 |
+| DiffClockIn | comb. 제네릭 인자 없음. 차동 클럭 입력 IBUFDS 뒤 BUFG |
 | AsyncFifo<d,w,r> | seq. d는 16 이상 2의 거듭제곱, 5 ≤ r ≤ d−7. 아래 참고 |
 | Opl3 | seq. 제네릭 인자 없음. gtaylormb `opl3_fpga` 인스턴스. 아래 참고 |
 | BootRom<d,w> | seq. d는 2 이상 2의 거듭제곱. 주소 폭 ceil(log2(d)). 아래 참고 |
@@ -171,7 +172,7 @@ IterDivider<64>는 서드파티 OpenC906 `aq_iu_div`(Apache-2.0, `third_party/T-
 Mig는 Vivado MIG 7 series IP `mig_7series_0`을 인스턴스화한다. IP는 빌드가 보드 파일
 (`board/PA100T-EDU/mig.prj`)로 생성하며, 변환기는 이 소자를 쓰면 IP 이름을 `ip.txt`에 적는다.
 
-- 시스템 클럭은 차동 입력 `sys_clk_p`/`sys_clk_n`(200 MHz)이고 참조 클럭도 이 클럭을 쓴다.
+- 시스템 클럭은 No Buffer 설정이다. `sys_clk`는 입력 버퍼를 거친 200 MHz(DiffClockIn 출력)이고 MIG `sys_clk_i`에 연결된다. 참조 클럭도 이 클럭을 쓴다.
   `reset_n`은 MIG `sys_rst`(active-low)다.
 - `ui_clk`(100 MHz)와 `ui_reset`(`ui_clk_sync_rst`, 동기 active-high)을 낸다. `calibrated`는
   `init_calib_complete`, `mmcm_locked`는 MIG 출력 그대로다.

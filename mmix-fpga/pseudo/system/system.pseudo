@@ -22,6 +22,7 @@ seq System {
     pin sd_data3: Out<bit,1>   // CS
     pin hdmi: hdmi::HdmiPins
 
+    sys_clk: DiffClockIn       // 200 MHz를 MIG와 다른 클럭 생성기가 함께 쓴다
     mut core: Cpu
     mut memory: Dma
     mmio_map: MmioDecoder
@@ -34,8 +35,9 @@ seq System {
     mut sys: SysControl
 }
 wire System {
-    sys_clk_p -> memory.sys_clk_p
-    sys_clk_n -> memory.sys_clk_n
+    sys_clk_p -> sys_clk.p
+    sys_clk_n -> sys_clk.n
+    sys_clk.out -> memory.sys_clk
     sys_rstn -> memory.reset_n
     memory.clock -> core.clock
     memory.reset -> core.reset

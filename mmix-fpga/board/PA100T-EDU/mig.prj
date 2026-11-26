@@ -23,7 +23,7 @@
 
   <Version>4.2</Version>
 
-  <SystemClock>Differential</SystemClock>
+  <SystemClock>No Buffer</SystemClock>
 
   <ReferenceClock>Use System Clock</ReferenceClock>
 
@@ -136,9 +136,6 @@
       <Pin IN_TERM="" IOSTANDARD="" PADName="W6" SLEW="" VCCAUX_IO="" name="ddr3_reset_n"/>
       <Pin IN_TERM="" IOSTANDARD="" PADName="AA1" SLEW="" VCCAUX_IO="" name="ddr3_we_n"/>
     </PinSelection>
-    <System_Clock>
-      <Pin Bank="34" PADName="R4/T4(CC_P/N)" name="sys_clk_p/n"/>
-    </System_Clock>
     <System_Control>
       <Pin Bank="14" PADName="R18" name="sys_rst"/>
       <Pin Bank="Select Bank" PADName="No connect" name="init_calib_complete"/>

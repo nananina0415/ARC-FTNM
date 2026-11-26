@@ -71,7 +71,7 @@ RAM에는 프로그램의 원래 바이트 순서로 적재해야 한다.
 - `Cpu.axi.read.*`는 MIG의 `s_axi_ar*`, `s_axi_r*`에,
   `Cpu.axi.write.*`는 `s_axi_aw*`, `s_axi_w*`, `s_axi_b*`에 대응시킨다.
   주소/데이터/ID 폭 변환기는 필요하지 않다.
-- MIG의 DDR3 핀, `sys_clk_p/n`, `sys_rst`, 유지보수 입력 `app_*_req`와
+- MIG의 DDR3 핀, `sys_clk_i`, `sys_rst`, 유지보수 입력 `app_*_req`와
   상태 출력들은 FPGA 래퍼에서 연결한다. CPU의 AXI 인터페이스에 포함하지 않는다.
 - ARPROT는 unprivileged/secure/instruction으로 고정했다. FPGA 주소 맵과 접근 권한을 이에 맞춘다.
 - CPU 내부 ReadSelect가 명령어 fetch와 데이터 읽기를 중재한다. 데이터 쪽이 우선이고,

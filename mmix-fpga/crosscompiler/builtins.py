@@ -126,7 +126,7 @@ def interface(spec):
     elif name == "Mig":
         if args:
             raise CompileError("Mig takes no generic arguments")
-        port("sys_clk_p", "in"); port("sys_clk_n", "in"); port("reset_n", "in")
+        port("sys_clk", "in"); port("reset_n", "in")
         port("ui_clk", "out"); port("ui_reset", "out"); port("mmcm_locked", "out")
         port("calibrated", "out"); port("aresetn", "in")
         channels = tuple((side, Record(tuple((key, Port(direction, width)) for key, direction, width in leaves)))
@@ -160,6 +160,10 @@ def interface(spec):
         if args:
             raise CompileError("DiffOut takes no generic arguments")
         port("in", "in"); port("p", "out"); port("n", "out")
+    elif name == "DiffClockIn":
+        if args:
+            raise CompileError("DiffClockIn takes no generic arguments")
+        port("p", "in"); port("n", "in"); port("out", "out")
     elif name == "AsyncFifo":
         depth, width, room = args
         if depth < 16 or depth & (depth - 1):
@@ -263,12 +267,13 @@ def body(spec):
                 "end",
                 f"assign {p('r_data')} = q;"]
     if name == "Mig":
-        # Vivado MIG 7 series IP (AXI4 slave, differential system clock, active-low sys_rst).
+        # Vivado MIG 7 series IP (AXI4 slave, active-low sys_rst). The system clock is "No Buffer":
+        # sys_clk is the 200 MHz clock already through the input buffer (DiffClockIn), also the reference clock.
         # Self-refresh/refresh/ZQ requests stay off; the IP's own XADC temperature output is unused.
         result = ["wire app_sr_active, app_ref_ack, app_zq_ack;", "wire [11:0] device_temp;",
                   f"{EXTERNAL_IP['Mig']} ip ("]
         connections = [f"  .ddr3_{key}({p('ddr3', key)})" for key, _, _ in MIG_DDR3]
-        connections += [f"  .sys_clk_p({p('sys_clk_p')})", f"  .sys_clk_n({p('sys_clk_n')})",
+        connections += [f"  .sys_clk_i({p('sys_clk')})",
                         f"  .sys_rst({p('reset_n')})", "  .device_temp(device_temp)",
                         f"  .ui_clk({p('ui_clk')})", f"  .ui_clk_sync_rst({p('ui_reset')})",
                         f"  .mmcm_locked({p('mmcm_locked')})", f"  .init_calib_complete({p('calibrated')})",
@@ -339,6 +344,11 @@ def body(spec):
     if name == "DiffOut":
         # Differential output buffer; the I/O standard comes from the pin constraints.
         return [f"OBUFDS buffer (.I({p('in')}), .O({p('p')}), .OB({p('n')}));"]
+    if name == "DiffClockIn":
+        # Differential clock input buffer and global buffer; the I/O standard comes from the pin constraints.
+        return ["wire buffered;",
+                f"IBUFDS input_buffer (.I({p('p')}), .IB({p('n')}), .O(buffered));",
+                f"BUFG global_buffer (.I(buffered), .O({p('out')}));"]
     if name == "AsyncFifo":
         # Vivado XPM dual-clock FIFO, first-word fall-through: read_data is the head while not empty.
         # reset is in the write clock domain; do not push while write_busy or pop while read_busy.

@@ -32,8 +32,7 @@ bundle ReadStreamIO {
 }
 
 seq Dma {
-    pub sys_clk_p: In<bit,1>   // 200 MHz 차동 입력(R4/T4)
-    pub sys_clk_n: In<bit,1>
+    pub sys_clk: In<bit,1>     // 200 MHz 시스템 클럭(입력 버퍼를 거친 것). MIG 참조 클럭도 이것이다
     pub reset_n: In<bit,1>     // MIG sys_rst, active-low
     pub clock: Out<bit,1>      // MIG ui_clk 100 MHz
     pub reset: Out<bit,1>      // MIG ui_clk_sync_rst, 동기 active-high
@@ -50,8 +49,7 @@ seq Dma {
     aresetn: D_FlipFlop        // MIG AXI reset, ui_clk_sync_rst를 한 클록 늦춰 반전
 }
 wire Dma {
-    sys_clk_p -> mig.sys_clk_p
-    sys_clk_n -> mig.sys_clk_n
+    sys_clk -> mig.sys_clk
     reset_n -> mig.reset_n
     alias ui_clk = mig.ui_clk
     alias ui_reset = mig.ui_reset
