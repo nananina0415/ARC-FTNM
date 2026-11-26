@@ -129,11 +129,13 @@ load_header	IS	@
 	CMPU	$7,$7,$5
 	BNZ	$7,load_bad_image
 	! 이미지 길이는 512의 배수, fix_end는 8바이트 정렬이고 이미지 끝(패딩 전)보다 작지 않다.
-	AND	$7,$12,511
+	! 즉시값은 8비트라 511을 쓸 수 없다. 하위 9비트는 왼쪽으로 55비트 밀어 검사한다.
+	SLU	$7,$12,55
 	BNZ	$7,load_bad_image
 	AND	$7,$11,7
 	BNZ	$7,load_bad_image
-	ADDU	$7,$11,511
+	SETL	$7,511
+	ADDU	$7,$11,$7
 	CMPU	$7,$7,$12
 	BN	$7,load_bad_image
 	! 레지스터 영역 길이: 8의 배수, G가 32~255인 범위
