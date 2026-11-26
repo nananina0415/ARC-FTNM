@@ -27,6 +27,7 @@ EXTERNAL_SOURCES = {
         "timers/src/timers.sv", "timers/src/timer.sv",
         "misc/src/afifo.v", "misc/src/edge_detector.sv", "misc/src/leds.sv",
         "misc/src/mem_multi_bank.sv", "misc/src/mem_multi_bank_reset.sv",
+        "misc/src/mem_simple_dual_port.sv", "misc/src/mem_simple_dual_port_async_read.sv",
         "misc/src/pipeline_sr.sv", "misc/src/synchronizer.sv")),
 }
 
