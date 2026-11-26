@@ -7,13 +7,15 @@ alias DecodeControl = ::decode::DecodeControl
 alias Control = ::control::Control
 alias MemoryAccess = ::memory::MemoryAccess
 alias ReadSelect = ::memory::ReadSelect
+alias MmioSelect = ::memory::MmioSelect
 
 seq Cpu {
     pub clock: In<bit,1>  // MIG.ui_clk
     pub reset: In<bit,1>  // 동기 active-high. MIG.ui_clk_sync_rst 및 AXI reset과 함께 사용
     pub init_calib_complete: In<bit,1>  // MIG 출력. 1일 때만 새 페치 요청 수락
     pub axi: AxiMaster   // FPGA RAM controller의 AXI slave에 연결
-    pub mmio: MmioMaster  // 장치 레지스터 접근. System의 주소 디코더에 연결
+    pub mmio: MmioMaster  // 장치 레지스터·부트 ROM 접근. System의 주소 디코더에 연결
+    pub boot: In<bit,1>   // 1이면 [0, 2^16)이 MMIO의 같은 오프셋(부트 ROM)을 가리킨다. reset 뒤 1
 
     pub decoded: DecodeControl  // PRE 단계 명령의 해독 결과
     pub done: Out<bit,1>  // HALT 명령으로 정지
@@ -27,6 +29,7 @@ seq Cpu {
     mut control: Control
     mut memory: MemoryAccess
     mut read_select: ReadSelect
+    mut mmio_select: MmioSelect
     address_add: Adder<WORD_SIZE>
     ex_value_mux: Mux<2,WORD_SIZE>  // EX 결과: ALU / 주소
     store_data_mux: Mux<2,WORD_SIZE>
@@ -41,18 +44,34 @@ seq Cpu {
 }
 
 wire Cpu {
-    clock => { reg.clock, fetch.clock, control.clock, memory.clock, read_select.clock, alu.clock }
-    reset => { reg.reset, fetch.reset, control.reset, memory.reset, read_select.reset, alu.reset }
+    clock => { reg.clock, fetch.clock, control.clock, memory.clock, read_select.clock, mmio_select.clock, alu.clock }
+    reset => { reg.reset, fetch.reset, control.reset, memory.reset, read_select.reset, mmio_select.reset, alu.reset }
     init_calib_complete => { fetch.ram_ready, memory.ram_ready }
+    boot => { fetch.boot, memory.boot }
     memory.instruction_invalidate -> fetch.invalidate
     memory.instruction_invalidate_address -> fetch.invalidate_address
-    memory.mmio.req -> mmio.req
-    memory.mmio.write -> mmio.write
-    memory.mmio.address -> mmio.address
-    memory.mmio.write_data -> mmio.write_data
-    mmio.ack -> memory.mmio.ack
-    mmio.read_data -> memory.mmio.read_data
-    mmio.error -> memory.mmio.error
+    // MMIO: 명령어 페치(부트 ROM 실행)와 데이터 접근을 중재해 하나의 포트로 낸다
+    fetch.mmio.req -> mmio_select.instruction.req
+    fetch.mmio.write -> mmio_select.instruction.write
+    fetch.mmio.address -> mmio_select.instruction.address
+    fetch.mmio.write_data -> mmio_select.instruction.write_data
+    mmio_select.instruction.ack -> fetch.mmio.ack
+    mmio_select.instruction.read_data -> fetch.mmio.read_data
+    mmio_select.instruction.error -> fetch.mmio.error
+    memory.mmio.req -> mmio_select.data.req
+    memory.mmio.write -> mmio_select.data.write
+    memory.mmio.address -> mmio_select.data.address
+    memory.mmio.write_data -> mmio_select.data.write_data
+    mmio_select.data.ack -> memory.mmio.ack
+    mmio_select.data.read_data -> memory.mmio.read_data
+    mmio_select.data.error -> memory.mmio.error
+    mmio_select.bus.req -> mmio.req
+    mmio_select.bus.write -> mmio.write
+    mmio_select.bus.address -> mmio.address
+    mmio_select.bus.write_data -> mmio.write_data
+    mmio.ack -> mmio_select.bus.ack
+    mmio.read_data -> mmio_select.bus.read_data
+    mmio.error -> mmio_select.bus.error
     control.done -> done
     control.fault -> fault
     control.fault_reason -> fault_reason

@@ -8,6 +8,10 @@
 // 응답은 제어유닛이 받을 때까지 유지. error=1이면 instruction 실행 금지.
 // PC 갱신(+4/분기)과 예외 처리는 제어유닛 담당.
 // flush는 지금 응답과 진행 중 요청의 결과를 버린다. 이미 낸 AXI 읽기는 끝까지 받아 캐시만 채운다.
+//
+// MMIO 영역의 PC는 캐시를 거치지 않고 mmio 포트로 octa 하나를 읽어 명령 둘을 얻는다(부트 ROM 실행).
+// MMIO 영역: [2^48, 2^49), 그리고 boot=1이면 [0, 2^16)도 같은 오프셋의 MMIO(부트 ROM)로 보낸다.
+// MMIO 응답 octa는 MMIX 값(big-endian)이라 PC의 tetra는 상위 32비트, PC+4의 tetra는 하위 32비트다.
 
 bundle FetchIO {  // Fetch 입장
     req_valid: In<bit,1>
@@ -20,10 +24,10 @@ bundle FetchIO {  // Fetch 입장
     instruction: Out<bit,32>
     instruction2: Out<bit,32>  // 같은 라인의 다음 명령(res_pc + 4). pair=0이면 의미 없다
     pair:      Out<bit,1>  // res_pc가 라인의 마지막 명령이 아니어서 instruction2가 있다
-    error:     Out<bit,1>  // 30비트 주소 범위 오류 또는 AXI 읽기 오류
+    error:     Out<bit,1>  // RAM·MMIO 밖의 주소, AXI 읽기 오류 또는 MMIO 오류 응답
 
     flush: In<bit,1>  // 응답·진행 중 요청을 버린다. 같은 클록에 새 요청을 받을 수 있다
-    busy:  Out<bit,1>  // AXI 읽기 진행 중
+    busy:  Out<bit,1>  // AXI 또는 MMIO 읽기 진행 중
 }
 
 seq Fetch {
@@ -34,6 +38,8 @@ seq Fetch {
     pub invalidate_address: In<bit,30>
     pub control: FetchIO
     pub axi: AxiRead
+    pub mmio: MmioMaster  // MMIO 영역 명령어 읽기(octa, 읽기만)
+    pub boot: In<bit,1>   // 1이면 [0, 2^16)을 MMIO(부트 ROM)로 보낸다
 
     mut pc:          FetchReg<WORD_SIZE>
     mut lookup:      FetchReg<1>  // 캐시 읽기 결과가 나온 클록
@@ -43,21 +49,32 @@ seq Fetch {
     mut output_full: FetchReg<1>
     mut bus_error:   FetchReg<1>
     mut error:       FetchReg<1>
-    mut drop:        FetchReg<1>  // 진행 중 miss의 결과를 버린다(flush 뒤)
+    mut drop:        FetchReg<1>  // 진행 중 miss·MMIO 읽기의 결과를 버린다(flush 뒤)
+    mut mmio_wait:   FetchReg<1>  // MMIO 읽기 요청 중(ack까지)
+    mut mmio_mode:   FetchReg<1>  // 지금 응답이 MMIO 읽기 결과다
+    mut word:        FetchReg<64> // MMIO로 읽은 octa
 
     mut cache: cache::LineCache
     read_address: Mux<2,30>
     tetra_mux: Mux<8,32>
     next_tetra: Adder<3>
     tetra_mux2: Mux<8,32>
+    word_tetra: Mux<2,32>
+    instruction_mux: Mux<2,32>
+    instruction2_mux: Mux<2,32>
+    pair_mux: Mux<2,1>
 }
 
 wire Fetch {
     alias active = not(reset)
     alias accept = and(control.req_valid, control.req_ready)
-    alias invalid_pc = or(control.req_pc[30..WORD_SIZE])
-    alias bad_pc = and(accept, invalid_pc)
-    alias start = and(accept, not(invalid_pc))
+    alias boot_pc = and(boot, not(or(control.req_pc[16..WORD_SIZE])))
+    alias ram_pc = and(not(or(control.req_pc[30..WORD_SIZE])), not(boot_pc))
+    alias mmio_pc = or(and(control.req_pc[48], not(or(control.req_pc[49..WORD_SIZE]))), boot_pc)
+    alias bad_pc = and(accept, not(ram_pc), not(mmio_pc))
+    alias start = and(accept, ram_pc)
+    alias start_mmio = and(accept, mmio_pc)
+    alias mmio_done = and(active, mmio_wait.out, mmio.ack)
     alias flush = control.flush
     alias hit = and(lookup.out, cache.hit)
     alias miss = and(lookup.out, not(cache.hit))
@@ -71,14 +88,18 @@ wire Fetch {
     alias filled = and(active, last_fire, not(bus_error.out), not(response_error))
     alias dropping = or(drop.out, flush)
     alias missing = or(addr_wait.out, data_wait.out)
+    alias reading = or(missing, mmio_wait.out)  // 결과를 기다리는 읽기가 있다
+    alias read_done = or(last_fire, mmio_done)
 
     clock => {
         pc.clock, lookup.clock, refill.clock, addr_wait.clock, data_wait.clock,
         output_full.clock, bus_error.clock, error.clock, drop.clock,
+        mmio_wait.clock, mmio_mode.clock, word.clock,
     }
     reset => {
         pc.reset, lookup.reset, refill.reset, addr_wait.reset, data_wait.reset,
         output_full.reset, bus_error.reset, error.reset, drop.reset,
+        mmio_wait.reset, mmio_mode.reset, word.reset,
     }
 
     // 요청을 받은 클록에는 요청 PC로, 채운 다음 클록에는 저장한 PC로 캐시를 읽는다
@@ -101,7 +122,7 @@ wire Fetch {
     // 비교 주소와 명령어 위치는 pc.out이라 같은 클록에 pc를 새 요청으로 바꿔도 지금 응답은 그대로다.
     alias lookup_done = or(not(lookup.out), and(hit, response_done), flush)
     alias output_done = or(not(output_full.out), response_done)
-    control.req_ready <- and(active, ram_ready, cache.ready, lookup_done, output_done, not(or(refill.out, missing)))
+    control.req_ready <- and(active, ram_ready, cache.ready, lookup_done, output_done, not(or(refill.out, reading)))
     pc.w_en <- accept
     pc.in <- control.req_pc
     lookup.w_en <- 1
@@ -114,14 +135,27 @@ wire Fetch {
     addr_wait.in <- or(and(miss, not(flush)), and(addr_wait.out, not(ar_fire)))
     data_wait.w_en <- 1
     data_wait.in <- or(ar_fire, and(data_wait.out, not(last_fire)))
-    // 이미 ARVALID를 올린 miss는 취소할 수 없으므로 끝까지 받되 응답하지 않는다.
+    // 이미 ARVALID를 올린 miss와 이미 낸 MMIO 읽기는 취소할 수 없으므로 끝까지 받되 응답하지 않는다.
     drop.w_en <- 1
-    drop.in <- and(dropping, missing, not(last_fire))
+    drop.in <- and(dropping, reading, not(read_done))
     // hit 응답은 조회 클록에 바로 내고, 받지 않으면 output_full로 유지한다.
     // 캐시는 다음 조회까지 읽기 결과를 유지하므로 명령어를 따로 저장하지 않는다.
     output_full.w_en <- 1
-    output_full.in <- or(bad_pc, and(failed, not(dropping)), and(or(output_full.out, hit), not(response_done)))
-    control.busy <- missing
+    output_full.in <- or(bad_pc, and(failed, not(dropping)), and(mmio_done, not(dropping)), and(or(output_full.out, hit), not(response_done)))
+    control.busy <- reading
+
+    // MMIO 읽기: 받은 클록 다음부터 ack까지 req를 유지하고 ack 클록의 octa를 담는다.
+    mmio_wait.w_en <- 1
+    mmio_wait.in <- or(start_mmio, and(mmio_wait.out, not(mmio.ack)))
+    mmio_mode.w_en <- accept
+    mmio_mode.in <- mmio_pc
+    word.w_en <- mmio_done
+    mmio.read_data -> word.in
+    mmio.req <- and(active, mmio_wait.out)
+    mmio.write <- 0
+    mmio.write_data <- 0
+    { mmio.address[0..3] } <= 0
+    mmio.address[3..48] <- [ pc.out[3..48] ]
 
     // 32바이트 정렬 주소에서 256비트 한 beat 읽음. 상위 주소는 요청 수락 시 검사.
     axi.arid <- 0
@@ -151,16 +185,16 @@ wire Fetch {
     tetra_mux.option[5] <- [ cache.line[160..192] ]
     tetra_mux.option[6] <- [ cache.line[192..224] ]
     tetra_mux.option[7] <- [ cache.line[224..256] ]
-    control.instruction[24..32] <- [ tetra_mux.selected[0..8] ]
-    control.instruction[16..24] <- [ tetra_mux.selected[8..16] ]
-    control.instruction[8..16]  <- [ tetra_mux.selected[16..24] ]
-    control.instruction[0..8]   <- [ tetra_mux.selected[24..32] ]
+    instruction_mux.option[0][24..32] <- [ tetra_mux.selected[0..8] ]
+    instruction_mux.option[0][16..24] <- [ tetra_mux.selected[8..16] ]
+    instruction_mux.option[0][8..16]  <- [ tetra_mux.selected[16..24] ]
+    instruction_mux.option[0][0..8]   <- [ tetra_mux.selected[24..32] ]
     // 같은 라인의 다음 명령. 제어유닛은 두 명령을 함께 받아 예측을 미리 해 둔다.
     next_tetra.a <- [ pc.out[2..5] ]
     next_tetra.b <- 0
     next_tetra.c_in <- 1
     next_tetra.c_out -> OPENED
-    control.pair <- not(and(pc.out[2..5]))
+    pair_mux.option[0] <- not(and(pc.out[2..5]))
     tetra_mux2.select <- next_tetra.sum
     tetra_mux2.option[0] <- [ cache.line[0..32] ]
     tetra_mux2.option[1] <- [ cache.line[32..64] ]
@@ -170,18 +204,30 @@ wire Fetch {
     tetra_mux2.option[5] <- [ cache.line[160..192] ]
     tetra_mux2.option[6] <- [ cache.line[192..224] ]
     tetra_mux2.option[7] <- [ cache.line[224..256] ]
-    control.instruction2[24..32] <- [ tetra_mux2.selected[0..8] ]
-    control.instruction2[16..24] <- [ tetra_mux2.selected[8..16] ]
-    control.instruction2[8..16]  <- [ tetra_mux2.selected[16..24] ]
-    control.instruction2[0..8]   <- [ tetra_mux2.selected[24..32] ]
+    instruction2_mux.option[0][24..32] <- [ tetra_mux2.selected[0..8] ]
+    instruction2_mux.option[0][16..24] <- [ tetra_mux2.selected[8..16] ]
+    instruction2_mux.option[0][8..16]  <- [ tetra_mux2.selected[16..24] ]
+    instruction2_mux.option[0][0..8]   <- [ tetra_mux2.selected[24..32] ]
+
+    // MMIO 응답: octa의 상위 tetra가 낮은 주소다. PC가 octa의 앞 tetra면 다음 명령도 있다.
+    word_tetra.select <- pc.out[2]
+    word_tetra.option[0] <- word.out[32..64]
+    word_tetra.option[1] <- word.out[0..32]
+    { instruction_mux.select, instruction2_mux.select, pair_mux.select } <= mmio_mode.out
+    word_tetra.selected -> instruction_mux.option[1]
+    instruction2_mux.option[1] <- word.out[0..32]
+    pair_mux.option[1] <- not(pc.out[2])
+    instruction_mux.selected -> control.instruction
+    instruction2_mux.selected -> control.instruction2
+    pair_mux.selected -> control.pair
 
     // 단일 beat 응답은 RLAST=1이어야 함.
     // 잘못된 다중 beat 응답도 RLAST까지 소진하고 오류로 보고.
     bus_error.w_en <- or(ar_fire, r_fire)
     bus_error.in <- and(not(ar_fire), or(bus_error.out, response_error))
-    // 요청을 받을 때 지우고, 범위 오류나 AXI 오류 응답일 때 1
-    error.w_en <- or(accept, last_fire)
-    error.in <- or(bad_pc, failed)
+    // 요청을 받을 때 지우고, 범위 오류나 AXI·MMIO 오류 응답일 때 1
+    error.w_en <- or(accept, last_fire, mmio_done)
+    error.in <- or(bad_pc, failed, and(mmio_done, mmio.error))
 
     control.res_valid <- and(active, or(output_full.out, hit))
     control.res_pc <- pc.out

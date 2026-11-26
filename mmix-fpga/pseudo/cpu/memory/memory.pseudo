@@ -24,6 +24,7 @@ seq MemoryAccess {
     pub control: MemoryIO
     pub axi: AxiMaster
     pub mmio: MmioMaster  // 장치 레지스터 접근. System의 주소 디코더로 간다
+    pub boot: In<bit,1>   // 1이면 [0, 2^16)을 MMIO(부트 ROM)로 보낸다
     pub instruction_invalidate: Out<bit,1> // 쓰기 응답 시 그 주소의 I-cache 라인 무효화
     pub instruction_invalidate_address: Out<bit,30>
     mut address: reg::ValueReg<WORD_SIZE>
@@ -55,14 +56,17 @@ seq MemoryAccess {
     mut cache: cache::LineCache
     read_address: Mux<2,30>
     cache_data: Mux<2,256>
-    read_source: Mux<2,WORD_SIZE>
+    lane_source: Mux<2,256>  // load 값을 고를 바이트 줄: 캐시 라인 / MMIO octa
 }
 wire MemoryAccess {
     alias active = not(reset)
     alias accept = and(control.req_valid, control.req_ready)
-    // RAM은 [0, 2^30), 장치 레지스터는 [2^48, 2^49)의 octa 접근만. 그 밖은 오류다.
-    alias ram_address = not(or(control.address[30..WORD_SIZE]))
-    alias mmio_address = and(control.address[48], not(or(control.address[49..WORD_SIZE])), control.size[0], control.size[1], not(control.line))
+    // RAM은 [0, 2^30), 장치 레지스터(MMIO)는 [2^48, 2^49). boot=1이면 [0, 2^16)도 같은 오프셋의 MMIO(부트 ROM)다.
+    // MMIO load는 모든 크기, store는 octa만 받는다. 라인 요청과 그 밖의 주소는 오류다.
+    alias boot_address = and(boot, not(or(control.address[16..WORD_SIZE])))
+    alias ram_address = and(not(or(control.address[30..WORD_SIZE])), not(boot_address))
+    alias mmio_region = or(and(control.address[48], not(or(control.address[49..WORD_SIZE]))), boot_address)
+    alias mmio_address = and(mmio_region, not(control.line), or(not(control.store), and(control.size[0], control.size[1])))
     alias bad = and(accept, not(ram_address), not(mmio_address))
     alias start = and(accept, ram_address)
     alias start_mmio = and(accept, mmio_address)
@@ -167,16 +171,28 @@ wire MemoryAccess {
 
     // 워드 값은 조회 클록에 read_value에 담아 낸다. 라인 전체는 캐시가 다음 조회까지 유지하므로 따로 저장하지 않는다
     // (응답을 받기 전에는 다음 요청을 받지 않는다).
-    cache.line -> load_lane.line
-    address.out[0..5] -> load_lane.address
+    // MMIO load: 장치가 준 octa(MMIX 값)를 바이트 줄로 펴서 캐시 라인과 같은 방식으로 고른다.
+    // 바이트 k(낮은 주소부터)는 octa의 [56-8k..64-8k]이다. octa 안 위치는 address[0..3]이다.
+    lane_source.select <- mmio_pending.out
+    cache.line -> lane_source.option[0]
+    lane_source.option[1][0..8] <- mmio.read_data[56..64]
+    lane_source.option[1][8..16] <- mmio.read_data[48..56]
+    lane_source.option[1][16..24] <- mmio.read_data[40..48]
+    lane_source.option[1][24..32] <- mmio.read_data[32..40]
+    lane_source.option[1][32..40] <- mmio.read_data[24..32]
+    lane_source.option[1][40..48] <- mmio.read_data[16..24]
+    lane_source.option[1][48..56] <- mmio.read_data[8..16]
+    lane_source.option[1][56..64] <- mmio.read_data[0..8]
+    lane_source.option[1][64..256] <- 0
+    lane_source.selected -> load_lane.line
+    address.out[0..3] -> load_lane.address[0..3]
+    load_lane.address[3] <- and(address.out[3], not(mmio_pending.out))
+    load_lane.address[4] <- and(address.out[4], not(mmio_pending.out))
     size.out -> load_lane.size
     zero_extend.out -> load_lane.zero_extend
     // 장치 읽기 값은 ack 클록에 담는다. 캐시 조회와 장치 요청은 동시에 진행하지 않는다.
     read_value.w_en <- or(lookup.out, mmio_done)
-    read_source.select <- mmio_pending.out
-    read_source.option[0] <- load_lane.out
-    read_source.option[1] <- mmio.read_data
-    read_source.selected -> read_value.in
+    load_lane.out -> read_value.in
     read_value.out -> control.read_data
     cache.line -> load_swap.in
     load_swap.out -> control.line_read_data

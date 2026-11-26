@@ -1,0 +1,46 @@
+// 명령어 페치와 데이터 접근의 MMIO 요청 중재. 데이터 쪽이 우선이다.
+// req를 버스에 낸 클록부터 ack 클록까지 같은 쪽을 유지한다(req는 ack 전에 내릴 수 없다).
+seq MmioSelect {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub instruction: MmioDevice
+    pub data: MmioDevice
+    pub bus: MmioMaster
+    mut locked: reg::ValueReg<1>
+    mut owner: reg::ValueReg<1>  // 0: 명령어, 1: 데이터
+    choice: Mux<2,1>
+    req_mux: Mux<2,1>
+    write_mux: Mux<2,1>
+    address_mux: Mux<2,48>
+    data_mux: Mux<2,WORD_SIZE>
+}
+wire MmioSelect {
+    clock => { locked.clock, owner.clock }
+    reset => { locked.reset, owner.reset }
+    alias select = choice.selected
+    choice.select <- locked.out
+    choice.option[0] <- data.req
+    choice.option[1] <- owner.out
+    owner.w_en <- not(locked.out)
+    select -> owner.in
+    locked.w_en <- 1
+    locked.in <- and(or(locked.out, bus.req), not(bus.ack))
+
+    { req_mux.select, write_mux.select, address_mux.select, data_mux.select } <= select
+    req_mux.option[0] <- instruction.req
+    req_mux.option[1] <- data.req
+    req_mux.selected -> bus.req
+    write_mux.option[0] <- instruction.write
+    write_mux.option[1] <- data.write
+    write_mux.selected -> bus.write
+    address_mux.option[0] <- instruction.address
+    address_mux.option[1] <- data.address
+    address_mux.selected -> bus.address
+    data_mux.option[0] <- instruction.write_data
+    data_mux.option[1] <- data.write_data
+    data_mux.selected -> bus.write_data
+    instruction.ack <- and(bus.ack, not(select))
+    data.ack <- and(bus.ack, select)
+    bus.read_data => { instruction.read_data, data.read_data }
+    bus.error => { instruction.error, data.error }
+}

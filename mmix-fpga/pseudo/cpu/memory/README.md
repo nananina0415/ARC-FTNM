@@ -47,9 +47,12 @@ GPR에 쓰며, store는 GPR을 쓰지 않는다. 데이터 오류는 fault_reaso
 
 `ReadSelect`는 명령어 페치와 데이터 읽기의 AXI 읽기를 중재한다. 데이터 쪽이 우선이고
 ARVALID를 낸 클록부터 RLAST 응답까지 같은 쪽을 유지한다. 여러 outstanding 요청은 지원하지 않는다.
-주소 [2^48, 2^49)의 octa load/store는 RAM 대신 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 보낸다.
+주소 [2^48, 2^49)의 load(모든 크기)와 octa store는 RAM 대신 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 보낸다.
+`boot`=1이면 [0, 2^16)도 같은 오프셋의 MMIO(부트 ROM)로 보낸다.
 캐시를 거치지 않고, req를 ack까지 유지한 뒤 ack 클록의 읽기 값과 error를 응답으로 낸다.
-이 구간의 octa가 아닌 접근과 라인 요청, RAM [0, 2^30)과 장치 구간 밖의 주소는 오류다.
-명령어 페치는 RAM만 읽는다. MMU와 타임아웃은 미구현이다.
+장치는 octa(MMIX 값)를 돌려주고, load는 그 octa를 바이트 순서로 펴서 캐시 라인과 같은 `LoadLane`으로
+크기·부호 확장을 고른다. 이 구간의 octa가 아닌 store와 라인 요청, RAM [0, 2^30)과 장치 구간 밖의 주소는 오류다.
+`MmioSelect`는 명령어 페치와 데이터 접근의 MMIO 요청을 중재한다. 데이터 쪽이 우선이고 req부터 ack까지 같은 쪽을 유지한다.
+MMU와 타임아웃은 미구현이다.
 
 현재 폭 확장 경로는 Verilog를 생성했으며 시뮬레이션은 실행하지 않았다.
