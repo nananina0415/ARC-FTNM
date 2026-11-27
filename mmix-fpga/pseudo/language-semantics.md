@@ -131,6 +131,8 @@
 | PixelClock | seq. 제네릭 인자 없음. MMCM. 아래 참고 |
 | DiffOut | comb. 제네릭 인자 없음. OBUFDS 차동 출력 |
 | DiffClockIn | comb. 제네릭 인자 없음. 차동 클럭 입력 IBUFDS 뒤 BUFG |
+| UsbClock | seq. 제네릭 인자 없음. 200 MHz 입력, PLL(VCO 1200 MHz) CLKOUT0 12 MHz |
+| UsbHidHost | seq. 제네릭 인자 없음. 아래 참고 |
 | AsyncFifo<d,w,r> | seq. d는 16 이상 2의 거듭제곱, 5 ≤ r ≤ d−7. 아래 참고 |
 | Opl3 | seq. 제네릭 인자 없음. gtaylormb `opl3_fpga` 인스턴스. 아래 참고 |
 | BootRom<d,w> | seq. d는 2 이상 2의 거듭제곱. 주소 폭 ceil(log2(d)). 아래 참고 |
@@ -208,6 +210,14 @@ Opl3는 gtaylormb `opl3_fpga`(SystemVerilog, LGPL-3.0, `third_party/gtaylormb_op
 BootRom은 블록 RAM ROM이다. `r_en`=1인 클록에 `r_addr`를 읽어 다음 클록부터 `r_data`로 낸다.
 내용은 Verilog define `BOOT_ROM_INIT`가 가리키는 `$readmemh` 파일(한 줄에 w비트 값 하나)이고,
 build.tcl이 합성 때 넘긴다. define이 없으면 모두 0이다. 한 설계에 BootRom 인스턴스는 하나만 둔다.
+
+UsbHidHost는 `m1nl/usb_hid_host`를 고치지 않고 low-speed 전용(`FULL_SPEED=0`)으로 쓴다.
+
+- `clock`은 12 MHz여야 한다. `reset`은 `clock`에 동기인 active-high다. `dp`, `dm`은 IOBUF를 거친 D+/D− 핀이다.
+- `report_pulse`는 리포트를 받을 때마다 한 클록 1이다. 그 클록에 `report`(마지막 리포트 8바이트, 첫 바이트가 [0..8]), `device`(VID, PID, 인터페이스 class/subclass/protocol), `typ`(0 없음, 1 키보드, 2 마우스, 3 게임패드)이 유효하다. 연결이 바뀌면 코어가 모두 0인 리포트를 한 번 낸다.
+- `connerr`(연결·프로토콜 오류)와 `busy`는 `clock` 도메인 수준 신호다.
+- 마이크로코드 ROM은 내장 소자가 직접 두고, 내용은 Verilog define `USB_HID_ROM_INIT`가 가리키는 파일이다. 변환기가 `defines.txt`에 적고 build.tcl이 합성 때 넘긴다.
+- 시뮬레이션 모델은 없다.
 
 AsyncFifo는 Vivado XPM `xpm_fifo_async`(블록 RAM, first-word fall-through)다.
 

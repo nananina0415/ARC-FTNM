@@ -4,7 +4,7 @@
 # cpu    (기본): CPU 코어(Cpu, AXI 마스터)를 out-of-context로 합성해 사용량과 타이밍을 보고한다.
 #                입력 src/cpu/sources.f, 출력 build/synth/
 # system       : 보드 최상위(System)를 합성·배치·배선하고 비트스트림을 만든다.
-#                입력 src/system/sources.f·ip.txt, 보드 핀 제약, constraints/system.xdc, 출력 build/system/
+#                입력 src/system/sources.f·ip.txt·defines.txt, 보드 핀 제약, constraints/system.xdc, 출력 build/system/
 #                ip.txt의 Vivado IP는 build/ip/에 생성하고, 설정이 같으면 다시 만들지 않는다.
 
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
@@ -129,8 +129,18 @@ if {$TARGET eq "cpu"} {
     if {$ROM_MEM eq "" || ![file exists $ROM_MEM]} {
         error "부트 ROM 초기값 파일이 없습니다: '$ROM_MEM' (build.sh로 빌드하세요)"
     }
-    # BootRom 내장 소자가 $readmemh로 읽는다
-    synth_design -top $TOP -part $PART -verilog_define "BOOT_ROM_INIT=\"[file normalize $ROM_MEM]\""
+    # $readmemh로 읽는 파일: 부트 ROM(BootRom)과, defines.txt에 적힌 내장 소자의 파일(경로는 RTL_DIR 기준)
+    set defines [list "BOOT_ROM_INIT=\"[file normalize $ROM_MEM]\""]
+    if {[file exists "$RTL_DIR/defines.txt"]} {
+        foreach line [split [string trim [read_text "$RTL_DIR/defines.txt"]] "\n"] {
+            set line [string trim $line]
+            if {$line eq ""} { continue }
+            set eq [string first "=" $line]
+            set path [file normalize [file join $RTL_DIR [string range $line [expr {$eq + 1}] end]]]
+            lappend defines "[string range $line 0 [expr {$eq - 1}]]=\"$path\""
+        }
+    }
+    synth_design -top $TOP -part $PART -verilog_define $defines
     # 설계 제약(클럭 도메인 관계)은 합성 결과의 인스턴스 핀을 찾으므로 합성 뒤에 읽는다.
     read_xdc "$SCRIPT_DIR/constraints/system.xdc"
     write_checkpoint -force "$OUT_DIR/system_synth.dcp"

@@ -131,7 +131,7 @@ seq  Registers { ... }  // 순차회로
 
 원시 내장 `D_FlipFlop`은 `mut` 없이 선언한다. 이 예외가 조합회로 안에 DFF를
 둘 수 있다는 뜻은 아니다. DFF를 직접·간접 포함하면 `seq`여야 한다.
-내장 `SyncRam`, `PipeMultiplier`, `IterDivider`, `Mig`, `Hdmi`, `PixelClock`, `AsyncFifo`, `Opl3`, `BootRom`은 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
+내장 `SyncRam`, `PipeMultiplier`, `IterDivider`, `Mig`, `Hdmi`, `PixelClock`, `AsyncFifo`, `Opl3`, `BootRom`, `UsbClock`, `UsbHidHost`는 순차 소자라 다른 순차회로처럼 `mut`로 선언한다.
 
 ## 6. 제네릭
 
@@ -242,6 +242,8 @@ sel_alu_op.out[6,7] -> OPENED   // 쓰지 않는 디코더 출력
 | `Opl3` | `clock`, `host_clock`, `host_reset_n`, `write`, `address`, `data`, `sample_valid`, `sample_l`, `sample_r` | 순차 소자. OPL3 FM 합성기(gtaylormb `opl3_fpga`) |
 | `DiffOut` | `in`, `p`, `n` | 차동 출력 버퍼(OBUFDS) |
 | `DiffClockIn` | `p`, `n`, `out` | 차동 클럭 입력 버퍼(IBUFDS)와 글로벌 클럭 버퍼(BUFG) |
+| `UsbClock` | `in`, `reset`, `out`, `locked` | 순차 소자. 200 MHz에서 12 MHz를 만드는 PLL |
+| `UsbHidHost` | `clock`, `reset`, `dp`, `dm`, `typ`, `report_pulse`, `report`, `device`, `connerr`, `busy` | 순차 소자. `m1nl/usb_hid_host` low-speed USB HID 호스트. 아래 참고 |
 | `AsyncFifo<d,w,r>` | `write_clock`, `reset`, `push`, `write_data`, `full`, `nearly_full`, `write_busy`, `read_clock`, `pop`, `read_data`, `empty`, `read_busy` | 순차 소자. 깊이 d, 폭 w의 두 클록 FIFO(XPM). 빈 자리가 r 이하이면 `nearly_full` |
 
 ## 9. 명명 규칙

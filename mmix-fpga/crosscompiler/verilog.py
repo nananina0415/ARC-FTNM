@@ -167,6 +167,21 @@ def external_sources(modules, out_dir):
     return list(dict.fromkeys(found))
 
 
+def external_defines(modules, out_dir):
+    """Synthesis defines naming files that builtin primitives read, as NAME=path relative to out_dir."""
+    root = Path(__file__).resolve().parent.parent
+    found = {}
+    for module in modules:
+        if module.spec.builtin:
+            for define, relative in builtins.EXTERNAL_DEFINES.get(module.spec.name[-1], {}).items():
+                path = root / relative
+                if not path.is_file():
+                    raise CompileError(f"{module.spec.name[-1]} needs {relative}; initialize the git submodule")
+                entry = relative if out_dir is None else os.path.relpath(path, Path(out_dir).resolve())
+                found[define] = entry.replace("\\", "/")
+    return [f"{define}={path}" for define, path in sorted(found.items())]
+
+
 def artifacts(modules, top, single_file=False, out_dir=None):
     ordered = sorted(modules, key=lambda module: module_path(module.spec))
     generated = {module_path(module.spec): generate(module) for module in ordered}
@@ -183,6 +198,9 @@ def artifacts(modules, top, single_file=False, out_dir=None):
                  if module.spec.builtin and module.spec.name[-1] in builtins.EXTERNAL_IP})
     if ip:
         generated["ip.txt"] = "\n".join(ip) + "\n"
+    defines = external_defines(ordered, out_dir)
+    if defines:
+        generated["defines.txt"] = "\n".join(defines) + "\n"
     mapping = {"format": 1, "top": module_name(top.spec), "single_file": single_file,
                "modules": [source_map(module) for module in ordered]}
     if single_file:

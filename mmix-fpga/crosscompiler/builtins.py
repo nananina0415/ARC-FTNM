@@ -29,6 +29,15 @@ EXTERNAL_SOURCES = {
         "misc/src/mem_multi_bank.sv", "misc/src/mem_multi_bank_reset.sv",
         "misc/src/mem_simple_dual_port.sv", "misc/src/mem_simple_dual_port_async_read.sv",
         "misc/src/pipeline_sr.sv", "misc/src/synchronizer.sv")),
+    # The core only; its ROM module is replaced by the primitive's own ROM so that the microcode file
+    # path comes from the USB_HID_ROM_INIT define (the core's ROM reads a relative path).
+    "UsbHidHost": ("third_party/m1nl_usb_hid_host/rtl/usb_hid_host.v",),
+}
+
+# Files that builtin RTL reads with $readmemh, by Verilog define name. Paths are relative to the
+# mmix-fpga root; they are listed in defines.txt and the build passes each as a synthesis define.
+EXTERNAL_DEFINES = {
+    "UsbHidHost": {"USB_HID_ROM_INIT": "third_party/m1nl_usb_hid_host/rom/usb_hid_host_rom.mem"},
 }
 
 # Primitives whose generated module is SystemVerilog (.sv): they connect unpacked-array ports.
@@ -164,6 +173,16 @@ def interface(spec):
         if args:
             raise CompileError("DiffClockIn takes no generic arguments")
         port("p", "in"); port("n", "in"); port("out", "out")
+    elif name == "UsbClock":
+        if args:
+            raise CompileError("UsbClock takes no generic arguments")
+        port("in", "in"); port("reset", "in"); port("out", "out"); port("locked", "out")
+    elif name == "UsbHidHost":
+        if args:
+            raise CompileError("UsbHidHost takes no generic arguments")
+        port("clock", "in"); port("reset", "in"); port("dp", "inout"); port("dm", "inout")
+        port("typ", "out", 2); port("report_pulse", "out"); port("report", "out", 64)
+        port("device", "out", 64); port("connerr", "out"); port("busy", "out")
     elif name == "AsyncFifo":
         depth, width, room = args
         if depth < 16 or depth & (depth - 1):
@@ -349,6 +368,47 @@ def body(spec):
         return ["wire buffered;",
                 f"IBUFDS input_buffer (.I({p('p')}), .IB({p('n')}), .O(buffered));",
                 f"BUFG global_buffer (.I(buffered), .O({p('out')}));"]
+    if name == "UsbClock":
+        # 7 series PLL from the 200 MHz system clock: VCO 200*6 = 1200 MHz, CLKOUT0 1200/100 = 12 MHz
+        # for the low-speed USB HID host.
+        return ["wire feedback, usb_raw;",
+                "PLLE2_BASE #(.CLKIN1_PERIOD(5.0), .DIVCLK_DIVIDE(1), .CLKFBOUT_MULT(6), .CLKOUT0_DIVIDE(100)) usb_pll (",
+                f"  .CLKIN1({p('in')}), .RST({p('reset')}), .PWRDWN(1'b0), .CLKFBIN(feedback), .CLKFBOUT(feedback),",
+                f"  .CLKOUT0(usb_raw), .CLKOUT1(), .CLKOUT2(), .CLKOUT3(), .CLKOUT4(), .CLKOUT5(), .LOCKED({p('locked')}));",
+                f"BUFG usb_buffer (.I(usb_raw), .O({p('out')}));"]
+    if name == "UsbHidHost":
+        # m1nl/usb_hid_host, unmodified (Apache-2.0), low-speed only (FULL_SPEED=0) on a 12 MHz clock.
+        # report is the last HID report (first byte in [7:0]) and device the enumeration registers
+        # (VID, PID, interface class/subclass/protocol); both are valid on the report_pulse clock.
+        # typ: 0 none, 1 keyboard, 2 mouse, 3 gamepad. dp/dm are the D+/D- pins through IOBUFs.
+        return ["wire dp_i, dm_i, dp_o, dm_o, oe;",
+                "wire [9:0] rom_addr; wire rom_en; reg [3:0] rom_dout;",
+                "reg [3:0] rom [0:1023];",
+                "integer i;",
+                "initial begin",
+                "  for (i = 0; i < 1024; i = i + 1) rom[i] = 4'd0;",
+                "`ifdef USB_HID_ROM_INIT",
+                "  $readmemh(`USB_HID_ROM_INIT, rom);",
+                "`endif",
+                "  rom_dout = 4'd0;",
+                "end",
+                f"always @(posedge {p('clock')}) if (rom_en) rom_dout <= rom[rom_addr];",
+                f"IOBUF dp_buffer (.IO({p('dp')}), .I(dp_o), .O(dp_i), .T(~oe));",
+                f"IOBUF dm_buffer (.IO({p('dm')}), .I(dm_o), .O(dm_i), .T(~oe));",
+                "wire [7:0] key_modifiers, key_0, key_1, key_2, key_3, key_4, key_5;",
+                "wire [2:0] mouse_btn; wire [7:0] mouse_dx, mouse_dy;",
+                "wire game_l, game_r, game_u, game_d, game_a, game_b, game_x, game_y, game_sel, game_sta;",
+                "wire [3:0] game_extra;",
+                "usb_hid_host #(.FULL_SPEED(0), .KEYBOARD_SUPPORT(1), .MOUSE_SUPPORT(1), .GAME_SUPPORT(1)) ip (",
+                f"  .clk({p('clock')}), .reset({p('reset')}), .cs(1'b1),",
+                "  .usb_dm_i(dm_i), .usb_dp_i(dp_i), .usb_dm_o(dm_o), .usb_dp_o(dp_o), .usb_oe(oe),",
+                f"  .typ({p('typ')}), .full_report({p('report_pulse')}), .connerr({p('connerr')}), .busy({p('busy')}),",
+                "  .key_modifiers(key_modifiers), .key_0(key_0), .key_1(key_1), .key_2(key_2), .key_3(key_3),",
+                "  .key_4(key_4), .key_5(key_5), .mouse_btn(mouse_btn), .mouse_dx(mouse_dx), .mouse_dy(mouse_dy),",
+                "  .game_l(game_l), .game_r(game_r), .game_u(game_u), .game_d(game_d), .game_a(game_a),",
+                "  .game_b(game_b), .game_x(game_x), .game_y(game_y), .game_sel(game_sel), .game_sta(game_sta),",
+                f"  .game_extra(game_extra), .dbg_hid_report({p('report')}), .dbg_hid_regs({p('device')}),",
+                "  .rom_addr(rom_addr), .rom_dout(rom_dout), .rom_en(rom_en));"]
     if name == "AsyncFifo":
         # Vivado XPM dual-clock FIFO, first-word fall-through: read_data is the head while not empty.
         # reset is in the write clock domain; do not push while write_busy or pop while read_busy.
