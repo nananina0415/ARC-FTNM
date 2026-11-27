@@ -21,6 +21,7 @@ CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)
 | 0~15 | 부트 ROM (64KB) | `boot::BootRomDevice` |
 | 17 | SD (SPI) | `sd::SdSpi` |
 | 24~27 | HDMI | `hdmi::HdmiOut` |
+| 35 | USB HID | `usb::UsbHid` |
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
 | 0xFFFD | 시스템 제어 (boot) | `boot::SysControl` |
@@ -56,10 +57,10 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | HDMI (`hdl-util/hdmi`) | 영상과 오디오를 TMDS로 직접 낸다 | `hdmi_*` |
 | OPL3 (`gtaylormb/opl3_fpga`) | 음악(FM 합성) | 없음 |
 | 오디오 믹서 | 효과음과 OPL3 출력을 섞어 HDMI로 보낸다(아래) | 없음 |
-| USB HID 호스트 (`m1nl/usb_hid_host`) | 키보드 입력 | `usb_dp`, `usb_dm` (J11) |
+| USB HID 호스트 (`m1nl/usb_hid_host`) | 조이스틱 입력(low-speed, 12 MHz). 리포트 해석은 `usb::UsbHid`가 한다 | `usb_dp`, `usb_dm` (J11 3·4번) |
 | SD 카드 | 파일 시스템 저장소 | `sd_*` |
 | 타이머 | 시간 제공 | 없음 |
-| 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭 | `sys_clk_p`, `sys_rstn` |
+| 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭, USB 12 MHz(200 MHz에서 PLL) | `sys_clk_p`, `sys_rstn` |
 
 보드의 UART, 7세그먼트, 버튼, LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
@@ -70,7 +71,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 모든 신호는 MIG `ui_clk` 도메인이다.
 
 - MIG(`Mig` 내장 소자, IP `mig_7series_0`): 설정은 `board/PA100T-EDU/mig.prj`로,
-  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정에서 좁은 버스트 지원을 끄고 시스템 클럭을 No Buffer로 바꿨다.
+  원격 Vivado 프로젝트(`vivado/vivado.srcs/sources_1/ip/mig_7series_0/mig_a.prj`)의 설정에서 좁은 버스트 지원을 끄고 시스템 클럭을 No Buffer로, `sys_rst` 핀을 No connect로 바꿨다. 리셋은 System이 보드 리셋(R14, `sys_rstn`)을 받아 넘긴다.
   모든 AXI 마스터가 32바이트 전체 폭(arsize/awsize 5)으로만 접근한다.
   No Buffer라서 200 MHz(R4/T4) 입력 버퍼는 System이 두고, 버퍼를 거친 클럭(`sys_clk`)을 MIG와 다른 클럭 생성기가 함께 쓴다.
   DDR3 400 MHz, AXI 주소 30비트·데이터 256비트·ID 4비트.

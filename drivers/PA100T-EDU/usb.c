@@ -3,18 +3,18 @@
 #include <stdint.h>
 
 /*
- * FPGA USB HID 호스트 래퍼 MMIO 레이아웃 (블록 35, 각 필드 8바이트)
+ * FPGA USB HID 장치 MMIO 레이아웃 (블록 35, 각 필드 8바이트, 읽기 전용). 회로는 mmix-fpga/pseudo/usb/usb.pseudo.
  *
- * m1nl/usb_hid_host RTL 출력 신호를 래퍼가 다음 레지스터로 노출:
- *
- *   offset 0x00  STATUS   [1:0]=typ (0=없음 3=게임패드)  [2]=connerr  [3]=busy
- *   offset 0x08  AXES     [0]=game_l  [1]=game_r  [8]=game_u  [9]=game_d
+ *   offset 0x00  STATUS   [1:0]=장치 종류 (0=없음 1=키보드 2=마우스 3=게임패드)  [2]=연결·프로토콜 오류  [3]=코어 동작 중
+ *   offset 0x08  AXES     [0]=왼쪽  [1]=오른쪽  [8]=위  [9]=아래
  *   offset 0x10  BUTTONS  [0]=a [1]=b [2]=c [3]=d [4]=w [5]=x [6]=y [7]=z [8]=p [9]=m
  *                         아케이드 패널 버튼 이름 (nnix-os/kernel/device/usb.h JOY_BTN_*)
+ *   offset 0x18  REPORT   마지막 HID 리포트 8바이트 (첫 바이트가 하위 8비트)
+ *   offset 0x20  DEVICE   VID [15:0], PID [31:16], 인터페이스 class [39:32], subclass [47:40], protocol [55:48]
  *
- * J11 IIC 헤더 핀 연결:
- *   IO_L16P_16 → usb_dp (D+)
- *   IO_L16N_16 → usb_dm (D-)
+ * AXES와 BUTTONS는 FPGA가 조이스틱 0079:0006의 리포트 배치(drivers/usb-joystick-arc-968/README.md)로 해석한 값이다.
+ *
+ * J11 핀 연결: 1=GND, 2=VDD_3V3(VBUS), 3=B20(D+), 4=A20(D-)
  */
 
 typedef volatile struct {

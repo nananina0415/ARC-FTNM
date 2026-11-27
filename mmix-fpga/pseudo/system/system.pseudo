@@ -1,6 +1,6 @@
 // CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
-// 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
-// PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을 함께 만든다.
+// 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서, USB HID를 배치했다.
+// PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을, UsbClock(200 MHz에서 PLL)이 USB 클럭을 만든다.
 alias Cpu = cpu::Cpu
 alias Dma = dma::Dma
 alias SdSpi = sd::SdSpi
@@ -9,6 +9,7 @@ alias OplDevice = audio::OplDevice
 alias Mixer = audio::Mixer
 alias BootRomDevice = boot::BootRomDevice
 alias SysControl = boot::SysControl
+alias UsbHid = usb::UsbHid
 
 // 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
 seq System {
@@ -21,6 +22,8 @@ seq System {
     pin sd_data0: In<bit,1>    // MISO
     pin sd_data3: Out<bit,1>   // CS
     pin hdmi: hdmi::HdmiPins
+    pin usb_dp: InOut<bit,1>   // J11 3번
+    pin usb_dm: InOut<bit,1>   // J11 4번
 
     sys_clk: DiffClockIn       // 200 MHz를 MIG와 다른 클럭 생성기가 함께 쓴다
     mut core: Cpu
@@ -33,11 +36,14 @@ seq System {
     mut mixer: Mixer
     mut boot_rom: BootRomDevice
     mut sys: SysControl
+    mut usb_clock: UsbClock    // 200 MHz에서 USB 12 MHz
+    mut usb: UsbHid
 }
 wire System {
     sys_clk_p -> sys_clk.p
     sys_clk_n -> sys_clk.n
-    sys_clk.out -> memory.sys_clk
+    sys_clk.out => { memory.sys_clk, usb_clock.in }
+    usb_clock.reset <- not(sys_rstn)
     sys_rstn -> memory.reset_n
     memory.clock -> core.clock
     memory.reset -> core.reset
@@ -136,8 +142,20 @@ wire System {
     mmio_map.cpu.ack -> core.mmio.ack
     mmio_map.cpu.read_data -> core.mmio.read_data
     mmio_map.cpu.error -> core.mmio.error
-    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock }
-    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset, boot_rom.reset, sys.reset }
+    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock }
+    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset, boot_rom.reset, sys.reset, usb.reset }
+    // USB HID: 12 MHz 코어, MMIO 블록 35, J11 D+/D−
+    usb_clock.out -> usb.usb_clock
+    usb_clock.locked -> usb.usb_locked
+    mmio_map.usb.req -> usb.io.req
+    mmio_map.usb.write -> usb.io.write
+    mmio_map.usb.address -> usb.io.address
+    mmio_map.usb.write_data -> usb.io.write_data
+    usb.io.ack -> mmio_map.usb.ack
+    usb.io.read_data -> mmio_map.usb.read_data
+    usb.io.error -> mmio_map.usb.error
+    usb.usb_dp <=> usb_dp
+    usb.usb_dm <=> usb_dm
     // 부트: reset 뒤 CPU가 0번지에서 부트 ROM을 실행하고, ROM이 sys.boot를 끈다
     sys.boot -> core.boot
     mmio_map.rom.req -> boot_rom.io.req
