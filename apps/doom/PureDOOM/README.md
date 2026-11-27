@@ -28,6 +28,7 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 
 | 매크로 | 동작 |
 |---|---|
+| `DOOM_USE_VGA_SIZE` | `doom_get_framebuffer()`가 320×200 게임 화면을 최근접 방식으로 확대한 640×480 버퍼를 반환합니다. |
 | `DOOM_AUTOMAP_PAUSE` | 싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춥니다. 지도 이동·확대는 계속 동작합니다. |
 | `DOOM_AUTOMAP_NO_FOLLOW` | 자동 지도 따라가기 모드를 쓰지 않습니다(`f` 키 무시). 지도는 열 때 플레이어 위치에서 시작하고 직접 이동합니다. |
 | `DOOM_WEAPON_CYCLE` | 이전/다음 무기 전환 키를 추가합니다. 설정 이름은 `key_prevweapon`/`key_nextweapon`, 기본 키는 `[`/`]`입니다. |
@@ -39,8 +40,11 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 예:
 
 ```c
+#define DOOM_USE_VGA_SIZE
 #define DOOM_AUTOMAP_NO_FOLLOW
 #define DOOM_IMPLEMENTATION
 #include "PureDOOM.h"
 ```
+
+호출자는 `DOOM_FRAMEBUFFER_WIDTH`와 `DOOM_FRAMEBUFFER_HEIGHT`로 출력 크기를 읽을 수 있습니다. 여러 소스 파일로 빌드할 때는 PureDOOM과 호출자에 같은 컴파일 옵션을 적용합니다.
 

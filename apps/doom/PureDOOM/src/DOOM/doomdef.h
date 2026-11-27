@@ -23,6 +23,8 @@
 #ifndef __DOOMDEF__
 #define __DOOMDEF__
 
+#include "DOOM.h"
+
 
 
 
@@ -80,7 +82,7 @@ typedef enum
 // For resize of screen, at start of game.
 // It will not work dynamically, see visplanes.
 //
-#define BASE_WIDTH 320
+#define BASE_WIDTH DOOM_RENDER_WIDTH
 
 // It is educational but futile to change this
 //  scaling e.g. to 2. Drawing of status bar,
@@ -93,8 +95,8 @@ typedef enum
 // C++ might sucks for OOP, but it sure is a better C.
 // So there.
 // extern int SCREENWIDTH;
-#define SCREENWIDTH 320
-#define SCREENHEIGHT 200
+#define SCREENWIDTH DOOM_RENDER_WIDTH
+#define SCREENHEIGHT DOOM_RENDER_HEIGHT
 
 // The maximum number of players, multiplayer/networking.
 #define MAXPLAYERS 4

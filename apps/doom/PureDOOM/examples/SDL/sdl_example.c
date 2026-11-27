@@ -25,14 +25,12 @@
 //#define GAME_BOY 1
 
 
-// Resolution DOOM renders at
-#define WIDTH 320
-#define HEIGHT 200
-#define SCALE 4
+#define WIDTH DOOM_FRAMEBUFFER_WIDTH
+#define HEIGHT DOOM_FRAMEBUFFER_HEIGHT
 
 // Resolution of the SDL window
-#define FULL_WIDTH (WIDTH * SCALE)
-#define FULL_HEIGHT (int)(HEIGHT * 1.2 * SCALE) // 1.2x higher than DOOM's height. Original game was designed stretched
+#define FULL_WIDTH (DOOM_RENDER_WIDTH * 4)
+#define FULL_HEIGHT (FULL_WIDTH * 3 / 4)
 
 SDL_AudioStream* audio_stream = NULL;
 SDL_Mutex* audio_lock = NULL;
@@ -248,9 +246,6 @@ int main(int argc, char** argv)
     doom_set_default_int("key_straferight", DOOM_KEY_D);
     doom_set_default_int("key_use", DOOM_KEY_E);
     doom_set_default_int("mouse_move", 0); // Mouse will not move forward
-
-    // Setup resolution
-    doom_set_resolution(WIDTH, HEIGHT);
 
     // Setup MIDI for songs
 #if defined(WIN32)

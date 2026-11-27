@@ -39,6 +39,16 @@
 // MIDI tick needs to be called 140 times per seconds
 #define DOOM_MIDI_RATE 140
 
+#define DOOM_RENDER_WIDTH 320
+#define DOOM_RENDER_HEIGHT 200
+#ifdef DOOM_USE_VGA_SIZE
+#define DOOM_FRAMEBUFFER_WIDTH 640
+#define DOOM_FRAMEBUFFER_HEIGHT 480
+#else
+#define DOOM_FRAMEBUFFER_WIDTH DOOM_RENDER_WIDTH
+#define DOOM_FRAMEBUFFER_HEIGHT DOOM_RENDER_HEIGHT
+#endif
+
 // Hide menu options. If for say your platform doesn't support mouse or
 // MIDI playback, you can hide these settings from the menu.
 #define DOOM_FLAG_HIDE_MOUSE_OPTIONS 1 // Remove mouse options from menu
@@ -945,6 +955,7 @@ typedef struct thinker_s
 
 
 // 선택 기능. 컴파일할 때 정의하면 켜지고, 정의하지 않으면 원본과 같게 동작한다.
+//   DOOM_USE_VGA_SIZE      320×200 게임 화면을 640×480 프레임버퍼로 확대해 반환한다.
 //   DOOM_AUTOMAP_PAUSE     싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춘다.
 //   DOOM_AUTOMAP_NO_FOLLOW 자동 지도 따라가기 모드를 쓰지 않는다(f 키 무시). 지도는 직접 이동한다.
 //   DOOM_WEAPON_CYCLE      이전/다음 무기 전환 키 key_prevweapon('['), key_nextweapon(']')를 쓴다.
@@ -993,6 +1004,8 @@ int doom_toupper(int c);
 #endif
 #ifndef __DOOMDEF__
 #define __DOOMDEF__
+
+//#include "DOOM.h"
 
 
 
@@ -1051,7 +1064,7 @@ typedef enum
 // For resize of screen, at start of game.
 // It will not work dynamically, see visplanes.
 //
-#define BASE_WIDTH 320
+#define BASE_WIDTH DOOM_RENDER_WIDTH
 
 // It is educational but futile to change this
 //  scaling e.g. to 2. Drawing of status bar,
@@ -1064,8 +1077,8 @@ typedef enum
 // C++ might sucks for OOP, but it sure is a better C.
 // So there.
 // extern int SCREENWIDTH;
-#define SCREENWIDTH 320
-#define SCREENHEIGHT 200
+#define SCREENWIDTH DOOM_RENDER_WIDTH
+#define SCREENHEIGHT DOOM_RENDER_HEIGHT
 
 // The maximum number of players, multiplayer/networking.
 #define MAXPLAYERS 4
@@ -7552,7 +7565,7 @@ void doom_init(int argc, char** argv, int flags)
     if (!doom_getenv) doom_getenv = doom_getenv_impl;
 
     screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT);
-    final_screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT * 4);
+    final_screen_buffer = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
     last_update_time = I_GetTime();
 
     myargc = argc;
@@ -7591,7 +7604,7 @@ void doom_force_update(void)
 
 const unsigned char* doom_get_framebuffer(int channels)
 {
-    int i, len;
+    int i;
 
     doom_memcpy(screen_buffer, screens[0], SCREENWIDTH * SCREENHEIGHT);
 
@@ -7622,39 +7635,43 @@ const unsigned char* doom_get_framebuffer(int channels)
         }
     }
 
-    if (channels == 1)
-    {
+    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT)
         return screen_buffer;
-    }
-    else if (channels == 3)
-    {
-        for (i = 0, len = SCREENWIDTH * SCREENHEIGHT; i < len; ++i)
-        {
-            int k = i * 3;
-            int kpal = screen_buffer[i] * 3;
-            final_screen_buffer[k + 0] = screen_palette[kpal + 0];
-            final_screen_buffer[k + 1] = screen_palette[kpal + 1];
-            final_screen_buffer[k + 2] = screen_palette[kpal + 2];
-        }
-        return final_screen_buffer;
-    }
-    else if (channels == 4)
-    {
-        for (i = 0, len = SCREENWIDTH * SCREENHEIGHT; i < len; ++i)
-        {
-            int k = i * 4;
-            int kpal = screen_buffer[i] * 3;
-            final_screen_buffer[k + 0] = screen_palette[kpal + 0];
-            final_screen_buffer[k + 1] = screen_palette[kpal + 1];
-            final_screen_buffer[k + 2] = screen_palette[kpal + 2];
-            final_screen_buffer[k + 3] = 255;
-        }
-        return final_screen_buffer;
-    }
-    else
-    {
+    if (channels != 1 && channels != 3 && channels != 4)
         return 0;
+
+    int row_bytes = DOOM_FRAMEBUFFER_WIDTH * channels;
+    int previous_source_y = -1;
+    for (int y = 0; y < DOOM_FRAMEBUFFER_HEIGHT; ++y)
+    {
+        int source_y = y * SCREENHEIGHT / DOOM_FRAMEBUFFER_HEIGHT;
+        unsigned char* output = final_screen_buffer + y * row_bytes;
+        if (source_y == previous_source_y)
+        {
+            doom_memcpy(output, output - row_bytes, row_bytes);
+            continue;
+        }
+        previous_source_y = source_y;
+        const unsigned char* source = screen_buffer + source_y * SCREENWIDTH;
+        for (int x = 0; x < DOOM_FRAMEBUFFER_WIDTH; ++x)
+        {
+            unsigned char index = source[x / (DOOM_FRAMEBUFFER_WIDTH / SCREENWIDTH)];
+            if (channels == 1)
+            {
+                *output++ = index;
+            }
+            else
+            {
+                const unsigned char* color = screen_palette + index * 3;
+                *output++ = color[0];
+                *output++ = color[1];
+                *output++ = color[2];
+                if (channels == 4)
+                    *output++ = 255;
+            }
+        }
     }
+    return final_screen_buffer;
 }
 
 

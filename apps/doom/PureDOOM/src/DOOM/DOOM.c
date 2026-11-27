@@ -561,7 +561,7 @@ void doom_init(int argc, char** argv, int flags)
     if (!doom_getenv) doom_getenv = doom_getenv_impl;
 
     screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT);
-    final_screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT * 4);
+    final_screen_buffer = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
     last_update_time = I_GetTime();
 
     myargc = argc;
@@ -600,7 +600,7 @@ void doom_force_update(void)
 
 const unsigned char* doom_get_framebuffer(int channels)
 {
-    int i, len;
+    int i;
 
     doom_memcpy(screen_buffer, screens[0], SCREENWIDTH * SCREENHEIGHT);
 
@@ -631,39 +631,43 @@ const unsigned char* doom_get_framebuffer(int channels)
         }
     }
 
-    if (channels == 1)
-    {
+    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT)
         return screen_buffer;
-    }
-    else if (channels == 3)
-    {
-        for (i = 0, len = SCREENWIDTH * SCREENHEIGHT; i < len; ++i)
-        {
-            int k = i * 3;
-            int kpal = screen_buffer[i] * 3;
-            final_screen_buffer[k + 0] = screen_palette[kpal + 0];
-            final_screen_buffer[k + 1] = screen_palette[kpal + 1];
-            final_screen_buffer[k + 2] = screen_palette[kpal + 2];
-        }
-        return final_screen_buffer;
-    }
-    else if (channels == 4)
-    {
-        for (i = 0, len = SCREENWIDTH * SCREENHEIGHT; i < len; ++i)
-        {
-            int k = i * 4;
-            int kpal = screen_buffer[i] * 3;
-            final_screen_buffer[k + 0] = screen_palette[kpal + 0];
-            final_screen_buffer[k + 1] = screen_palette[kpal + 1];
-            final_screen_buffer[k + 2] = screen_palette[kpal + 2];
-            final_screen_buffer[k + 3] = 255;
-        }
-        return final_screen_buffer;
-    }
-    else
-    {
+    if (channels != 1 && channels != 3 && channels != 4)
         return 0;
+
+    int row_bytes = DOOM_FRAMEBUFFER_WIDTH * channels;
+    int previous_source_y = -1;
+    for (int y = 0; y < DOOM_FRAMEBUFFER_HEIGHT; ++y)
+    {
+        int source_y = y * SCREENHEIGHT / DOOM_FRAMEBUFFER_HEIGHT;
+        unsigned char* output = final_screen_buffer + y * row_bytes;
+        if (source_y == previous_source_y)
+        {
+            doom_memcpy(output, output - row_bytes, row_bytes);
+            continue;
+        }
+        previous_source_y = source_y;
+        const unsigned char* source = screen_buffer + source_y * SCREENWIDTH;
+        for (int x = 0; x < DOOM_FRAMEBUFFER_WIDTH; ++x)
+        {
+            unsigned char index = source[x / (DOOM_FRAMEBUFFER_WIDTH / SCREENWIDTH)];
+            if (channels == 1)
+            {
+                *output++ = index;
+            }
+            else
+            {
+                const unsigned char* color = screen_palette + index * 3;
+                *output++ = color[0];
+                *output++ = color[1];
+                *output++ = color[2];
+                if (channels == 4)
+                    *output++ = 255;
+            }
+        }
     }
+    return final_screen_buffer;
 }
 
 

@@ -39,6 +39,16 @@
 // MIDI tick needs to be called 140 times per seconds
 #define DOOM_MIDI_RATE 140
 
+#define DOOM_RENDER_WIDTH 320
+#define DOOM_RENDER_HEIGHT 200
+#ifdef DOOM_USE_VGA_SIZE
+#define DOOM_FRAMEBUFFER_WIDTH 640
+#define DOOM_FRAMEBUFFER_HEIGHT 480
+#else
+#define DOOM_FRAMEBUFFER_WIDTH DOOM_RENDER_WIDTH
+#define DOOM_FRAMEBUFFER_HEIGHT DOOM_RENDER_HEIGHT
+#endif
+
 // Hide menu options. If for say your platform doesn't support mouse or
 // MIDI playback, you can hide these settings from the menu.
 #define DOOM_FLAG_HIDE_MOUSE_OPTIONS 1 // Remove mouse options from menu
