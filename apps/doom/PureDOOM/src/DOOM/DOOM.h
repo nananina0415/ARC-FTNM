@@ -77,6 +77,20 @@
 #define DOOM_FLAG_MENU_DARKEN_BG 8
 
 
+#ifdef DOOM_USE_VGA_SIZE
+#ifdef __cplusplus
+typedef char16_t doom_char_t;
+#else
+#include <stdint.h>
+typedef uint_least16_t doom_char_t;
+#endif
+typedef char doom_text_unit_must_be_two_bytes[sizeof(doom_char_t) == 2 ? 1 : -1];
+#define DOOM_TEXT(literal) u##literal
+#else
+typedef char doom_char_t;
+#define DOOM_TEXT(literal) literal
+#endif
+
 #if __cplusplus
 extern "C" {
 #endif
@@ -225,14 +239,14 @@ void doom_force_update(void); // This will run a frame everytime it's called, re
 
 typedef struct
 {
-    const char* text;
+    const doom_char_t* text;
     int xoffset;
     int yoffset;
     int boxwidth;
     int boxheight;
 } doom_textbox_t;
 
-// Copies UTF-8 text for this frame. Offsets are pixels and box sizes are cells.
+// 프레임에 사용할 UTF-16 문자열을 복사한다. 위치는 픽셀, 크기는 글자 칸 단위다.
 void doom_push_textbox(const doom_textbox_t* box);
 #endif
 

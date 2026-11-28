@@ -7,7 +7,7 @@
 typedef struct queued_textbox_s
 {
     doom_textbox_t box;
-    char* storage;
+    doom_char_t* storage;
     int capacity;
     struct queued_textbox_s* next;
 } queued_textbox_t;
@@ -20,9 +20,9 @@ void V_ClearTextBoxes(void)
     last_used_textbox = 0;
 }
 
-void V_PushTextRange(const doom_textbox_t* box, int bytes)
+void V_PushTextRange(const doom_textbox_t* box, int units)
 {
-    if (!box || !box->text || bytes <= 0 || box->boxwidth <= 0 || box->boxheight <= 0)
+    if (!box || !box->text || units <= 0 || box->boxwidth <= 0 || box->boxheight <= 0)
         return;
 
     queued_textbox_t** slot = last_used_textbox ? &last_used_textbox->next : &first_textbox;
@@ -37,17 +37,17 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
         doom_memset(*slot, 0, sizeof(queued_textbox_t));
     }
     queued_textbox_t* entry = *slot;
-    if (entry->capacity <= bytes)
+    if (entry->capacity <= units)
     {
-        if (bytes >= DOOM_MAXINT)
+        if (units >= (int)(DOOM_MAXINT / sizeof(doom_char_t)))
         {
             I_Error("Text box string is too large");
             return;
         }
-        int capacity = bytes + 1;
-        if (entry->capacity <= DOOM_MAXINT / 2 && capacity < entry->capacity * 2)
+        int capacity = units + 1;
+        if (entry->capacity <= (int)(DOOM_MAXINT / sizeof(doom_char_t)) / 2 && capacity < entry->capacity * 2)
             capacity = entry->capacity * 2;
-        char* storage = (char*)doom_malloc(capacity);
+        doom_char_t* storage = (doom_char_t*)doom_malloc(capacity * sizeof(doom_char_t));
         if (!storage)
         {
             I_Error("Out of memory for text");
@@ -58,8 +58,8 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
         entry->storage = storage;
         entry->capacity = capacity;
     }
-    doom_memcpy(entry->storage, box->text, bytes);
-    entry->storage[bytes] = 0;
+    doom_memcpy(entry->storage, box->text, units * sizeof(doom_char_t));
+    entry->storage[units] = 0;
     entry->box = *box;
     entry->box.text = entry->storage;
     last_used_textbox = entry;
@@ -68,7 +68,7 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
 void doom_push_textbox(const doom_textbox_t* box)
 {
     if (box && box->text)
-        V_PushTextRange(box, doom_strlen(box->text));
+        V_PushTextRange(box, D_TextUnits(box->text));
 }
 
 static const unsigned char* V_FontGlyph(unsigned int codepoint, int* cells)
@@ -93,57 +93,42 @@ static const unsigned char* V_FontGlyph(unsigned int codepoint, int* cells)
     return V_FontGlyph(0xfffd, cells);
 }
 
-static unsigned int V_NextCodepoint(const char** cursor)
+static int V_IsSurrogate(doom_char_t unit)
 {
-    const unsigned char* input = (const unsigned char*)*cursor;
-    unsigned int first = *input++;
-    ++*cursor;
-    if (first < 0x80)
-        return first;
-    if (first < 0xc2 || first > 0xf4)
-        return 0xfffd;
-    int count = first < 0xe0 ? 1 : first < 0xf0 ? 2 : 3;
-    unsigned int value = first & (0x7f >> (count + 1));
-    for (int i = 0; i < count; ++i)
+    return unit >= 0xd800 && unit <= 0xdfff;
+}
+
+int V_TextPrefixUnits(const doom_char_t* text, int characters)
+{
+    int units = 0;
+    while (text[units] && characters > 0)
     {
-        if ((input[i] & 0xc0) != 0x80)
-            return 0xfffd;
-        value = (value << 6) | (input[i] & 0x3f);
+        if (!V_IsSurrogate(text[units++]))
+            --characters;
     }
-    *cursor += count;
-    if ((count == 2 && value < 0x800) || (count == 3 && value < 0x10000) ||
-        (value >= 0xd800 && value <= 0xdfff) || value > 0x10ffff)
-        return 0xfffd;
-    return value;
+    return units;
 }
 
-int V_TextPrefixBytes(const char* text, int characters)
-{
-    const char* cursor = text;
-    while (*cursor && characters-- > 0)
-        V_NextCodepoint(&cursor);
-    return (int)(cursor - text);
-}
-
-int V_TextLength(const char* text)
+int V_TextLength(const doom_char_t* text)
 {
     int count = 0;
     while (*text)
-    {
-        V_NextCodepoint(&text);
-        ++count;
-    }
+        if (!V_IsSurrogate(*text++))
+            ++count;
     return count;
 }
 
-int V_TextColumns(const char* text, int bytes)
+int V_TextColumns(const doom_char_t* text, int units)
 {
-    const char* end = text + bytes;
+    const doom_char_t* end = text + units;
     int columns = 0;
     while (text < end && *text && *text != '\n')
     {
         int cells;
-        V_FontGlyph(V_NextCodepoint(&text), &cells);
+        doom_char_t unit = *text++;
+        if (V_IsSurrogate(unit))
+            continue;
+        V_FontGlyph(unit, &cells);
         columns += cells;
     }
     return columns;
@@ -153,12 +138,14 @@ static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
                           int channels, const unsigned char* palette)
 {
     const unsigned char ink = 4;
-    const char* text = box->text;
+    const doom_char_t* text = box->text;
     int column = 0;
     int row = 0;
     while (*text && row < box->boxheight)
     {
-        unsigned int codepoint = V_NextCodepoint(&text);
+        unsigned int codepoint = *text++;
+        if (V_IsSurrogate(codepoint))
+            continue;
         if (codepoint == '\n')
         {
             column = 0;

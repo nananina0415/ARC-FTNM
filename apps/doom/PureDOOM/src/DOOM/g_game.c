@@ -20,6 +20,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include "v_text.h"
 #include "doom_config.h"
 
 #include "doomdef.h" 
@@ -763,11 +764,11 @@ void G_Ticker(void)
             if (cmd->forwardmove > TURBOTHRESHOLD
                 && !(gametic & 31) && ((gametic >> 5) & 3) == i)
             {
-                static char turbomessage[80];
-                extern char* player_names[4];
+                static doom_char_t turbomessage[80];
+                extern const doom_char_t* player_names[4];
                 //doom_sprintf(turbomessage, "%s is turbo!", player_names[i]);
-                doom_strcpy(turbomessage, player_names[i]);
-                doom_concat(turbomessage, " is turbo!");
+                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), player_names[i]);
+                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), HUSTR_PLAYER_TURBO_SUFFIX);
                 players[consoleplayer].message = turbomessage;
             }
 
@@ -813,7 +814,7 @@ void G_Ticker(void)
 
                     case BTS_SAVEGAME:
                         if (!savedescription[0])
-                            doom_strcpy(savedescription, "NET GAME");
+                            doom_strcpy(savedescription, NET_SAVE_DESCRIPTION);
                         savegameslot =
                             (players[i].cmd.buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT;
                         gameaction = ga_savegame;

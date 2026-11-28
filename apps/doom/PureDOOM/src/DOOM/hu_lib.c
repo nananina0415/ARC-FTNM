@@ -64,7 +64,7 @@ void HUlib_initTextLine(hu_textline_t* t, int x, int y, patch_t** f, int sc)
 }
 
 
-doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, char ch)
+doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, doom_char_t ch)
 {
     if (t->len == HU_MAXLINELENGTH)
         return false;
@@ -93,8 +93,8 @@ doom_boolean HUlib_delCharFromTextLine(hu_textline_t* t)
 void HUlib_drawTextLine(hu_textline_t* l, doom_boolean drawcursor)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    char line[HU_MAXLINELENGTH + 2];
-    doom_memcpy(line, l->l, l->len);
+    doom_char_t line[HU_MAXLINELENGTH + 2];
+    doom_memcpy(line, l->l, l->len * sizeof(*line));
     int length = l->len;
     if (drawcursor)
         line[length++] = '_';
@@ -210,7 +210,7 @@ void HUlib_addLineToSText(hu_stext_t* s)
 }
 
 
-void HUlib_addMessageToSText(hu_stext_t* s, char* prefix, char* msg)
+void HUlib_addMessageToSText(hu_stext_t* s, const doom_char_t* prefix, const doom_char_t* msg)
 {
     HUlib_addLineToSText(s);
     if (prefix)
@@ -296,7 +296,7 @@ void HUlib_resetIText(hu_itext_t* it)
 }
 
 
-void HUlib_addPrefixToIText(hu_itext_t* it, char* str)
+void HUlib_addPrefixToIText(hu_itext_t* it, const doom_char_t* str)
 {
     while (*str)
         HUlib_addCharToTextLine(&it->l, *(str++));

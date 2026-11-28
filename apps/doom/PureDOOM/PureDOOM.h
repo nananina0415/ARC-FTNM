@@ -77,6 +77,20 @@
 #define DOOM_FLAG_MENU_DARKEN_BG 8
 
 
+#ifdef DOOM_USE_VGA_SIZE
+#ifdef __cplusplus
+typedef char16_t doom_char_t;
+#else
+#include <stdint.h>
+typedef uint_least16_t doom_char_t;
+#endif
+typedef char doom_text_unit_must_be_two_bytes[sizeof(doom_char_t) == 2 ? 1 : -1];
+#define DOOM_TEXT(literal) u##literal
+#else
+typedef char doom_char_t;
+#define DOOM_TEXT(literal) literal
+#endif
+
 #if __cplusplus
 extern "C" {
 #endif
@@ -225,14 +239,14 @@ void doom_force_update(void); // This will run a frame everytime it's called, re
 
 typedef struct
 {
-    const char* text;
+    const doom_char_t* text;
     int xoffset;
     int yoffset;
     int boxwidth;
     int boxheight;
 } doom_textbox_t;
 
-// Copies UTF-8 text for this frame. Offsets are pixels and box sizes are cells.
+// 프레임에 사용할 UTF-16 문자열을 복사한다. 위치는 픽셀, 크기는 글자 칸 단위다.
 void doom_push_textbox(const doom_textbox_t* box);
 #endif
 
@@ -259,8 +273,10 @@ void doom_mouse_move(int delta_x, int delta_y);
 #endif
 
 #endif
-#ifndef __D_ENGLSH__
-#define __D_ENGLSH__
+#ifndef L_ENGLISH_H
+#define L_ENGLISH_H
+
+#ifndef __D_FRENCH__
 
 
 //
@@ -276,265 +292,265 @@ void doom_mouse_move(int delta_x, int delta_y);
 //
 //        M_Menu.C
 //
-#define PRESSKEY "press a key."
-#define PRESSYN "press y or n."
-#define QUITMSG "are you sure you want to\nquit this great game?"
-#define LOADNET "you can't do load while in a net game!\n\n" PRESSKEY
-#define QLOADNET "you can't quickload during a netgame!\n\n" PRESSKEY
-#define QSAVESPOT "you haven't picked a quicksave slot yet!\n\n" PRESSKEY
-#define SAVEDEAD "you can't save if you aren't playing!\n\n" PRESSKEY
-#define QSPROMPT "quicksave over your game named\n\n'%s'?\n\n" PRESSYN
-#define QLPROMPT "do you want to quickload the game named\n\n'%s'?\n\n" PRESSYN
+#define PRESSKEY DOOM_TEXT("press a key.")
+#define PRESSYN DOOM_TEXT("press y or n.")
+#define QUITMSG DOOM_TEXT("are you sure you want to\nquit this great game?")
+#define LOADNET DOOM_TEXT("you can't do load while in a net game!\n\n") PRESSKEY
+#define QLOADNET DOOM_TEXT("you can't quickload during a netgame!\n\n") PRESSKEY
+#define QSAVESPOT DOOM_TEXT("you haven't picked a quicksave slot yet!\n\n") PRESSKEY
+#define SAVEDEAD DOOM_TEXT("you can't save if you aren't playing!\n\n") PRESSKEY
+#define QSPROMPT DOOM_TEXT("quicksave over your game named\n\n'%s'?\n\n") PRESSYN
+#define QLPROMPT DOOM_TEXT("do you want to quickload the game named\n\n'%s'?\n\n") PRESSYN
 
-#define QSPROMPT_1 "quicksave over your game named\n\n'"
-#define QSPROMPT_2 "'?\n\n" PRESSYN
-#define QLPROMPT_1 "do you want to quickload the game named\n\n'%s"
-#define QLPROMPT_2 "'?\n\n" PRESSYN
+#define QSPROMPT_1 DOOM_TEXT("quicksave over your game named\n\n'")
+#define QSPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
+#define QLPROMPT_1 DOOM_TEXT("do you want to quickload the game named\n\n'%s")
+#define QLPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
 
 #define NEWGAME \
-"you can't start a new game\n"\
-"while in a network game.\n\n" PRESSKEY
+DOOM_TEXT("you can't start a new game\n")\
+DOOM_TEXT("while in a network game.\n\n") PRESSKEY
 
 #define NIGHTMARE \
-"are you sure? this skill level\n"\
-"isn't even remotely fair.\n\n" PRESSYN
+DOOM_TEXT("are you sure? this skill level\n")\
+DOOM_TEXT("isn't even remotely fair.\n\n") PRESSYN
 
 #define SWSTRING \
-"this is the shareware version of doom.\n\n"\
-"you need to order the entire trilogy.\n\n" PRESSKEY
+DOOM_TEXT("this is the shareware version of doom.\n\n")\
+DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
 
-#define MSGOFF "Messages OFF"
-#define MSGON "Messages ON"
-#define CROSSOFF "Crosshair OFF"
-#define CROSSON "Crosshair ON"
-#define ALWAYSRUNOFF "Always run OFF"
-#define ALWAYSRUNON "Always run ON"
-#define NETEND "you can't end a netgame!\n\n" PRESSKEY
-#define ENDGAME "are you sure you want to end the game?\n\n" PRESSYN
+#define MSGOFF DOOM_TEXT("Messages OFF")
+#define MSGON DOOM_TEXT("Messages ON")
+#define CROSSOFF DOOM_TEXT("Crosshair OFF")
+#define CROSSON DOOM_TEXT("Crosshair ON")
+#define ALWAYSRUNOFF DOOM_TEXT("Always run OFF")
+#define ALWAYSRUNON DOOM_TEXT("Always run ON")
+#define NETEND DOOM_TEXT("you can't end a netgame!\n\n") PRESSKEY
+#define ENDGAME DOOM_TEXT("are you sure you want to end the game?\n\n") PRESSYN
 
-#define DOSY "(press y to quit)"
+#define DOSY DOOM_TEXT("(press y to quit)")
 
-#define DETAILHI "High detail"
-#define DETAILLO "Low detail"
-#define GAMMALVL0 "Gamma correction OFF"
-#define GAMMALVL1 "Gamma correction level 1"
-#define GAMMALVL2 "Gamma correction level 2"
-#define GAMMALVL3 "Gamma correction level 3"
-#define GAMMALVL4 "Gamma correction level 4"
-#define EMPTYSTRING "empty slot"
+#define DETAILHI DOOM_TEXT("High detail")
+#define DETAILLO DOOM_TEXT("Low detail")
+#define GAMMALVL0 DOOM_TEXT("Gamma correction OFF")
+#define GAMMALVL1 DOOM_TEXT("Gamma correction level 1")
+#define GAMMALVL2 DOOM_TEXT("Gamma correction level 2")
+#define GAMMALVL3 DOOM_TEXT("Gamma correction level 3")
+#define GAMMALVL4 DOOM_TEXT("Gamma correction level 4")
+#define EMPTYSTRING DOOM_TEXT("empty slot")
 
 //
 // P_inter.C
 //
-#define GOTARMOR    "Picked up the armor."
-#define GOTMEGA     "Picked up the MegaArmor!"
-#define GOTHTHBONUS "Picked up a health bonus."
-#define GOTARMBONUS "Picked up an armor bonus."
-#define GOTSTIM     "Picked up a stimpack."
-#define GOTMEDINEED "Picked up a medikit that you REALLY need!"
-#define GOTMEDIKIT  "Picked up a medikit."
-#define GOTSUPER    "Supercharge!"
+#define GOTARMOR    DOOM_TEXT("Picked up the armor.")
+#define GOTMEGA     DOOM_TEXT("Picked up the MegaArmor!")
+#define GOTHTHBONUS DOOM_TEXT("Picked up a health bonus.")
+#define GOTARMBONUS DOOM_TEXT("Picked up an armor bonus.")
+#define GOTSTIM     DOOM_TEXT("Picked up a stimpack.")
+#define GOTMEDINEED DOOM_TEXT("Picked up a medikit that you REALLY need!")
+#define GOTMEDIKIT  DOOM_TEXT("Picked up a medikit.")
+#define GOTSUPER    DOOM_TEXT("Supercharge!")
 
-#define GOTBLUECARD "Picked up a blue keycard."
-#define GOTYELWCARD "Picked up a yellow keycard."
-#define GOTREDCARD  "Picked up a red keycard."
-#define GOTBLUESKUL "Picked up a blue skull key."
-#define GOTYELWSKUL "Picked up a yellow skull key."
-#define GOTREDSKULL "Picked up a red skull key."
+#define GOTBLUECARD DOOM_TEXT("Picked up a blue keycard.")
+#define GOTYELWCARD DOOM_TEXT("Picked up a yellow keycard.")
+#define GOTREDCARD  DOOM_TEXT("Picked up a red keycard.")
+#define GOTBLUESKUL DOOM_TEXT("Picked up a blue skull key.")
+#define GOTYELWSKUL DOOM_TEXT("Picked up a yellow skull key.")
+#define GOTREDSKULL DOOM_TEXT("Picked up a red skull key.")
 
-#define GOTINVUL    "Invulnerability!"
-#define GOTBERSERK  "Berserk!"
-#define GOTINVIS    "Partial Invisibility"
-#define GOTSUIT     "Radiation Shielding Suit"
-#define GOTMAP      "Computer Area Map"
-#define GOTVISOR    "Light Amplification Visor"
-#define GOTMSPHERE  "MegaSphere!"
+#define GOTINVUL    DOOM_TEXT("Invulnerability!")
+#define GOTBERSERK  DOOM_TEXT("Berserk!")
+#define GOTINVIS    DOOM_TEXT("Partial Invisibility")
+#define GOTSUIT     DOOM_TEXT("Radiation Shielding Suit")
+#define GOTMAP      DOOM_TEXT("Computer Area Map")
+#define GOTVISOR    DOOM_TEXT("Light Amplification Visor")
+#define GOTMSPHERE  DOOM_TEXT("MegaSphere!")
 
-#define GOTCLIP     "Picked up a clip."
-#define GOTCLIPBOX  "Picked up a box of bullets."
-#define GOTROCKET   "Picked up a rocket."
-#define GOTROCKBOX  "Picked up a box of rockets."
-#define GOTCELL     "Picked up an energy cell."
-#define GOTCELLBOX  "Picked up an energy cell pack."
-#define GOTSHELLS   "Picked up 4 shotgun shells."
-#define GOTSHELLBOX "Picked up a box of shotgun shells."
-#define GOTBACKPACK "Picked up a backpack full of ammo!"
+#define GOTCLIP     DOOM_TEXT("Picked up a clip.")
+#define GOTCLIPBOX  DOOM_TEXT("Picked up a box of bullets.")
+#define GOTROCKET   DOOM_TEXT("Picked up a rocket.")
+#define GOTROCKBOX  DOOM_TEXT("Picked up a box of rockets.")
+#define GOTCELL     DOOM_TEXT("Picked up an energy cell.")
+#define GOTCELLBOX  DOOM_TEXT("Picked up an energy cell pack.")
+#define GOTSHELLS   DOOM_TEXT("Picked up 4 shotgun shells.")
+#define GOTSHELLBOX DOOM_TEXT("Picked up a box of shotgun shells.")
+#define GOTBACKPACK DOOM_TEXT("Picked up a backpack full of ammo!")
 
-#define GOTBFG9000  "You got the BFG9000!  Oh, yes."
-#define GOTCHAINGUN "You got the chaingun!"
-#define GOTCHAINSAW "A chainsaw!  Find some meat!"
-#define GOTLAUNCHER "You got the rocket launcher!"
-#define GOTPLASMA   "You got the plasma gun!"
-#define GOTSHOTGUN  "You got the shotgun!"
-#define GOTSHOTGUN2 "You got the super shotgun!"
+#define GOTBFG9000  DOOM_TEXT("You got the BFG9000!  Oh, yes.")
+#define GOTCHAINGUN DOOM_TEXT("You got the chaingun!")
+#define GOTCHAINSAW DOOM_TEXT("A chainsaw!  Find some meat!")
+#define GOTLAUNCHER DOOM_TEXT("You got the rocket launcher!")
+#define GOTPLASMA   DOOM_TEXT("You got the plasma gun!")
+#define GOTSHOTGUN  DOOM_TEXT("You got the shotgun!")
+#define GOTSHOTGUN2 DOOM_TEXT("You got the super shotgun!")
 
 //
 // P_Doors.C
 //
-#define PD_BLUEO    "You need a blue key to activate this object"
-#define PD_REDO     "You need a red key to activate this object"
-#define PD_YELLOWO  "You need a yellow key to activate this object"
-#define PD_BLUEK    "You need a blue key to open this door"
-#define PD_REDK     "You need a red key to open this door"
-#define PD_YELLOWK  "You need a yellow key to open this door"
+#define PD_BLUEO    DOOM_TEXT("You need a blue key to activate this object")
+#define PD_REDO     DOOM_TEXT("You need a red key to activate this object")
+#define PD_YELLOWO  DOOM_TEXT("You need a yellow key to activate this object")
+#define PD_BLUEK    DOOM_TEXT("You need a blue key to open this door")
+#define PD_REDK     DOOM_TEXT("You need a red key to open this door")
+#define PD_YELLOWK  DOOM_TEXT("You need a yellow key to open this door")
 
 //
 // G_game.C
 //
-#define GGSAVED     "game saved."
+#define GGSAVED     DOOM_TEXT("game saved.")
 
 //
 // HU_stuff.C
 //
-#define HUSTR_MSGU "[Message unsent]"
+#define HUSTR_MSGU DOOM_TEXT("[Message unsent]")
 
-#define HUSTR_E1M1 "E1M1: Hangar"
-#define HUSTR_E1M2 "E1M2: Nuclear Plant"
-#define HUSTR_E1M3 "E1M3: Toxin Refinery"
-#define HUSTR_E1M4 "E1M4: Command Control"
-#define HUSTR_E1M5 "E1M5: Phobos Lab"
-#define HUSTR_E1M6 "E1M6: Central Processing"
-#define HUSTR_E1M7 "E1M7: Computer Station"
-#define HUSTR_E1M8 "E1M8: Phobos Anomaly"
-#define HUSTR_E1M9 "E1M9: Military Base"
+#define HUSTR_E1M1 DOOM_TEXT("E1M1: Hangar")
+#define HUSTR_E1M2 DOOM_TEXT("E1M2: Nuclear Plant")
+#define HUSTR_E1M3 DOOM_TEXT("E1M3: Toxin Refinery")
+#define HUSTR_E1M4 DOOM_TEXT("E1M4: Command Control")
+#define HUSTR_E1M5 DOOM_TEXT("E1M5: Phobos Lab")
+#define HUSTR_E1M6 DOOM_TEXT("E1M6: Central Processing")
+#define HUSTR_E1M7 DOOM_TEXT("E1M7: Computer Station")
+#define HUSTR_E1M8 DOOM_TEXT("E1M8: Phobos Anomaly")
+#define HUSTR_E1M9 DOOM_TEXT("E1M9: Military Base")
 
-#define HUSTR_E2M1 "E2M1: Deimos Anomaly"
-#define HUSTR_E2M2 "E2M2: Containment Area"
-#define HUSTR_E2M3 "E2M3: Refinery"
-#define HUSTR_E2M4 "E2M4: Deimos Lab"
-#define HUSTR_E2M5 "E2M5: Command Center"
-#define HUSTR_E2M6 "E2M6: Halls of the Damned"
-#define HUSTR_E2M7 "E2M7: Spawning Vats"
-#define HUSTR_E2M8 "E2M8: Tower of Babel"
-#define HUSTR_E2M9 "E2M9: Fortress of Mystery"
+#define HUSTR_E2M1 DOOM_TEXT("E2M1: Deimos Anomaly")
+#define HUSTR_E2M2 DOOM_TEXT("E2M2: Containment Area")
+#define HUSTR_E2M3 DOOM_TEXT("E2M3: Refinery")
+#define HUSTR_E2M4 DOOM_TEXT("E2M4: Deimos Lab")
+#define HUSTR_E2M5 DOOM_TEXT("E2M5: Command Center")
+#define HUSTR_E2M6 DOOM_TEXT("E2M6: Halls of the Damned")
+#define HUSTR_E2M7 DOOM_TEXT("E2M7: Spawning Vats")
+#define HUSTR_E2M8 DOOM_TEXT("E2M8: Tower of Babel")
+#define HUSTR_E2M9 DOOM_TEXT("E2M9: Fortress of Mystery")
 
-#define HUSTR_E3M1 "E3M1: Hell Keep"
-#define HUSTR_E3M2 "E3M2: Slough of Despair"
-#define HUSTR_E3M3 "E3M3: Pandemonium"
-#define HUSTR_E3M4 "E3M4: House of Pain"
-#define HUSTR_E3M5 "E3M5: Unholy Cathedral"
-#define HUSTR_E3M6 "E3M6: Mt. Erebus"
-#define HUSTR_E3M7 "E3M7: Limbo"
-#define HUSTR_E3M8 "E3M8: Dis"
-#define HUSTR_E3M9 "E3M9: Warrens"
+#define HUSTR_E3M1 DOOM_TEXT("E3M1: Hell Keep")
+#define HUSTR_E3M2 DOOM_TEXT("E3M2: Slough of Despair")
+#define HUSTR_E3M3 DOOM_TEXT("E3M3: Pandemonium")
+#define HUSTR_E3M4 DOOM_TEXT("E3M4: House of Pain")
+#define HUSTR_E3M5 DOOM_TEXT("E3M5: Unholy Cathedral")
+#define HUSTR_E3M6 DOOM_TEXT("E3M6: Mt. Erebus")
+#define HUSTR_E3M7 DOOM_TEXT("E3M7: Limbo")
+#define HUSTR_E3M8 DOOM_TEXT("E3M8: Dis")
+#define HUSTR_E3M9 DOOM_TEXT("E3M9: Warrens")
 
-#define HUSTR_E4M1 "E4M1: Hell Beneath"
-#define HUSTR_E4M2 "E4M2: Perfect Hatred"
-#define HUSTR_E4M3 "E4M3: Sever The Wicked"
-#define HUSTR_E4M4 "E4M4: Unruly Evil"
-#define HUSTR_E4M5 "E4M5: They Will Repent"
-#define HUSTR_E4M6 "E4M6: Against Thee Wickedly"
-#define HUSTR_E4M7 "E4M7: And Hell Followed"
-#define HUSTR_E4M8 "E4M8: Unto The Cruel"
-#define HUSTR_E4M9 "E4M9: Fear"
+#define HUSTR_E4M1 DOOM_TEXT("E4M1: Hell Beneath")
+#define HUSTR_E4M2 DOOM_TEXT("E4M2: Perfect Hatred")
+#define HUSTR_E4M3 DOOM_TEXT("E4M3: Sever The Wicked")
+#define HUSTR_E4M4 DOOM_TEXT("E4M4: Unruly Evil")
+#define HUSTR_E4M5 DOOM_TEXT("E4M5: They Will Repent")
+#define HUSTR_E4M6 DOOM_TEXT("E4M6: Against Thee Wickedly")
+#define HUSTR_E4M7 DOOM_TEXT("E4M7: And Hell Followed")
+#define HUSTR_E4M8 DOOM_TEXT("E4M8: Unto The Cruel")
+#define HUSTR_E4M9 DOOM_TEXT("E4M9: Fear")
 
-#define HUSTR_1 "level 1: entryway"
-#define HUSTR_2 "level 2: underhalls"
-#define HUSTR_3 "level 3: the gantlet"
-#define HUSTR_4 "level 4: the focus"
-#define HUSTR_5 "level 5: the waste tunnels"
-#define HUSTR_6 "level 6: the crusher"
-#define HUSTR_7 "level 7: dead simple"
-#define HUSTR_8 "level 8: tricks and traps"
-#define HUSTR_9 "level 9: the pit"
-#define HUSTR_10 "level 10: refueling base"
-#define HUSTR_11 "level 11: 'o' of destruction!"
+#define HUSTR_1 DOOM_TEXT("level 1: entryway")
+#define HUSTR_2 DOOM_TEXT("level 2: underhalls")
+#define HUSTR_3 DOOM_TEXT("level 3: the gantlet")
+#define HUSTR_4 DOOM_TEXT("level 4: the focus")
+#define HUSTR_5 DOOM_TEXT("level 5: the waste tunnels")
+#define HUSTR_6 DOOM_TEXT("level 6: the crusher")
+#define HUSTR_7 DOOM_TEXT("level 7: dead simple")
+#define HUSTR_8 DOOM_TEXT("level 8: tricks and traps")
+#define HUSTR_9 DOOM_TEXT("level 9: the pit")
+#define HUSTR_10 DOOM_TEXT("level 10: refueling base")
+#define HUSTR_11 DOOM_TEXT("level 11: 'o' of destruction!")
 
-#define HUSTR_12 "level 12: the factory"
-#define HUSTR_13 "level 13: downtown"
-#define HUSTR_14 "level 14: the inmost dens"
-#define HUSTR_15 "level 15: industrial zone"
-#define HUSTR_16 "level 16: suburbs"
-#define HUSTR_17 "level 17: tenements"
-#define HUSTR_18 "level 18: the courtyard"
-#define HUSTR_19 "level 19: the citadel"
-#define HUSTR_20 "level 20: gotcha!"
+#define HUSTR_12 DOOM_TEXT("level 12: the factory")
+#define HUSTR_13 DOOM_TEXT("level 13: downtown")
+#define HUSTR_14 DOOM_TEXT("level 14: the inmost dens")
+#define HUSTR_15 DOOM_TEXT("level 15: industrial zone")
+#define HUSTR_16 DOOM_TEXT("level 16: suburbs")
+#define HUSTR_17 DOOM_TEXT("level 17: tenements")
+#define HUSTR_18 DOOM_TEXT("level 18: the courtyard")
+#define HUSTR_19 DOOM_TEXT("level 19: the citadel")
+#define HUSTR_20 DOOM_TEXT("level 20: gotcha!")
 
-#define HUSTR_21 "level 21: nirvana"
-#define HUSTR_22 "level 22: the catacombs"
-#define HUSTR_23 "level 23: barrels o' fun"
-#define HUSTR_24 "level 24: the chasm"
-#define HUSTR_25 "level 25: bloodfalls"
-#define HUSTR_26 "level 26: the abandoned mines"
-#define HUSTR_27 "level 27: monster condo"
-#define HUSTR_28 "level 28: the spirit world"
-#define HUSTR_29 "level 29: the living end"
-#define HUSTR_30 "level 30: icon of sin"
+#define HUSTR_21 DOOM_TEXT("level 21: nirvana")
+#define HUSTR_22 DOOM_TEXT("level 22: the catacombs")
+#define HUSTR_23 DOOM_TEXT("level 23: barrels o' fun")
+#define HUSTR_24 DOOM_TEXT("level 24: the chasm")
+#define HUSTR_25 DOOM_TEXT("level 25: bloodfalls")
+#define HUSTR_26 DOOM_TEXT("level 26: the abandoned mines")
+#define HUSTR_27 DOOM_TEXT("level 27: monster condo")
+#define HUSTR_28 DOOM_TEXT("level 28: the spirit world")
+#define HUSTR_29 DOOM_TEXT("level 29: the living end")
+#define HUSTR_30 DOOM_TEXT("level 30: icon of sin")
 
-#define HUSTR_31 "level 31: wolfenstein"
-#define HUSTR_32 "level 32: grosse"
+#define HUSTR_31 DOOM_TEXT("level 31: wolfenstein")
+#define HUSTR_32 DOOM_TEXT("level 32: grosse")
 
-#define PHUSTR_1 "level 1: congo"
-#define PHUSTR_2 "level 2: well of souls"
-#define PHUSTR_3 "level 3: aztec"
-#define PHUSTR_4 "level 4: caged"
-#define PHUSTR_5 "level 5: ghost town"
-#define PHUSTR_6 "level 6: baron's lair"
-#define PHUSTR_7 "level 7: caughtyard"
-#define PHUSTR_8 "level 8: realm"
-#define PHUSTR_9 "level 9: abattoire"
-#define PHUSTR_10 "level 10: onslaught"
-#define PHUSTR_11 "level 11: hunted"
+#define PHUSTR_1 DOOM_TEXT("level 1: congo")
+#define PHUSTR_2 DOOM_TEXT("level 2: well of souls")
+#define PHUSTR_3 DOOM_TEXT("level 3: aztec")
+#define PHUSTR_4 DOOM_TEXT("level 4: caged")
+#define PHUSTR_5 DOOM_TEXT("level 5: ghost town")
+#define PHUSTR_6 DOOM_TEXT("level 6: baron's lair")
+#define PHUSTR_7 DOOM_TEXT("level 7: caughtyard")
+#define PHUSTR_8 DOOM_TEXT("level 8: realm")
+#define PHUSTR_9 DOOM_TEXT("level 9: abattoire")
+#define PHUSTR_10 DOOM_TEXT("level 10: onslaught")
+#define PHUSTR_11 DOOM_TEXT("level 11: hunted")
 
-#define PHUSTR_12 "level 12: speed"
-#define PHUSTR_13 "level 13: the crypt"
-#define PHUSTR_14 "level 14: genesis"
-#define PHUSTR_15 "level 15: the twilight"
-#define PHUSTR_16 "level 16: the omen"
-#define PHUSTR_17 "level 17: compound"
-#define PHUSTR_18 "level 18: neurosphere"
-#define PHUSTR_19 "level 19: nme"
-#define PHUSTR_20 "level 20: the death domain"
+#define PHUSTR_12 DOOM_TEXT("level 12: speed")
+#define PHUSTR_13 DOOM_TEXT("level 13: the crypt")
+#define PHUSTR_14 DOOM_TEXT("level 14: genesis")
+#define PHUSTR_15 DOOM_TEXT("level 15: the twilight")
+#define PHUSTR_16 DOOM_TEXT("level 16: the omen")
+#define PHUSTR_17 DOOM_TEXT("level 17: compound")
+#define PHUSTR_18 DOOM_TEXT("level 18: neurosphere")
+#define PHUSTR_19 DOOM_TEXT("level 19: nme")
+#define PHUSTR_20 DOOM_TEXT("level 20: the death domain")
 
-#define PHUSTR_21 "level 21: slayer"
-#define PHUSTR_22 "level 22: impossible mission"
-#define PHUSTR_23 "level 23: tombstone"
-#define PHUSTR_24 "level 24: the final frontier"
-#define PHUSTR_25 "level 25: the temple of darkness"
-#define PHUSTR_26 "level 26: bunker"
-#define PHUSTR_27 "level 27: anti-christ"
-#define PHUSTR_28 "level 28: the sewers"
-#define PHUSTR_29 "level 29: odyssey of noises"
-#define PHUSTR_30 "level 30: the gateway of hell"
+#define PHUSTR_21 DOOM_TEXT("level 21: slayer")
+#define PHUSTR_22 DOOM_TEXT("level 22: impossible mission")
+#define PHUSTR_23 DOOM_TEXT("level 23: tombstone")
+#define PHUSTR_24 DOOM_TEXT("level 24: the final frontier")
+#define PHUSTR_25 DOOM_TEXT("level 25: the temple of darkness")
+#define PHUSTR_26 DOOM_TEXT("level 26: bunker")
+#define PHUSTR_27 DOOM_TEXT("level 27: anti-christ")
+#define PHUSTR_28 DOOM_TEXT("level 28: the sewers")
+#define PHUSTR_29 DOOM_TEXT("level 29: odyssey of noises")
+#define PHUSTR_30 DOOM_TEXT("level 30: the gateway of hell")
 
-#define PHUSTR_31 "level 31: cyberden"
-#define PHUSTR_32 "level 32: go 2 it"
+#define PHUSTR_31 DOOM_TEXT("level 31: cyberden")
+#define PHUSTR_32 DOOM_TEXT("level 32: go 2 it")
 
-#define THUSTR_1 "level 1: system control"
-#define THUSTR_2 "level 2: human bbq"
-#define THUSTR_3 "level 3: power control"
-#define THUSTR_4 "level 4: wormhole"
-#define THUSTR_5 "level 5: hanger"
-#define THUSTR_6 "level 6: open season"
-#define THUSTR_7 "level 7: prison"
-#define THUSTR_8 "level 8: metal"
-#define THUSTR_9 "level 9: stronghold"
-#define THUSTR_10 "level 10: redemption"
-#define THUSTR_11 "level 11: storage facility"
+#define THUSTR_1 DOOM_TEXT("level 1: system control")
+#define THUSTR_2 DOOM_TEXT("level 2: human bbq")
+#define THUSTR_3 DOOM_TEXT("level 3: power control")
+#define THUSTR_4 DOOM_TEXT("level 4: wormhole")
+#define THUSTR_5 DOOM_TEXT("level 5: hanger")
+#define THUSTR_6 DOOM_TEXT("level 6: open season")
+#define THUSTR_7 DOOM_TEXT("level 7: prison")
+#define THUSTR_8 DOOM_TEXT("level 8: metal")
+#define THUSTR_9 DOOM_TEXT("level 9: stronghold")
+#define THUSTR_10 DOOM_TEXT("level 10: redemption")
+#define THUSTR_11 DOOM_TEXT("level 11: storage facility")
 
-#define THUSTR_12 "level 12: crater"
-#define THUSTR_13 "level 13: nukage processing"
-#define THUSTR_14 "level 14: steel works"
-#define THUSTR_15 "level 15: dead zone"
-#define THUSTR_16 "level 16: deepest reaches"
-#define THUSTR_17 "level 17: processing area"
-#define THUSTR_18 "level 18: mill"
-#define THUSTR_19 "level 19: shipping/respawning"
-#define THUSTR_20 "level 20: central processing"
+#define THUSTR_12 DOOM_TEXT("level 12: crater")
+#define THUSTR_13 DOOM_TEXT("level 13: nukage processing")
+#define THUSTR_14 DOOM_TEXT("level 14: steel works")
+#define THUSTR_15 DOOM_TEXT("level 15: dead zone")
+#define THUSTR_16 DOOM_TEXT("level 16: deepest reaches")
+#define THUSTR_17 DOOM_TEXT("level 17: processing area")
+#define THUSTR_18 DOOM_TEXT("level 18: mill")
+#define THUSTR_19 DOOM_TEXT("level 19: shipping/respawning")
+#define THUSTR_20 DOOM_TEXT("level 20: central processing")
 
-#define THUSTR_21 "level 21: administration center"
-#define THUSTR_22 "level 22: habitat"
-#define THUSTR_23 "level 23: lunar mining project"
-#define THUSTR_24 "level 24: quarry"
-#define THUSTR_25 "level 25: baron's den"
-#define THUSTR_26 "level 26: ballistyx"
-#define THUSTR_27 "level 27: mount pain"
-#define THUSTR_28 "level 28: heck"
-#define THUSTR_29 "level 29: river styx"
-#define THUSTR_30 "level 30: last call"
+#define THUSTR_21 DOOM_TEXT("level 21: administration center")
+#define THUSTR_22 DOOM_TEXT("level 22: habitat")
+#define THUSTR_23 DOOM_TEXT("level 23: lunar mining project")
+#define THUSTR_24 DOOM_TEXT("level 24: quarry")
+#define THUSTR_25 DOOM_TEXT("level 25: baron's den")
+#define THUSTR_26 DOOM_TEXT("level 26: ballistyx")
+#define THUSTR_27 DOOM_TEXT("level 27: mount pain")
+#define THUSTR_28 DOOM_TEXT("level 28: heck")
+#define THUSTR_29 DOOM_TEXT("level 29: river styx")
+#define THUSTR_30 DOOM_TEXT("level 30: last call")
 
-#define THUSTR_31 "level 31: pharaoh"
-#define THUSTR_32 "level 32: caribbean"
+#define THUSTR_31 DOOM_TEXT("level 31: pharaoh")
+#define THUSTR_32 DOOM_TEXT("level 32: caribbean")
 
 #define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
 #define HUSTR_CHATMACRO2 "I'm OK."
@@ -547,21 +563,21 @@ void doom_mouse_move(int delta_x, int delta_y);
 #define HUSTR_CHATMACRO9 "Yes"
 #define HUSTR_CHATMACRO0 "No"
 
-#define HUSTR_TALKTOSELF1 "You mumble to yourself"
-#define HUSTR_TALKTOSELF2 "Who's there?"
-#define HUSTR_TALKTOSELF3 "You scare yourself"
-#define HUSTR_TALKTOSELF4 "You start to rave"
-#define HUSTR_TALKTOSELF5 "You've lost it..."
+#define HUSTR_TALKTOSELF1 DOOM_TEXT("You mumble to yourself")
+#define HUSTR_TALKTOSELF2 DOOM_TEXT("Who's there?")
+#define HUSTR_TALKTOSELF3 DOOM_TEXT("You scare yourself")
+#define HUSTR_TALKTOSELF4 DOOM_TEXT("You start to rave")
+#define HUSTR_TALKTOSELF5 DOOM_TEXT("You've lost it...")
 
-#define HUSTR_MESSAGESENT "[Message Sent]"
+#define HUSTR_MESSAGESENT DOOM_TEXT("[Message Sent]")
 
 // The following should NOT be changed unless it seems
 // just AWFULLY necessary
 
-#define HUSTR_PLRGREEN  "Green: "
-#define HUSTR_PLRINDIGO "Indigo: "
-#define HUSTR_PLRBROWN  "Brown: "
-#define HUSTR_PLRRED    "Red: "
+#define HUSTR_PLRGREEN  DOOM_TEXT("Green: ")
+#define HUSTR_PLRINDIGO DOOM_TEXT("Indigo: ")
+#define HUSTR_PLRBROWN  DOOM_TEXT("Brown: ")
+#define HUSTR_PLRRED    DOOM_TEXT("Red: ")
 
 #define HUSTR_KEYGREEN  'g'
 #define HUSTR_KEYINDIGO 'i'
@@ -572,362 +588,441 @@ void doom_mouse_move(int delta_x, int delta_y);
 // AM_map.C
 //
 
-#define AMSTR_FOLLOWON  "Follow Mode ON"
-#define AMSTR_FOLLOWOFF "Follow Mode OFF"
+#define AMSTR_FOLLOWON  DOOM_TEXT("Follow Mode ON")
+#define AMSTR_FOLLOWOFF DOOM_TEXT("Follow Mode OFF")
 
-#define AMSTR_GRIDON    "Grid ON"
-#define AMSTR_GRIDOFF   "Grid OFF"
+#define AMSTR_GRIDON    DOOM_TEXT("Grid ON")
+#define AMSTR_GRIDOFF   DOOM_TEXT("Grid OFF")
 
-#define AMSTR_MARKEDSPOT    "Marked Spot"
-#define AMSTR_MARKSCLEARED  "All Marks Cleared"
+#define AMSTR_MARKEDSPOT    DOOM_TEXT("Marked Spot")
+#define AMSTR_MARKSCLEARED  DOOM_TEXT("All Marks Cleared")
 
 //
 // ST_stuff.C
 //
 
-#define STSTR_MUS       "Music Change"
-#define STSTR_NOMUS     "IMPOSSIBLE SELECTION"
-#define STSTR_DQDON     "Degreelessness Mode On"
-#define STSTR_DQDOFF    "Degreelessness Mode Off"
+#define STSTR_MUS       DOOM_TEXT("Music Change")
+#define STSTR_NOMUS     DOOM_TEXT("IMPOSSIBLE SELECTION")
+#define STSTR_DQDON     DOOM_TEXT("Degreelessness Mode On")
+#define STSTR_DQDOFF    DOOM_TEXT("Degreelessness Mode Off")
 
-#define STSTR_KFAADDED  "Very Happy Ammo Added"
-#define STSTR_FAADDED   "Ammo (no keys) Added"
+#define STSTR_KFAADDED  DOOM_TEXT("Very Happy Ammo Added")
+#define STSTR_FAADDED   DOOM_TEXT("Ammo (no keys) Added")
 
-#define STSTR_NCON      "No Clipping Mode ON"
-#define STSTR_NCOFF     "No Clipping Mode OFF"
+#define STSTR_NCON      DOOM_TEXT("No Clipping Mode ON")
+#define STSTR_NCOFF     DOOM_TEXT("No Clipping Mode OFF")
 
-#define STSTR_BEHOLD    "inVuln, Str, Inviso, Rad, Allmap, or Lite-amp"
-#define STSTR_BEHOLDX   "Power-up Toggled"
+#define STSTR_BEHOLD    DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp")
+#define STSTR_BEHOLDX   DOOM_TEXT("Power-up Toggled")
 
-#define STSTR_CHOPPERS  "... doesn't suck - GM"
-#define STSTR_CLEV      "Changing Level..."
+#define STSTR_CHOPPERS  DOOM_TEXT("... doesn't suck - GM")
+#define STSTR_CLEV      DOOM_TEXT("Changing Level...")
 
 //
 // F_Finale.C
 //
 #define E1TEXT \
-"Once you beat the big badasses and\n"\
-"clean out the moon base you're supposed\n"\
-"to win, aren't you? Aren't you? Where's\n"\
-"your fat reward and ticket home? What\n"\
-"the hell is this? It's not supposed to\n"\
-"end this way!\n"\
-"\n" \
-"It stinks like rotten meat, but looks\n"\
-"like the lost Deimos base.  Looks like\n"\
-"you're stuck on The Shores of Hell.\n"\
-"The only way out is through.\n"\
-"\n"\
-"To continue the DOOM experience, play\n"\
-"The Shores of Hell and its amazing\n"\
-"sequel, Inferno!\n"
+DOOM_TEXT("Once you beat the big badasses and\n")\
+DOOM_TEXT("clean out the moon base you're supposed\n")\
+DOOM_TEXT("to win, aren't you? Aren't you? Where's\n")\
+DOOM_TEXT("your fat reward and ticket home? What\n")\
+DOOM_TEXT("the hell is this? It's not supposed to\n")\
+DOOM_TEXT("end this way!\n")\
+DOOM_TEXT("\n") \
+DOOM_TEXT("It stinks like rotten meat, but looks\n")\
+DOOM_TEXT("like the lost Deimos base.  Looks like\n")\
+DOOM_TEXT("you're stuck on The Shores of Hell.\n")\
+DOOM_TEXT("The only way out is through.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("To continue the DOOM experience, play\n")\
+DOOM_TEXT("The Shores of Hell and its amazing\n")\
+DOOM_TEXT("sequel, Inferno!\n")
 
 
 #define E2TEXT \
-"You've done it! The hideous cyber-\n"\
-"demon lord that ruled the lost Deimos\n"\
-"moon base has been slain and you\n"\
-"are triumphant! But ... where are\n"\
-"you? You clamber to the edge of the\n"\
-"moon and look down to see the awful\n"\
-"truth.\n" \
-"\n"\
-"Deimos floats above Hell itself!\n"\
-"You've never heard of anyone escaping\n"\
-"from Hell, but you'll make the bastards\n"\
-"sorry they ever heard of you! Quickly,\n"\
-"you rappel down to  the surface of\n"\
-"Hell.\n"\
-"\n" \
-"Now, it's on to the final chapter of\n"\
-"DOOM! -- Inferno."
+DOOM_TEXT("You've done it! The hideous cyber-\n")\
+DOOM_TEXT("demon lord that ruled the lost Deimos\n")\
+DOOM_TEXT("moon base has been slain and you\n")\
+DOOM_TEXT("are triumphant! But ... where are\n")\
+DOOM_TEXT("you? You clamber to the edge of the\n")\
+DOOM_TEXT("moon and look down to see the awful\n")\
+DOOM_TEXT("truth.\n") \
+DOOM_TEXT("\n")\
+DOOM_TEXT("Deimos floats above Hell itself!\n")\
+DOOM_TEXT("You've never heard of anyone escaping\n")\
+DOOM_TEXT("from Hell, but you'll make the bastards\n")\
+DOOM_TEXT("sorry they ever heard of you! Quickly,\n")\
+DOOM_TEXT("you rappel down to  the surface of\n")\
+DOOM_TEXT("Hell.\n")\
+DOOM_TEXT("\n") \
+DOOM_TEXT("Now, it's on to the final chapter of\n")\
+DOOM_TEXT("DOOM! -- Inferno.")
 
 
 #define E3TEXT \
-"The loathsome spiderdemon that\n"\
-"masterminded the invasion of the moon\n"\
-"bases and caused so much death has had\n"\
-"its ass kicked for all time.\n"\
-"\n"\
-"A hidden doorway opens and you enter.\n"\
-"You've proven too tough for Hell to\n"\
-"contain, and now Hell at last plays\n"\
-"fair -- for you emerge from the door\n"\
-"to see the green fields of Earth!\n"\
-"Home at last.\n" \
-"\n"\
-"You wonder what's been happening on\n"\
-"Earth while you were battling evil\n"\
-"unleashed. It's good that no Hell-\n"\
-"spawn could have come through that\n"\
-"door with you ..."
+DOOM_TEXT("The loathsome spiderdemon that\n")\
+DOOM_TEXT("masterminded the invasion of the moon\n")\
+DOOM_TEXT("bases and caused so much death has had\n")\
+DOOM_TEXT("its ass kicked for all time.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("A hidden doorway opens and you enter.\n")\
+DOOM_TEXT("You've proven too tough for Hell to\n")\
+DOOM_TEXT("contain, and now Hell at last plays\n")\
+DOOM_TEXT("fair -- for you emerge from the door\n")\
+DOOM_TEXT("to see the green fields of Earth!\n")\
+DOOM_TEXT("Home at last.\n") \
+DOOM_TEXT("\n")\
+DOOM_TEXT("You wonder what's been happening on\n")\
+DOOM_TEXT("Earth while you were battling evil\n")\
+DOOM_TEXT("unleashed. It's good that no Hell-\n")\
+DOOM_TEXT("spawn could have come through that\n")\
+DOOM_TEXT("door with you ...")
 
 
 #define E4TEXT \
-"the spider mastermind must have sent forth\n"\
-"its legions of hellspawn before your\n"\
-"final confrontation with that terrible\n"\
-"beast from hell.  but you stepped forward\n"\
-"and brought forth eternal damnation and\n"\
-"suffering upon the horde as a true hero\n"\
-"would in the face of something so evil.\n"\
-"\n"\
-"besides, someone was gonna pay for what\n"\
-"happened to daisy, your pet rabbit.\n"\
-"\n"\
-"but now, you see spread before you more\n"\
-"potential pain and gibbitude as a nation\n"\
-"of demons run amok among our cities.\n"\
-"\n"\
-"next stop, hell on earth!"
+DOOM_TEXT("the spider mastermind must have sent forth\n")\
+DOOM_TEXT("its legions of hellspawn before your\n")\
+DOOM_TEXT("final confrontation with that terrible\n")\
+DOOM_TEXT("beast from hell.  but you stepped forward\n")\
+DOOM_TEXT("and brought forth eternal damnation and\n")\
+DOOM_TEXT("suffering upon the horde as a true hero\n")\
+DOOM_TEXT("would in the face of something so evil.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("besides, someone was gonna pay for what\n")\
+DOOM_TEXT("happened to daisy, your pet rabbit.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("but now, you see spread before you more\n")\
+DOOM_TEXT("potential pain and gibbitude as a nation\n")\
+DOOM_TEXT("of demons run amok among our cities.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("next stop, hell on earth!")
 
 
 // after level 6, put this:
 #define C1TEXT \
-"YOU HAVE ENTERED DEEPLY INTO THE INFESTED\n" \
-"STARPORT. BUT SOMETHING IS WRONG. THE\n" \
-"MONSTERS HAVE BROUGHT THEIR OWN REALITY\n" \
-"WITH THEM, AND THE STARPORT'S TECHNOLOGY\n" \
-"IS BEING SUBVERTED BY THEIR PRESENCE.\n" \
-"\n"\
-"AHEAD, YOU SEE AN OUTPOST OF HELL, A\n" \
-"FORTIFIED ZONE. IF YOU CAN GET PAST IT,\n" \
-"YOU CAN PENETRATE INTO THE HAUNTED HEART\n" \
-"OF THE STARBASE AND FIND THE CONTROLLING\n" \
-"SWITCH WHICH HOLDS EARTH'S POPULATION\n" \
-"HOSTAGE."
+DOOM_TEXT("YOU HAVE ENTERED DEEPLY INTO THE INFESTED\n") \
+DOOM_TEXT("STARPORT. BUT SOMETHING IS WRONG. THE\n") \
+DOOM_TEXT("MONSTERS HAVE BROUGHT THEIR OWN REALITY\n") \
+DOOM_TEXT("WITH THEM, AND THE STARPORT'S TECHNOLOGY\n") \
+DOOM_TEXT("IS BEING SUBVERTED BY THEIR PRESENCE.\n") \
+DOOM_TEXT("\n")\
+DOOM_TEXT("AHEAD, YOU SEE AN OUTPOST OF HELL, A\n") \
+DOOM_TEXT("FORTIFIED ZONE. IF YOU CAN GET PAST IT,\n") \
+DOOM_TEXT("YOU CAN PENETRATE INTO THE HAUNTED HEART\n") \
+DOOM_TEXT("OF THE STARBASE AND FIND THE CONTROLLING\n") \
+DOOM_TEXT("SWITCH WHICH HOLDS EARTH'S POPULATION\n") \
+DOOM_TEXT("HOSTAGE.")
 
 // After level 11, put this:
 #define C2TEXT \
-"YOU HAVE WON! YOUR VICTORY HAS ENABLED\n" \
-"HUMANKIND TO EVACUATE EARTH AND ESCAPE\n"\
-"THE NIGHTMARE.  NOW YOU ARE THE ONLY\n"\
-"HUMAN LEFT ON THE FACE OF THE PLANET.\n"\
-"CANNIBAL MUTATIONS, CARNIVOROUS ALIENS,\n"\
-"AND EVIL SPIRITS ARE YOUR ONLY NEIGHBORS.\n"\
-"YOU SIT BACK AND WAIT FOR DEATH, CONTENT\n"\
-"THAT YOU HAVE SAVED YOUR SPECIES.\n"\
-"\n"\
-"BUT THEN, EARTH CONTROL BEAMS DOWN A\n"\
-"MESSAGE FROM SPACE: \"SENSORS HAVE LOCATED\n"\
-"THE SOURCE OF THE ALIEN INVASION. IF YOU\n"\
-"GO THERE, YOU MAY BE ABLE TO BLOCK THEIR\n"\
-"ENTRY.  THE ALIEN BASE IS IN THE HEART OF\n"\
-"YOUR OWN HOME CITY, NOT FAR FROM THE\n"\
-"STARPORT.\" SLOWLY AND PAINFULLY YOU GET\n"\
-"UP AND RETURN TO THE FRAY."
+DOOM_TEXT("YOU HAVE WON! YOUR VICTORY HAS ENABLED\n") \
+DOOM_TEXT("HUMANKIND TO EVACUATE EARTH AND ESCAPE\n")\
+DOOM_TEXT("THE NIGHTMARE.  NOW YOU ARE THE ONLY\n")\
+DOOM_TEXT("HUMAN LEFT ON THE FACE OF THE PLANET.\n")\
+DOOM_TEXT("CANNIBAL MUTATIONS, CARNIVOROUS ALIENS,\n")\
+DOOM_TEXT("AND EVIL SPIRITS ARE YOUR ONLY NEIGHBORS.\n")\
+DOOM_TEXT("YOU SIT BACK AND WAIT FOR DEATH, CONTENT\n")\
+DOOM_TEXT("THAT YOU HAVE SAVED YOUR SPECIES.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("BUT THEN, EARTH CONTROL BEAMS DOWN A\n")\
+DOOM_TEXT("MESSAGE FROM SPACE: \"SENSORS HAVE LOCATED\n")\
+DOOM_TEXT("THE SOURCE OF THE ALIEN INVASION. IF YOU\n")\
+DOOM_TEXT("GO THERE, YOU MAY BE ABLE TO BLOCK THEIR\n")\
+DOOM_TEXT("ENTRY.  THE ALIEN BASE IS IN THE HEART OF\n")\
+DOOM_TEXT("YOUR OWN HOME CITY, NOT FAR FROM THE\n")\
+DOOM_TEXT("STARPORT.\" SLOWLY AND PAINFULLY YOU GET\n")\
+DOOM_TEXT("UP AND RETURN TO THE FRAY.")
 
 
 // After level 20, put this:
 #define C3TEXT \
-"YOU ARE AT THE CORRUPT HEART OF THE CITY,\n"\
-"SURROUNDED BY THE CORPSES OF YOUR ENEMIES.\n"\
-"YOU SEE NO WAY TO DESTROY THE CREATURES'\n"\
-"ENTRYWAY ON THIS SIDE, SO YOU CLENCH YOUR\n"\
-"TEETH AND PLUNGE THROUGH IT.\n"\
-"\n"\
-"THERE MUST BE A WAY TO CLOSE IT ON THE\n"\
-"OTHER SIDE. WHAT DO YOU CARE IF YOU'VE\n"\
-"GOT TO GO THROUGH HELL TO GET TO IT?"
+DOOM_TEXT("YOU ARE AT THE CORRUPT HEART OF THE CITY,\n")\
+DOOM_TEXT("SURROUNDED BY THE CORPSES OF YOUR ENEMIES.\n")\
+DOOM_TEXT("YOU SEE NO WAY TO DESTROY THE CREATURES'\n")\
+DOOM_TEXT("ENTRYWAY ON THIS SIDE, SO YOU CLENCH YOUR\n")\
+DOOM_TEXT("TEETH AND PLUNGE THROUGH IT.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("THERE MUST BE A WAY TO CLOSE IT ON THE\n")\
+DOOM_TEXT("OTHER SIDE. WHAT DO YOU CARE IF YOU'VE\n")\
+DOOM_TEXT("GOT TO GO THROUGH HELL TO GET TO IT?")
 
 
 // After level 29, put this:
 #define C4TEXT \
-"THE HORRENDOUS VISAGE OF THE BIGGEST\n"\
-"DEMON YOU'VE EVER SEEN CRUMBLES BEFORE\n"\
-"YOU, AFTER YOU PUMP YOUR ROCKETS INTO\n"\
-"HIS EXPOSED BRAIN. THE MONSTER SHRIVELS\n"\
-"UP AND DIES, ITS THRASHING LIMBS\n"\
-"DEVASTATING UNTOLD MILES OF HELL'S\n"\
-"SURFACE.\n"\
-"\n"\
-"YOU'VE DONE IT. THE INVASION IS OVER.\n"\
-"EARTH IS SAVED. HELL IS A WRECK. YOU\n"\
-"WONDER WHERE BAD FOLKS WILL GO WHEN THEY\n"\
-"DIE, NOW. WIPING THE SWEAT FROM YOUR\n"\
-"FOREHEAD YOU BEGIN THE LONG TREK BACK\n"\
-"HOME. REBUILDING EARTH OUGHT TO BE A\n"\
-"LOT MORE FUN THAN RUINING IT WAS.\n"
+DOOM_TEXT("THE HORRENDOUS VISAGE OF THE BIGGEST\n")\
+DOOM_TEXT("DEMON YOU'VE EVER SEEN CRUMBLES BEFORE\n")\
+DOOM_TEXT("YOU, AFTER YOU PUMP YOUR ROCKETS INTO\n")\
+DOOM_TEXT("HIS EXPOSED BRAIN. THE MONSTER SHRIVELS\n")\
+DOOM_TEXT("UP AND DIES, ITS THRASHING LIMBS\n")\
+DOOM_TEXT("DEVASTATING UNTOLD MILES OF HELL'S\n")\
+DOOM_TEXT("SURFACE.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("YOU'VE DONE IT. THE INVASION IS OVER.\n")\
+DOOM_TEXT("EARTH IS SAVED. HELL IS A WRECK. YOU\n")\
+DOOM_TEXT("WONDER WHERE BAD FOLKS WILL GO WHEN THEY\n")\
+DOOM_TEXT("DIE, NOW. WIPING THE SWEAT FROM YOUR\n")\
+DOOM_TEXT("FOREHEAD YOU BEGIN THE LONG TREK BACK\n")\
+DOOM_TEXT("HOME. REBUILDING EARTH OUGHT TO BE A\n")\
+DOOM_TEXT("LOT MORE FUN THAN RUINING IT WAS.\n")
 
 
 
 // Before level 31, put this:
 #define C5TEXT \
-"CONGRATULATIONS, YOU'VE FOUND THE SECRET\n"\
-"LEVEL! LOOKS LIKE IT'S BEEN BUILT BY\n"\
-"HUMANS, RATHER THAN DEMONS. YOU WONDER\n"\
-"WHO THE INMATES OF THIS CORNER OF HELL\n"\
-"WILL BE."
+DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE SECRET\n")\
+DOOM_TEXT("LEVEL! LOOKS LIKE IT'S BEEN BUILT BY\n")\
+DOOM_TEXT("HUMANS, RATHER THAN DEMONS. YOU WONDER\n")\
+DOOM_TEXT("WHO THE INMATES OF THIS CORNER OF HELL\n")\
+DOOM_TEXT("WILL BE.")
 
 
 // Before level 32, put this:
 #define C6TEXT \
-"CONGRATULATIONS, YOU'VE FOUND THE\n"\
-"SUPER SECRET LEVEL!  YOU'D BETTER\n"\
-"BLAZE THROUGH THIS ONE!\n"
+DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE\n")\
+DOOM_TEXT("SUPER SECRET LEVEL!  YOU'D BETTER\n")\
+DOOM_TEXT("BLAZE THROUGH THIS ONE!\n")
 
 
 // after map 06        
 #define P1TEXT  \
-"You gloat over the steaming carcass of the\n"\
-"Guardian.  With its death, you've wrested\n"\
-"the Accelerator from the stinking claws\n"\
-"of Hell.  You relax and glance around the\n"\
-"room.  Damn!  There was supposed to be at\n"\
-"least one working prototype, but you can't\n"\
-"see it. The demons must have taken it.\n"\
-"\n"\
-"You must find the prototype, or all your\n"\
-"struggles will have been wasted. Keep\n"\
-"moving, keep fighting, keep killing.\n"\
-"Oh yes, keep living, too."
+DOOM_TEXT("You gloat over the steaming carcass of the\n")\
+DOOM_TEXT("Guardian.  With its death, you've wrested\n")\
+DOOM_TEXT("the Accelerator from the stinking claws\n")\
+DOOM_TEXT("of Hell.  You relax and glance around the\n")\
+DOOM_TEXT("room.  Damn!  There was supposed to be at\n")\
+DOOM_TEXT("least one working prototype, but you can't\n")\
+DOOM_TEXT("see it. The demons must have taken it.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("You must find the prototype, or all your\n")\
+DOOM_TEXT("struggles will have been wasted. Keep\n")\
+DOOM_TEXT("moving, keep fighting, keep killing.\n")\
+DOOM_TEXT("Oh yes, keep living, too.")
 
 
 // after map 11
 #define P2TEXT \
-"Even the deadly Arch-Vile labyrinth could\n"\
-"not stop you, and you've gotten to the\n"\
-"prototype Accelerator which is soon\n"\
-"efficiently and permanently deactivated.\n"\
-"\n"\
-"You're good at that kind of thing."
+DOOM_TEXT("Even the deadly Arch-Vile labyrinth could\n")\
+DOOM_TEXT("not stop you, and you've gotten to the\n")\
+DOOM_TEXT("prototype Accelerator which is soon\n")\
+DOOM_TEXT("efficiently and permanently deactivated.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("You're good at that kind of thing.")
 
 
 // after map 20
 #define P3TEXT \
-"You've bashed and battered your way into\n"\
-"the heart of the devil-hive.  Time for a\n"\
-"Search-and-Destroy mission, aimed at the\n"\
-"Gatekeeper, whose foul offspring is\n"\
-"cascading to Earth.  Yeah, he's bad. But\n"\
-"you know who's worse!\n"\
-"\n"\
-"Grinning evilly, you check your gear, and\n"\
-"get ready to give the bastard a little Hell\n"\
-"of your own making!"
+DOOM_TEXT("You've bashed and battered your way into\n")\
+DOOM_TEXT("the heart of the devil-hive.  Time for a\n")\
+DOOM_TEXT("Search-and-Destroy mission, aimed at the\n")\
+DOOM_TEXT("Gatekeeper, whose foul offspring is\n")\
+DOOM_TEXT("cascading to Earth.  Yeah, he's bad. But\n")\
+DOOM_TEXT("you know who's worse!\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("Grinning evilly, you check your gear, and\n")\
+DOOM_TEXT("get ready to give the bastard a little Hell\n")\
+DOOM_TEXT("of your own making!")
 
 // after map 30
 #define P4TEXT \
-"The Gatekeeper's evil face is splattered\n"\
-"all over the place.  As its tattered corpse\n"\
-"collapses, an inverted Gate forms and\n"\
-"sucks down the shards of the last\n"\
-"prototype Accelerator, not to mention the\n"\
-"few remaining demons.  You're done. Hell\n"\
-"has gone back to pounding bad dead folks \n"\
-"instead of good live ones.  Remember to\n"\
-"tell your grandkids to put a rocket\n"\
-"launcher in your coffin. If you go to Hell\n"\
-"when you die, you'll need it for some\n"\
-"final cleaning-up ..."
+DOOM_TEXT("The Gatekeeper's evil face is splattered\n")\
+DOOM_TEXT("all over the place.  As its tattered corpse\n")\
+DOOM_TEXT("collapses, an inverted Gate forms and\n")\
+DOOM_TEXT("sucks down the shards of the last\n")\
+DOOM_TEXT("prototype Accelerator, not to mention the\n")\
+DOOM_TEXT("few remaining demons.  You're done. Hell\n")\
+DOOM_TEXT("has gone back to pounding bad dead folks \n")\
+DOOM_TEXT("instead of good live ones.  Remember to\n")\
+DOOM_TEXT("tell your grandkids to put a rocket\n")\
+DOOM_TEXT("launcher in your coffin. If you go to Hell\n")\
+DOOM_TEXT("when you die, you'll need it for some\n")\
+DOOM_TEXT("final cleaning-up ...")
 
 // before map 31
 #define P5TEXT \
-"You've found the second-hardest level we\n"\
-"got. Hope you have a saved game a level or\n"\
-"two previous.  If not, be prepared to die\n"\
-"aplenty. For master marines only."
+DOOM_TEXT("You've found the second-hardest level we\n")\
+DOOM_TEXT("got. Hope you have a saved game a level or\n")\
+DOOM_TEXT("two previous.  If not, be prepared to die\n")\
+DOOM_TEXT("aplenty. For master marines only.")
 
 // before map 32
 #define P6TEXT \
-"Betcha wondered just what WAS the hardest\n"\
-"level we had ready for ya?  Now you know.\n"\
-"No one gets out alive."
+DOOM_TEXT("Betcha wondered just what WAS the hardest\n")\
+DOOM_TEXT("level we had ready for ya?  Now you know.\n")\
+DOOM_TEXT("No one gets out alive.")
 
 
 #define T1TEXT \
-"You've fought your way out of the infested\n"\
-"experimental labs.   It seems that UAC has\n"\
-"once again gulped it down.  With their\n"\
-"high turnover, it must be hard for poor\n"\
-"old UAC to buy corporate health insurance\n"\
-"nowadays..\n"\
-"\n"\
-"Ahead lies the military complex, now\n"\
-"swarming with diseased horrors hot to get\n"\
-"their teeth into you. With luck, the\n"\
-"complex still has some warlike ordnance\n"\
-"laying around."
+DOOM_TEXT("You've fought your way out of the infested\n")\
+DOOM_TEXT("experimental labs.   It seems that UAC has\n")\
+DOOM_TEXT("once again gulped it down.  With their\n")\
+DOOM_TEXT("high turnover, it must be hard for poor\n")\
+DOOM_TEXT("old UAC to buy corporate health insurance\n")\
+DOOM_TEXT("nowadays..\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("Ahead lies the military complex, now\n")\
+DOOM_TEXT("swarming with diseased horrors hot to get\n")\
+DOOM_TEXT("their teeth into you. With luck, the\n")\
+DOOM_TEXT("complex still has some warlike ordnance\n")\
+DOOM_TEXT("laying around.")
 
 
 #define T2TEXT \
-"You hear the grinding of heavy machinery\n"\
-"ahead.  You sure hope they're not stamping\n"\
-"out new hellspawn, but you're ready to\n"\
-"ream out a whole herd if you have to.\n"\
-"They might be planning a blood feast, but\n"\
-"you feel about as mean as two thousand\n"\
-"maniacs packed into one mad killer.\n"\
-"\n"\
-"You don't plan to go down easy."
+DOOM_TEXT("You hear the grinding of heavy machinery\n")\
+DOOM_TEXT("ahead.  You sure hope they're not stamping\n")\
+DOOM_TEXT("out new hellspawn, but you're ready to\n")\
+DOOM_TEXT("ream out a whole herd if you have to.\n")\
+DOOM_TEXT("They might be planning a blood feast, but\n")\
+DOOM_TEXT("you feel about as mean as two thousand\n")\
+DOOM_TEXT("maniacs packed into one mad killer.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("You don't plan to go down easy.")
 
 
 #define T3TEXT \
-"The vista opening ahead looks real damn\n"\
-"familiar. Smells familiar, too -- like\n"\
-"fried excrement. You didn't like this\n"\
-"place before, and you sure as hell ain't\n"\
-"planning to like it now. The more you\n"\
-"brood on it, the madder you get.\n"\
-"Hefting your gun, an evil grin trickles\n"\
-"onto your face. Time to take some names."
+DOOM_TEXT("The vista opening ahead looks real damn\n")\
+DOOM_TEXT("familiar. Smells familiar, too -- like\n")\
+DOOM_TEXT("fried excrement. You didn't like this\n")\
+DOOM_TEXT("place before, and you sure as hell ain't\n")\
+DOOM_TEXT("planning to like it now. The more you\n")\
+DOOM_TEXT("brood on it, the madder you get.\n")\
+DOOM_TEXT("Hefting your gun, an evil grin trickles\n")\
+DOOM_TEXT("onto your face. Time to take some names.")
 
 #define T4TEXT \
-"Suddenly, all is silent, from one horizon\n"\
-"to the other. The agonizing echo of Hell\n"\
-"fades away, the nightmare sky turns to\n"\
-"blue, the heaps of monster corpses start \n"\
-"to evaporate along with the evil stench \n"\
-"that filled the air. Jeeze, maybe you've\n"\
-"done it. Have you really won?\n"\
-"\n"\
-"Something rumbles in the distance.\n"\
-"A blue light begins to glow inside the\n"\
-"ruined skull of the demon-spitter."
+DOOM_TEXT("Suddenly, all is silent, from one horizon\n")\
+DOOM_TEXT("to the other. The agonizing echo of Hell\n")\
+DOOM_TEXT("fades away, the nightmare sky turns to\n")\
+DOOM_TEXT("blue, the heaps of monster corpses start \n")\
+DOOM_TEXT("to evaporate along with the evil stench \n")\
+DOOM_TEXT("that filled the air. Jeeze, maybe you've\n")\
+DOOM_TEXT("done it. Have you really won?\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("Something rumbles in the distance.\n")\
+DOOM_TEXT("A blue light begins to glow inside the\n")\
+DOOM_TEXT("ruined skull of the demon-spitter.")
 
 
 #define T5TEXT \
-"What now? Looks totally different. Kind\n"\
-"of like King Tut's condo. Well,\n"\
-"whatever's here can't be any worse\n"\
-"than usual. Can it?  Or maybe it's best\n"\
-"to let sleeping gods lie.."
+DOOM_TEXT("What now? Looks totally different. Kind\n")\
+DOOM_TEXT("of like King Tut's condo. Well,\n")\
+DOOM_TEXT("whatever's here can't be any worse\n")\
+DOOM_TEXT("than usual. Can it?  Or maybe it's best\n")\
+DOOM_TEXT("to let sleeping gods lie..")
 
 
 #define T6TEXT \
-"Time for a vacation. You've burst the\n"\
-"bowels of hell and by golly you're ready\n"\
-"for a break. You mutter to yourself,\n"\
-"Maybe someone else can kick Hell's ass\n"\
-"next time around. Ahead lies a quiet town,\n"\
-"with peaceful flowing water, quaint\n"\
-"buildings, and presumably no Hellspawn.\n"\
-"\n"\
-"As you step off the transport, you hear\n"\
-"the stomp of a cyberdemon's iron shoe."
+DOOM_TEXT("Time for a vacation. You've burst the\n")\
+DOOM_TEXT("bowels of hell and by golly you're ready\n")\
+DOOM_TEXT("for a break. You mutter to yourself,\n")\
+DOOM_TEXT("Maybe someone else can kick Hell's ass\n")\
+DOOM_TEXT("next time around. Ahead lies a quiet town,\n")\
+DOOM_TEXT("with peaceful flowing water, quaint\n")\
+DOOM_TEXT("buildings, and presumably no Hellspawn.\n")\
+DOOM_TEXT("\n")\
+DOOM_TEXT("As you step off the transport, you hear\n")\
+DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 
 
 //
 // Character cast strings F_FINALE.C
 //
-#define CC_ZOMBIE   "ZOMBIEMAN"
-#define CC_SHOTGUN  "SHOTGUN GUY"
-#define CC_HEAVY    "HEAVY WEAPON DUDE"
-#define CC_IMP      "IMP"
-#define CC_DEMON    "DEMON"
-#define CC_LOST     "LOST SOUL"
-#define CC_CACO     "CACODEMON"
-#define CC_HELL     "HELL KNIGHT"
-#define CC_BARON    "BARON OF HELL"
-#define CC_ARACH    "ARACHNOTRON"
-#define CC_PAIN     "PAIN ELEMENTAL"
-#define CC_REVEN    "REVENANT"
-#define CC_MANCU    "MANCUBUS"
-#define CC_ARCH     "ARCH-VILE"
-#define CC_SPIDER   "THE SPIDER MASTERMIND"
-#define CC_CYBER    "THE CYBERDEMON"
-#define CC_HERO     "OUR HERO"
+#define CC_ZOMBIE   DOOM_TEXT("ZOMBIEMAN")
+#define CC_SHOTGUN  DOOM_TEXT("SHOTGUN GUY")
+#define CC_HEAVY    DOOM_TEXT("HEAVY WEAPON DUDE")
+#define CC_IMP      DOOM_TEXT("IMP")
+#define CC_DEMON    DOOM_TEXT("DEMON")
+#define CC_LOST     DOOM_TEXT("LOST SOUL")
+#define CC_CACO     DOOM_TEXT("CACODEMON")
+#define CC_HELL     DOOM_TEXT("HELL KNIGHT")
+#define CC_BARON    DOOM_TEXT("BARON OF HELL")
+#define CC_ARACH    DOOM_TEXT("ARACHNOTRON")
+#define CC_PAIN     DOOM_TEXT("PAIN ELEMENTAL")
+#define CC_REVEN    DOOM_TEXT("REVENANT")
+#define CC_MANCU    DOOM_TEXT("MANCUBUS")
+#define CC_ARCH     DOOM_TEXT("ARCH-VILE")
+#define CC_SPIDER   DOOM_TEXT("THE SPIDER MASTERMIND")
+#define CC_CYBER    DOOM_TEXT("THE CYBERDEMON")
+#define CC_HERO     DOOM_TEXT("OUR HERO")
 
+#endif
+
+/* 원격 플레이어가 접속을 종료했을 때 표시하는 HUD 알림입니다. 플레이어 번호는 바이트 오프셋 7에 있습니다. */
+#define NETMSG_PLAYER_LEFT DOOM_TEXT("Player 1 left the game")
+
+/* 플레이어의 전진 이동량이 터보 기준을 넘으면 HUD의 플레이어 이름 뒤에 붙는 문구입니다. */
+#define HUSTR_PLAYER_TURBO_SUFFIX DOOM_TEXT(" is turbo!")
+
+/* 이름이 지정되지 않은 네트워크 게임 저장에 쓰는 기본 설명입니다. */
+#define NET_SAVE_DESCRIPTION "NET GAME"
+
+/* 기본 레벨 이름 목록의 추가 에피소드 슬롯에 쓰는 자동 지도 임시 제목입니다. */
+#define HUSTR_NEWLEVEL DOOM_TEXT("NEWLEVEL")
+
+/* 스크린샷 루틴이 PCX 파일을 기록한 뒤 표시하는 HUD 알림입니다. */
+#define HUSTR_SCREENSHOT_TAKEN DOOM_TEXT("screen shot")
+
+/* 플레이어가 비밀 구역에 처음 들어갔을 때 표시하는 HUD 알림입니다. */
+#define HUSTR_SECRET_FOUND DOOM_TEXT("A secret is revealed!")
+
+/* 남아서 악마를 더 물리치자고 권하는 종료 확인 문구입니다. */
+#define QUITMSG_MORE_DEMONS DOOM_TEXT("please don't leave, there's more\ndemons to toast!")
+
+/* 전투가 피바다가 되니 물러나자고 제안하는 종료 확인 문구입니다. */
+#define QUITMSG_BLOODBATH DOOM_TEXT("let's beat it -- this is turning\ninto a bloodbath!")
+
+/* 게임을 계속하는 것보다 DOS로 돌아가는 게 더 나쁘다고 농담하는 종료 확인 문구입니다. */
+#define QUITMSG_DOS_WORSE DOOM_TEXT("i wouldn't leave if i were you.\ndos is much worse.")
+
+/* 플레이어가 게임보다 DOS를 더 좋아한다고 놀리는 종료 확인 문구입니다. */
+#define QUITMSG_DOS_PREFERENCE DOOM_TEXT("you're trying to say you like dos\nbetter than me, right?")
+
+/* 모퉁이 너머에 악마가 기다린다고 경고하는 종료 확인 문구입니다. */
+#define QUITMSG_DEMON_AROUND_CORNER DOOM_TEXT("don't leave yet -- there's a\ndemon around that corner!")
+
+/* 다음에 돌아오면 가만두지 않겠다고 도발하는 종료 확인 문구입니다. */
+#define QUITMSG_TOAST_ON_RETURN DOOM_TEXT("ya know, next time you come in here\ni'm gonna toast ya.")
+
+/* 떠나도 신경 쓰지 않는 척하며 플레이어를 도발하는 종료 확인 문구입니다. */
+#define QUITMSG_FEIGNED_INDIFFERENCE DOOM_TEXT("go ahead and leave. see if i care.")
+
+/* 떠나면 8분의 1을 잃는다고 말하는 종료 확인 문구입니다. */
+#define QUITMSG_LOST_EIGHTH DOOM_TEXT("you want to quit?\nthen, thou hast lost an eighth!")
+
+/* DOS 프롬프트에 차원 샴블러가 기다린다고 경고하는 종료 확인 문구입니다. */
+#define QUITMSG_SHAMBLER_AT_PROMPT DOOM_TEXT("don't go now, there's a \ndimensional shambler waiting\nat the dos prompt!")
+
+/* 플레이어가 돌아갈 프로그램이 지루하다고 비꼬는 종료 확인 문구입니다. */
+#define QUITMSG_BORING_PROGRAMS DOOM_TEXT("get outta here and go back\nto your boring programs.")
+
+/* 플레이어의 상사가 데스매치에 도전한다는 가정으로 도발하는 종료 확인 문구입니다. */
+#define QUITMSG_BOSS_DEATHMATCH DOOM_TEXT("if i were your boss, i'd \n deathmatch ya in a minute!")
+
+/* 떠나면 처치 기록을 잃는다고 경고하는 종료 확인 문구입니다. */
+#define QUITMSG_FORFEIT_BODY_COUNT DOOM_TEXT("look, bud. you leave now\nand you forfeit your body count!")
+
+/* 다시 돌아오면 방망이를 들고 기다리겠다고 위협하는 종료 확인 문구입니다. */
+#define QUITMSG_BAT_ON_RETURN DOOM_TEXT("just leave. when you come\nback, i'll be waiting with a bat.")
+
+/* 종료를 생각한 플레이어를 때리겠다고 위협하는 종료 확인 문구입니다. */
+#define QUITMSG_SMACK_FOR_QUITTING DOOM_TEXT("you're lucky i don't smack\nyou for thinking about leaving.")
+
+/* 플레이어를 모욕하며 나가라고 하는 종료 확인 문구입니다. */
+#define QUITMSG_VULGAR_DISMISSAL DOOM_TEXT("fuck you, pussy!\nget the fuck out!")
+
+/* 떠나는 플레이어에게 노골적인 성적 위협을 하는 종료 확인 문구입니다. */
+#define QUITMSG_VULGAR_THREAT DOOM_TEXT("you quit and i'll jizz\nin your cystholes!")
+
+/* 떠나는 플레이어에게 종교적 소재를 섞은 노골적인 성적 조롱을 하는 종료 확인 문구입니다. */
+#define QUITMSG_BLASPHEMOUS_TAUNT DOOM_TEXT("if you leave, i'll make\nthe lord drink my jizz.")
+
+/* 게임에서 욕설을 써도 되는지 묻는 방백 형식의 종료 확인 문구입니다. */
+#define QUITMSG_PROFANITY_ASIDE DOOM_TEXT("hey, ron! can we say\n'fuck' in the game?")
+
+/* 괴물과 레벨이 더 있을 뿐이라며 게임을 깎아내리는 종료 확인 문구입니다. */
+#define QUITMSG_MORE_MONSTERS_AND_LEVELS DOOM_TEXT("i'd leave: this is just\nmore monsters and levels.\nwhat a load.")
+
+/* 떠나는 플레이어를 겁쟁이라고 욕하는 종료 확인 문구입니다. */
+#define QUITMSG_VULGAR_CHALLENGE DOOM_TEXT("suck it down, asshole!\nyou're a fucking wimp!")
 
 #endif
 
@@ -1742,6 +1837,7 @@ typedef struct
 
 #ifndef __DSTRINGS__
 #define __DSTRINGS__
+//#include "DOOM.h"
 
 
 // All important printed strings.
@@ -1749,10 +1845,10 @@ typedef struct
 // Use -DFRENCH etc.
 
 #ifdef FRENCH
-//#include  "d_french.h" // Leave the extra space there, to throw off regex in PureDOOM.h creation
-#else
-//#include "d_englsh.h"
+// 단일 헤더 생성기는 아래 공백 두 칸으로 프랑스어 헤더를 의존성 목록에서 제외한다.
+//#include  "d_french.h"
 #endif
+//#include "l_english.h"
 
 
 // Misc. other strings.
@@ -1772,7 +1868,7 @@ typedef struct
 #define NUM_QUITMESSAGES   22
 
 
-extern char* endmsg[];
+extern const doom_char_t* endmsg[];
 
 
 #endif
@@ -3484,6 +3580,7 @@ void M_StartControlPanel(void);
 
 #ifndef __M_MISC__
 #define __M_MISC__
+//#include "DOOM.h"
 
 
 //#include "doomtype.h"
@@ -3509,7 +3606,7 @@ int M_ReadFile(char const* name, byte** buffer);
 void M_ScreenShot(void);
 void M_LoadDefaults(void);
 void M_SaveDefaults(void);
-int M_DrawText(int x, int y, doom_boolean direct, char* string);
+int M_DrawText(int x, int y, doom_boolean direct, const doom_char_t* string);
 
 
 #endif
@@ -3546,10 +3643,10 @@ void M_ClearRandom(void);
 unsigned short SwapSHORT(unsigned short);
 unsigned long SwapLONG(unsigned long);
 #define SHORT(x) ((short)SwapSHORT((unsigned short) (x)))
-#define LONG(x) ((long)SwapLONG((unsigned long) (x)))
+#define DOOM_LE32(x) ((long)SwapLONG((unsigned long) (x)))
 #else
 #define SHORT(x) (x)
-#define LONG(x) (x)
+#define DOOM_LE32(x) (x)
 #endif
 
 
@@ -4366,6 +4463,7 @@ typedef struct
 
 #ifndef __D_PLAYER__
 #define __D_PLAYER__
+//#include "DOOM.h"
 
 
 // The player data structure depends on a number
@@ -4473,7 +4571,7 @@ typedef struct player_s
     int secretcount;
 
     // Hint messages.
-    char* message;
+    const doom_char_t* message;
 
     // For screen flashing (red or bright).
     int damagecount;
@@ -5406,6 +5504,7 @@ typedef struct
 
 #ifndef __HULIB__
 #define __HULIB__
+//#include "DOOM.h"
 
 
 // We are referring to patches.
@@ -5438,7 +5537,7 @@ typedef struct
 
     patch_t** f;                        // font
     int sc;                        // start character
-    char l[HU_MAXLINELENGTH + 1];        // line of text
+    doom_char_t l[HU_MAXLINELENGTH + 1];        // line of text
     int len;                              // current line length
 
     // whether this line needs to be udpated
@@ -5492,7 +5591,7 @@ void HUlib_clearTextLine(hu_textline_t* t);
 void HUlib_initTextLine(hu_textline_t* t, int x, int y, patch_t** f, int sc);
 
 // returns success
-doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, char ch);
+doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, doom_char_t ch);
 
 // returns success
 doom_boolean HUlib_delCharFromTextLine(hu_textline_t* t);
@@ -5521,7 +5620,7 @@ void HUlib_initSText(hu_stext_t* s,
 void HUlib_addLineToSText(hu_stext_t* s);
 
 // ?
-void HUlib_addMessageToSText(hu_stext_t* s, char* prefix, char* msg);
+void HUlib_addMessageToSText(hu_stext_t* s, const doom_char_t* prefix, const doom_char_t* msg);
 
 // draws stext
 void HUlib_drawSText(hu_stext_t* s);
@@ -5547,7 +5646,7 @@ void HUlib_eraseLineFromIText(hu_itext_t* it);
 void HUlib_resetIText(hu_itext_t* it);
 
 // left of left-margin
-void HUlib_addPrefixToIText(hu_itext_t* it, char* str);
+void HUlib_addPrefixToIText(hu_itext_t* it, const doom_char_t* str);
 
 // whether eaten
 doom_boolean HUlib_keyInIText(hu_itext_t* it, unsigned char ch);
@@ -6845,6 +6944,50 @@ extern const char v_full_glyphs[][33];
 
 //#include "DOOM.h"
 
+#define DOOM_TEXT_CAPACITY(array) (sizeof(array) / sizeof((array)[0]))
+
+static inline int D_TextUnits(const doom_char_t* text)
+{
+    int length = 0;
+    while (text[length])
+        ++length;
+    return length;
+}
+
+static inline void D_CopyText(doom_char_t* dest, int capacity, const doom_char_t* src)
+{
+    int i = 0;
+    while (i + 1 < capacity && src[i])
+    {
+        dest[i] = src[i];
+        ++i;
+    }
+    dest[i] = 0;
+}
+
+static inline void D_AppendText(doom_char_t* dest, int capacity, const doom_char_t* src)
+{
+    int used = D_TextUnits(dest);
+    D_CopyText(dest + used, capacity - used, src);
+}
+
+static inline void D_CopyAscii(doom_char_t* dest, int capacity, const char* src)
+{
+    int i = 0;
+    while (i + 1 < capacity && src[i])
+    {
+        dest[i] = (unsigned char)src[i];
+        ++i;
+    }
+    dest[i] = 0;
+}
+
+static inline void D_AppendAscii(doom_char_t* dest, int capacity, const char* src)
+{
+    int used = D_TextUnits(dest);
+    D_CopyAscii(dest + used, capacity - used, src);
+}
+
 #ifdef DOOM_USE_VGA_SIZE
 #define TEXT_COLUMNS (DOOM_FRAMEBUFFER_WIDTH / DOOM_TEXT_CELL_WIDTH)
 #define TEXT_ROWS (DOOM_FRAMEBUFFER_HEIGHT / DOOM_TEXT_CELL_HEIGHT)
@@ -6853,10 +6996,10 @@ extern const char v_full_glyphs[][33];
 
 void V_ClearTextBoxes(void);
 void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette);
-void V_PushTextRange(const doom_textbox_t* box, int bytes);
-int V_TextColumns(const char* text, int bytes);
-int V_TextPrefixBytes(const char* text, int characters);
-int V_TextLength(const char* text);
+void V_PushTextRange(const doom_textbox_t* box, int units);
+int V_TextColumns(const doom_char_t* text, int units);
+int V_TextPrefixUnits(const doom_char_t* text, int characters);
+int V_TextLength(const doom_char_t* text);
 #endif
 
 #endif
@@ -8440,7 +8583,7 @@ doom_boolean AM_Responder(event_t* ev)
     int rc;
     static int cheatstate = 0;
     static int bigstate = 0;
-    static char buffer[20];
+    static doom_char_t buffer[20];
 
     rc = false;
 
@@ -8510,9 +8653,9 @@ doom_boolean AM_Responder(event_t* ev)
                 plr->message = grid ? AMSTR_GRIDON : AMSTR_GRIDOFF;
                 break;
             case AM_MARKKEY:
-                doom_strcpy(buffer, AMSTR_MARKEDSPOT);
-                doom_concat(buffer, " ");
-                doom_concat(buffer, doom_itoa(markpointnum, 10));
+                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), AMSTR_MARKEDSPOT);
+                D_AppendText(buffer, DOOM_TEXT_CAPACITY(buffer), DOOM_TEXT(" "));
+                D_AppendAscii(buffer, DOOM_TEXT_CAPACITY(buffer), doom_itoa(markpointnum, 10));
                 //doom_sprintf(buffer, "%s %d", AMSTR_MARKEDSPOT, markpointnum);
                 plr->message = buffer;
                 AM_addMark();
@@ -10539,7 +10682,7 @@ int maxsend; // BACKUPTICS/(2*ticdup)-1
 doom_boolean reboundpacket;
 doomdata_t reboundstore;
 
-char exitmsg[80];
+doom_char_t exitmsg[80];
 int gametime;
 int frametics[4];
 int frameon;
@@ -10801,7 +10944,7 @@ void GetPackets(void)
                 continue;
             nodeingame[netnode] = false;
             playeringame[netconsole] = false;
-            doom_strcpy(exitmsg, "Player 1 left the game");
+            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), NETMSG_PLAYER_LEFT);
             exitmsg[7] += netconsole;
             players[consoleplayer].message = exitmsg;
             if (demorecording)
@@ -11323,38 +11466,38 @@ Language_t language = english;
 
 // Set if homebrew PWAD stuff has been added.
 doom_boolean modifiedgame;
-char* endmsg[NUM_QUITMESSAGES + 1] =
+const doom_char_t* endmsg[NUM_QUITMESSAGES + 1] =
 {
     // DOOM1
     QUITMSG,
-    "please don't leave, there's more\ndemons to toast!",
-    "let's beat it -- this is turning\ninto a bloodbath!",
-    "i wouldn't leave if i were you.\ndos is much worse.",
-    "you're trying to say you like dos\nbetter than me, right?",
-    "don't leave yet -- there's a\ndemon around that corner!",
-    "ya know, next time you come in here\ni'm gonna toast ya.",
-    "go ahead and leave. see if i care.",
+    QUITMSG_MORE_DEMONS,
+    QUITMSG_BLOODBATH,
+    QUITMSG_DOS_WORSE,
+    QUITMSG_DOS_PREFERENCE,
+    QUITMSG_DEMON_AROUND_CORNER,
+    QUITMSG_TOAST_ON_RETURN,
+    QUITMSG_FEIGNED_INDIFFERENCE,
 
     // QuitDOOM II messages
-    "you want to quit?\nthen, thou hast lost an eighth!",
-    "don't go now, there's a \ndimensional shambler waiting\nat the dos prompt!",
-    "get outta here and go back\nto your boring programs.",
-    "if i were your boss, i'd \n deathmatch ya in a minute!",
-    "look, bud. you leave now\nand you forfeit your body count!",
-    "just leave. when you come\nback, i'll be waiting with a bat.",
-    "you're lucky i don't smack\nyou for thinking about leaving.",
+    QUITMSG_LOST_EIGHTH,
+    QUITMSG_SHAMBLER_AT_PROMPT,
+    QUITMSG_BORING_PROGRAMS,
+    QUITMSG_BOSS_DEATHMATCH,
+    QUITMSG_FORFEIT_BODY_COUNT,
+    QUITMSG_BAT_ON_RETURN,
+    QUITMSG_SMACK_FOR_QUITTING,
 
     // FinalDOOM?
-    "fuck you, pussy!\nget the fuck out!",
-    "you quit and i'll jizz\nin your cystholes!",
-    "if you leave, i'll make\nthe lord drink my jizz.",
-    "hey, ron! can we say\n'fuck' in the game?",
-    "i'd leave: this is just\nmore monsters and levels.\nwhat a load.",
-    "suck it down, asshole!\nyou're a fucking wimp!",
-    "don't quit now! we're \nstill spending your money!",
+    QUITMSG_VULGAR_DISMISSAL,
+    QUITMSG_VULGAR_THREAT,
+    QUITMSG_BLASPHEMOUS_TAUNT,
+    QUITMSG_PROFANITY_ASIDE,
+    QUITMSG_MORE_MONSTERS_AND_LEVELS,
+    QUITMSG_VULGAR_CHALLENGE,
+    DOOM_TEXT("don't quit now! we're \nstill spending your money!"),
 
     // Internal debug. Different style, too.
-    "THIS IS NO MESSAGE!\nPage intentionally left blank."
+    DOOM_TEXT("THIS IS NO MESSAGE!\nPage intentionally left blank.")
 };
 #define TEXTSPEED 3
 #define TEXTWAIT 250
@@ -11362,7 +11505,7 @@ char* endmsg[NUM_QUITMESSAGES + 1] =
 
 typedef struct
 {
-    char* name;
+    const doom_char_t* name;
     mobjtype_t type;
 } castinfo_t;
 
@@ -11373,33 +11516,33 @@ int finalestage;
 
 int finalecount;
 
-char* e1text = E1TEXT;
-char* e2text = E2TEXT;
-char* e3text = E3TEXT;
-char* e4text = E4TEXT;
+const doom_char_t* e1text = E1TEXT;
+const doom_char_t* e2text = E2TEXT;
+const doom_char_t* e3text = E3TEXT;
+const doom_char_t* e4text = E4TEXT;
 
-char* c1text = C1TEXT;
-char* c2text = C2TEXT;
-char* c3text = C3TEXT;
-char* c4text = C4TEXT;
-char* c5text = C5TEXT;
-char* c6text = C6TEXT;
+const doom_char_t* c1text = C1TEXT;
+const doom_char_t* c2text = C2TEXT;
+const doom_char_t* c3text = C3TEXT;
+const doom_char_t* c4text = C4TEXT;
+const doom_char_t* c5text = C5TEXT;
+const doom_char_t* c6text = C6TEXT;
 
-char* p1text = P1TEXT;
-char* p2text = P2TEXT;
-char* p3text = P3TEXT;
-char* p4text = P4TEXT;
-char* p5text = P5TEXT;
-char* p6text = P6TEXT;
+const doom_char_t* p1text = P1TEXT;
+const doom_char_t* p2text = P2TEXT;
+const doom_char_t* p3text = P3TEXT;
+const doom_char_t* p4text = P4TEXT;
+const doom_char_t* p5text = P5TEXT;
+const doom_char_t* p6text = P6TEXT;
 
-char* t1text = T1TEXT;
-char* t2text = T2TEXT;
-char* t3text = T3TEXT;
-char* t4text = T4TEXT;
-char* t5text = T5TEXT;
-char* t6text = T6TEXT;
+const doom_char_t* t1text = T1TEXT;
+const doom_char_t* t2text = T2TEXT;
+const doom_char_t* t3text = T3TEXT;
+const doom_char_t* t4text = T4TEXT;
+const doom_char_t* t5text = T5TEXT;
+const doom_char_t* t6text = T6TEXT;
 
-char* finaletext;
+const doom_char_t* finaletext;
 char* finaleflat;
 
 castinfo_t castorder[] = {
@@ -11596,7 +11739,7 @@ void F_Ticker(void)
 #ifdef DOOM_USE_VGA_SIZE
     if (!finalestage && finalecount > V_TextLength(finaletext) * TEXTSPEED + TEXTWAIT)
 #else
-    if (!finalestage && finalecount > doom_strlen(finaletext) * TEXTSPEED + TEXTWAIT)
+    if (!finalestage && finalecount > D_TextUnits(finaletext) * TEXTSPEED + TEXTWAIT)
 #endif
     {
         finalecount = 0;
@@ -11618,7 +11761,7 @@ void F_TextWrite(void)
 
     int x, y, w;
     int count;
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int cy;
@@ -11654,7 +11797,7 @@ void F_TextWrite(void)
 #ifdef DOOM_USE_VGA_SIZE
     doom_textbox_t box = {ch, TEXT_X(cx), TEXT_Y(cy),
                           (DOOM_FRAMEBUFFER_WIDTH - TEXT_X(cx)) / DOOM_TEXT_CELL_WIDTH, TEXT_ROWS};
-    V_PushTextRange(&box, V_TextPrefixBytes(ch, count));
+    V_PushTextRange(&box, V_TextPrefixUnits(ch, count));
 #else
     for (; count; count--)
     {
@@ -11835,15 +11978,15 @@ doom_boolean F_CastResponder(event_t* ev)
 }
 
 
-void F_CastPrint(char* text)
+void F_CastPrint(const doom_char_t* text)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(text, doom_strlen(text));
+    int columns = V_TextColumns(text, D_TextUnits(text));
     doom_textbox_t box = {text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
                           TEXT_Y(180), columns, 1};
     doom_push_textbox(&box);
 #else
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int w;
@@ -11933,7 +12076,7 @@ void F_DrawPatchCol(int x, patch_t* patch, int col)
     byte* desttop;
     int count;
 
-    column = (column_t*)((byte*)patch + LONG(patch->columnofs[col]));
+    column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col]));
     desttop = screens[0] + x;
 
     // step through the posts in a column
@@ -12982,11 +13125,11 @@ void G_Ticker(void)
             if (cmd->forwardmove > TURBOTHRESHOLD
                 && !(gametic & 31) && ((gametic >> 5) & 3) == i)
             {
-                static char turbomessage[80];
-                extern char* player_names[4];
+                static doom_char_t turbomessage[80];
+                extern const doom_char_t* player_names[4];
                 //doom_sprintf(turbomessage, "%s is turbo!", player_names[i]);
-                doom_strcpy(turbomessage, player_names[i]);
-                doom_concat(turbomessage, " is turbo!");
+                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), player_names[i]);
+                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), HUSTR_PLAYER_TURBO_SUFFIX);
                 players[consoleplayer].message = turbomessage;
             }
 
@@ -13032,7 +13175,7 @@ void G_Ticker(void)
 
                     case BTS_SAVEGAME:
                         if (!savedescription[0])
-                            doom_strcpy(savedescription, "NET GAME");
+                            doom_strcpy(savedescription, NET_SAVE_DESCRIPTION);
                         savegameslot =
                             (players[i].cmd.buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT;
                         gameaction = ga_savegame;
@@ -14010,7 +14153,7 @@ void HUlib_initTextLine(hu_textline_t* t, int x, int y, patch_t** f, int sc)
 }
 
 
-doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, char ch)
+doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, doom_char_t ch)
 {
     if (t->len == HU_MAXLINELENGTH)
         return false;
@@ -14039,8 +14182,8 @@ doom_boolean HUlib_delCharFromTextLine(hu_textline_t* t)
 void HUlib_drawTextLine(hu_textline_t* l, doom_boolean drawcursor)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    char line[HU_MAXLINELENGTH + 2];
-    doom_memcpy(line, l->l, l->len);
+    doom_char_t line[HU_MAXLINELENGTH + 2];
+    doom_memcpy(line, l->l, l->len * sizeof(*line));
     int length = l->len;
     if (drawcursor)
         line[length++] = '_';
@@ -14156,7 +14299,7 @@ void HUlib_addLineToSText(hu_stext_t* s)
 }
 
 
-void HUlib_addMessageToSText(hu_stext_t* s, char* prefix, char* msg)
+void HUlib_addMessageToSText(hu_stext_t* s, const doom_char_t* prefix, const doom_char_t* msg)
 {
     HUlib_addLineToSText(s);
     if (prefix)
@@ -14242,7 +14385,7 @@ void HUlib_resetIText(hu_itext_t* it)
 }
 
 
-void HUlib_addPrefixToIText(hu_itext_t* it, char* str)
+void HUlib_addPrefixToIText(hu_itext_t* it, const doom_char_t* str)
 {
     while (*str)
         HUlib_addCharToTextLine(&it->l, *(str++));
@@ -14328,7 +14471,7 @@ char* chat_macros[] =
     HUSTR_CHATMACRO9
 };
 
-char* player_names[] =
+const doom_char_t* player_names[] =
 {
     HUSTR_PLRGREEN,
     HUSTR_PLRINDIGO,
@@ -14450,7 +14593,7 @@ extern doom_boolean automapactive;
 // The actual names can be found in DStrings.h.
 //
 
-char* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
+const doom_char_t* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
 {
 
     HUSTR_E1M1,
@@ -14493,18 +14636,18 @@ char* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
     HUSTR_E4M8,
     HUSTR_E4M9,
 
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL"
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL
 };
 
-char* mapnames2[] = // DOOM 2 map names.
+const doom_char_t* mapnames2[] = // DOOM 2 map names.
 {
     HUSTR_1,
     HUSTR_2,
@@ -14543,7 +14686,7 @@ char* mapnames2[] = // DOOM 2 map names.
 };
 
 
-char* mapnamesp[] = // Plutonia WAD map names.
+const doom_char_t* mapnamesp[] = // Plutonia WAD map names.
 {
     PHUSTR_1,
     PHUSTR_2,
@@ -14582,7 +14725,7 @@ char* mapnamesp[] = // Plutonia WAD map names.
 };
 
 
-char* mapnamest[] = // TNT WAD map names.
+const doom_char_t* mapnamest[] = // TNT WAD map names.
 {
     THUSTR_1,
     THUSTR_2,
@@ -14659,7 +14802,7 @@ void HU_Stop(void)
 void HU_Start(void)
 {
     int i;
-    char* s;
+    const doom_char_t* s;
 
     if (headsupactive)
         HU_Stop();
@@ -14842,7 +14985,7 @@ char HU_dequeueChatChar(void)
 doom_boolean HU_Responder(event_t* ev)
 {
 
-    static char lastmessage[HU_MAXLINELENGTH + 1];
+    static doom_char_t lastmessage[HU_MAXLINELENGTH + 1];
     char* macromessage;
     doom_boolean eatkey = false;
     static doom_boolean shiftdown = false;
@@ -14945,7 +15088,7 @@ doom_boolean HU_Responder(event_t* ev)
 
             // leave chat mode and notify that it was sent
             chat_on = false;
-            doom_strcpy(lastmessage, chat_macros[c]);
+            D_CopyAscii(lastmessage, DOOM_TEXT_CAPACITY(lastmessage), chat_macros[c]);
             plr->message = lastmessage;
             eatkey = true;
         }
@@ -14965,7 +15108,7 @@ doom_boolean HU_Responder(event_t* ev)
                 chat_on = false;
                 if (w_chat.l.len)
                 {
-                    doom_strcpy(lastmessage, w_chat.l.l);
+                    D_CopyText(lastmessage, DOOM_TEXT_CAPACITY(lastmessage), w_chat.l.l);
                     plr->message = lastmessage;
                 }
             }
@@ -21616,7 +21759,7 @@ int quickSaveSlot;
 // 1 = message to be printed
 int messageToPrint;
 // ...and here is the message string!
-char* messageString;
+const doom_char_t* messageString;
 
 // message x & y
 int messx;
@@ -21628,7 +21771,7 @@ doom_boolean messageNeedsInput;
 
 void (*messageRoutine)(int response);
 
-char gammamsg[5][26] =
+doom_char_t gammamsg[5][26] =
 {
     GAMMALVL0,
     GAMMALVL1,
@@ -21642,15 +21785,15 @@ int saveStringEnter;
 int saveSlot; // which slot to save in
 int saveCharIndex; // which char we're editing
 // old save description before edit
-char saveOldString[SAVESTRINGSIZE];
+doom_char_t saveOldString[SAVESTRINGSIZE];
 
 doom_boolean inhelpscreens;
 doom_boolean menuactive;
 
 extern doom_boolean sendpause;
-char savegamestrings[10][SAVESTRINGSIZE];
+doom_char_t savegamestrings[10][SAVESTRINGSIZE];
 
-char endstring[160];
+doom_char_t endstring[160];
 
 short itemOn; // menu item skull is on
 short skullAnimCounter; // skull animation counter
@@ -21707,7 +21850,7 @@ menu_custom_text_t menu_custom_texts[] =
 
 const int custom_texts_count = sizeof(menu_custom_texts) / sizeof(menu_custom_text_t);
 
-char tempstring[80];
+doom_char_t tempstring[80];
 int epi;
 char detailNames[2][9] = { "M_GDHIGH","M_GDLOW" };
 char msgNames[2][9] = { "M_MSGOFF","M_MSGON" };
@@ -21787,11 +21930,11 @@ void M_SetupNextMenu(menu_t* menudef);
 void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 void M_DrawEmptyCell(menu_t* menu, int item);
 void M_DrawSelCell(menu_t* menu, int item);
-void M_WriteText(int x, int y, char* string);
-int  M_StringWidth(char* string);
-int  M_StringHeight(char* string);
+void M_WriteText(int x, int y, const doom_char_t* string);
+int  M_StringWidth(const doom_char_t* string);
+int  M_StringHeight(const doom_char_t* string);
 void M_StartControlPanel(void);
-void M_StartMessage(char* string, void* routine, doom_boolean input);
+void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input);
 void M_StopMessage(void);
 void M_ClearMenus(void);
 void M_DrawMouseOptions(void);
@@ -22290,7 +22433,6 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 void M_ReadSaveStrings(void)
 {
     void* handle;
-    int count;
     int i;
     char name[256];
 
@@ -22311,11 +22453,13 @@ void M_ReadSaveStrings(void)
         handle = doom_open(name, "r");
         if (handle == 0)
         {
-            doom_strcpy(&savegamestrings[i][0], EMPTYSTRING);
+            D_CopyText(&savegamestrings[i][0], SAVESTRINGSIZE, EMPTYSTRING);
             DOOM_LoadMenu[i].status = 0;
             continue;
         }
-        count = doom_read(handle, &savegamestrings[i], SAVESTRINGSIZE);
+        char description[SAVESTRINGSIZE + 1] = {0};
+        doom_read(handle, description, SAVESTRINGSIZE);
+        D_CopyAscii(savegamestrings[i], SAVESTRINGSIZE, description);
         doom_close(handle);
         DOOM_LoadMenu[i].status = 1;
     }
@@ -22413,7 +22557,7 @@ void M_DrawSave(void)
     if (saveStringEnter)
     {
         i = M_StringWidth(savegamestrings[saveSlot]);
-        M_WriteText(LoadDef.x + i, LoadDef.y + LINEHEIGHT * saveSlot, "_");
+        M_WriteText(LoadDef.x + i, LoadDef.y + LINEHEIGHT * saveSlot, DOOM_TEXT("_"));
     }
 }
 
@@ -22423,7 +22567,10 @@ void M_DrawSave(void)
 //
 void M_DoSave(int slot)
 {
-    G_SaveGame(slot, savegamestrings[slot]);
+    char description[SAVESTRINGSIZE] = {0};
+    for (int i = 0; i < SAVESTRINGSIZE - 1 && savegamestrings[slot][i]; ++i)
+        description[i] = (char)savegamestrings[slot][i];
+    G_SaveGame(slot, description);
     M_ClearMenus();
 
     // PICK QUICKSAVE SLOT YET?
@@ -22435,16 +22582,27 @@ void M_DoSave(int slot)
 //
 // User wants to save. Start string input for M_Responder
 //
+static int M_IsEmptySlot(const doom_char_t* text)
+{
+    const doom_char_t* label = EMPTYSTRING;
+    while (*text && *text == *label)
+    {
+        ++text;
+        ++label;
+    }
+    return *text == *label;
+}
+
 void M_SaveSelect(int choice)
 {
     // we are going to be intercepting all chars
     saveStringEnter = 1;
 
     saveSlot = choice;
-    doom_strcpy(saveOldString, savegamestrings[choice]);
-    if (!doom_strcmp(savegamestrings[choice], EMPTYSTRING))
+    D_CopyText(saveOldString, SAVESTRINGSIZE, savegamestrings[choice]);
+    if (M_IsEmptySlot(savegamestrings[choice]))
         savegamestrings[choice][0] = 0;
-    saveCharIndex = (int)doom_strlen(savegamestrings[choice]);
+    saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);
 }
 
 
@@ -22500,9 +22658,9 @@ void M_QuickSave(void)
         return;
     }
     //doom_sprintf(tempstring, QSPROMPT, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QSPROMPT_1);
-    doom_concat(tempstring, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QSPROMPT_2);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_1);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_2);
     M_StartMessage(tempstring, M_QuickSaveResponse, true);
 }
 
@@ -22534,9 +22692,9 @@ void M_QuickLoad(void)
         return;
     }
     //doom_sprintf(tempstring, QLPROMPT, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QLPROMPT_1);
-    doom_concat(tempstring, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QLPROMPT_2);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_1);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_2);
     M_StartMessage(tempstring, M_QuickLoadResponse, true);
 }
 
@@ -22932,14 +23090,14 @@ void M_QuitDOOM(int choice)
     if (language != english)
     {
         //doom_sprintf(endstring, "%s\n\n"DOSY, endmsg[0]);
-        doom_strcpy(endstring, endmsg[0]);
-        doom_concat(endstring, "\n\n" DOSY);
+        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[0]);
+        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
     }
     else
     {
         //doom_sprintf(endstring, "%s\n\n" DOSY, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        doom_strcpy(endstring, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        doom_concat(endstring, "\n\n" DOSY);
+        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
+        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
     }
 
     M_StartMessage(endstring, M_QuitResponse, true);
@@ -23042,7 +23200,7 @@ void M_DrawSelCell(menu_t* menu, int item)
 }
 
 
-void M_StartMessage(char* string, void* routine, doom_boolean input)
+void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input)
 {
     messageLastMenuActive = menuactive;
     messageToPrint = 1;
@@ -23064,17 +23222,17 @@ void M_StopMessage(void)
 //
 // Find string width from hu_font chars
 //
-int M_StringWidth(char* string)
+int M_StringWidth(const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(string, doom_strlen(string));
+    int columns = V_TextColumns(string, D_TextUnits(string));
     return columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
 #else
     int i;
     int w = 0;
     int c;
 
-    for (i = 0; i < doom_strlen(string); i++)
+    for (i = 0; i < D_TextUnits(string); i++)
     {
         c = doom_toupper(string[i]) - HU_FONTSTART;
         if (c < 0 || c >= HU_FONTSIZE)
@@ -23091,14 +23249,14 @@ int M_StringWidth(char* string)
 //
 // Find string height from hu_font chars
 //
-int M_StringHeight(char* string)
+int M_StringHeight(const doom_char_t* string)
 {
     int i;
     int h;
     int height = SHORT(hu_font[0]->height);
 
     h = height;
-    for (i = 0; i < doom_strlen(string); i++)
+    for (i = 0; i < D_TextUnits(string); i++)
         if (string[i] == '\n')
             h += height;
 
@@ -23109,14 +23267,14 @@ int M_StringHeight(char* string)
 //
 // Write a string using the hu_font
 //
-void M_WriteText(int x, int y, char* string)
+void M_WriteText(int x, int y, const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
     doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), TEXT_COLUMNS, 1};
     doom_push_textbox(&box);
 #else
     int w;
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int cy;
@@ -23279,7 +23437,7 @@ doom_boolean M_Responder(event_t* ev)
 
             case KEY_ESCAPE:
                 saveStringEnter = 0;
-                doom_strcpy(&savegamestrings[saveSlot][0], saveOldString);
+                D_CopyText(&savegamestrings[saveSlot][0], SAVESTRINGSIZE, saveOldString);
                 break;
 
             case KEY_ENTER:
@@ -23575,10 +23733,10 @@ void M_Drawer(void)
 #ifdef DOOM_USE_VGA_SIZE
         int lines = 0;
         int width = 0;
-        const char* line = messageString;
+        const doom_char_t* line = messageString;
         while (*line)
         {
-            const char* end = line;
+            const doom_char_t* end = line;
             while (*end && *end != '\n')
                 ++end;
             int columns = V_TextColumns(line, (int)(end - line));
@@ -23942,10 +24100,10 @@ int numdefaults = sizeof(defaults) / sizeof(default_t);;
 char* defaultfile;
 
 
-int M_DrawText(int x, int y, doom_boolean direct, char* string)
+int M_DrawText(int x, int y, doom_boolean direct, const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(string, doom_strlen(string));
+    int columns = V_TextColumns(string, D_TextUnits(string));
     doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), columns, 1};
     doom_push_textbox(&box);
     int end = x + columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
@@ -24294,7 +24452,7 @@ void M_ScreenShot(void)
                  SCREENWIDTH, SCREENHEIGHT,
                  W_CacheLumpName("PLAYPAL", PU_CACHE));
 
-    players[consoleplayer].message = "screen shot";
+    players[consoleplayer].message = HUSTR_SCREENSHOT_TAKEN;
 }
 unsigned char rndtable[256] = {
     0,   8, 109, 220, 222, 241, 149, 107,  75, 248, 254, 140,  16,  66 ,
@@ -35089,7 +35247,7 @@ void P_PlayerInSpecialSector(player_t* player)
         case 9:
             // SECRET SECTOR
             player->secretcount++;
-            player->message = "A secret is revealed!";
+            player->message = HUSTR_SECRET_FOUND;
             S_StartSound(0, sfx_getpow);
             sector->special = 0;
             break;
@@ -37259,7 +37417,7 @@ void R_GenerateComposite(int texnum)
                 continue;
 
             patchcol = (column_t*)((byte*)realpatch
-                                   + LONG(realpatch->columnofs[x - x1]));
+                                   + DOOM_LE32(realpatch->columnofs[x - x1]));
             R_DrawColumnInCache(patchcol,
                                 block + colofs[x],
                                 patch->originy,
@@ -37325,7 +37483,7 @@ void R_GenerateLookup(int texnum)
         {
             patchcount[x]++;
             collump[x] = patch->patch;
-            colofs[x] = LONG(realpatch->columnofs[x - x1]) + 3;
+            colofs[x] = DOOM_LE32(realpatch->columnofs[x - x1]) + 3;
         }
     }
 
@@ -37431,7 +37589,7 @@ void R_InitTextures(void)
     // Load the patch names from pnames.lmp.
     name[8] = 0;
     names = W_CacheLumpName("PNAMES", PU_STATIC);
-    nummappatches = LONG(*((int*)names));
+    nummappatches = DOOM_LE32(*((int*)names));
     name_p = names + 4;
     patchlookup = doom_malloc(nummappatches * sizeof(*patchlookup));
 
@@ -37446,14 +37604,14 @@ void R_InitTextures(void)
     // The data is contained in one or two lumps,
     //  TEXTURE1 for shareware, plus TEXTURE2 for commercial.
     maptex = maptex1 = W_CacheLumpName("TEXTURE1", PU_STATIC);
-    numtextures1 = LONG(*maptex);
+    numtextures1 = DOOM_LE32(*maptex);
     maxoff = W_LumpLength(W_GetNumForName("TEXTURE1"));
     directory = maptex + 1;
 
     if (W_CheckNumForName("TEXTURE2") != -1)
     {
         maptex2 = W_CacheLumpName("TEXTURE2", PU_STATIC);
-        numtextures2 = LONG(*maptex2);
+        numtextures2 = DOOM_LE32(*maptex2);
         maxoff2 = W_LumpLength(W_GetNumForName("TEXTURE2"));
     }
     else
@@ -37499,7 +37657,7 @@ void R_InitTextures(void)
             directory = maptex + 1;
         }
 
-        offset = LONG(*directory);
+        offset = DOOM_LE32(*directory);
 
         if (offset > maxoff)
             I_Error("Error: R_InitTextures: bad texture directory");
@@ -40789,7 +40947,7 @@ void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
             I_Error("Error: R_DrawSpriteRange: bad texturecolumn");
 #endif
         column = (column_t*)((byte*)patch +
-                             LONG(patch->columnofs[texturecolumn]));
+                             DOOM_LE32(patch->columnofs[texturecolumn]));
         R_DrawMaskedColumn(column);
     }
 
@@ -42597,7 +42755,7 @@ void STlib_updateBinIcon(st_binicon_t* bi, doom_boolean refresh)
  // Height, in lines. 
 #define ST_OUTHEIGHT 1
 
-#define ST_MAPWIDTH (doom_strlen(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
+#define ST_MAPWIDTH (D_TextUnits(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
 
 #define ST_MAPTITLEX (SCREENWIDTH - ST_MAPWIDTH * ST_CHATFONTWIDTH)
 
@@ -42737,7 +42895,7 @@ cheatseq_t cheat_clev = { cheat_clev_seq, 0 };
 cheatseq_t cheat_mypos = { cheat_mypos_seq, 0 };
 
 
-extern char* mapnames[];
+extern const doom_char_t* mapnames[];
 extern int doom_flags;
 
 
@@ -42911,18 +43069,18 @@ doom_boolean ST_Responder(event_t* ev)
             // 'mypos' for player position
             else if (cht_CheckCheat(&cheat_mypos, ev->data1))
             {
-                static char buf[ST_MSGWIDTH];
+                static doom_char_t buf[ST_MSGWIDTH];
                 //doom_sprintf(buf, "ang=0x%x;x,y=(0x%x,0x%x)",
                 //        players[consoleplayer].mo->angle,
                 //        players[consoleplayer].mo->x,
                 //        players[consoleplayer].mo->y);
-                doom_strcpy(buf, "ang=0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->angle, 16));
-                doom_concat(buf, ";x,y=(0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->x, 16));
-                doom_concat(buf, ",0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->y, 16));
-                doom_concat(buf, ")");
+                D_CopyText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT("ang=0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->angle, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(";x,y=(0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->x, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(",0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->y, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(")"));
                 plyr->message = buf;
             }
         }
@@ -103669,7 +103827,7 @@ const int v_font_range_count = sizeof(v_font_ranges) / sizeof(v_font_ranges[0]);
 typedef struct queued_textbox_s
 {
     doom_textbox_t box;
-    char* storage;
+    doom_char_t* storage;
     int capacity;
     struct queued_textbox_s* next;
 } queued_textbox_t;
@@ -103682,9 +103840,9 @@ void V_ClearTextBoxes(void)
     last_used_textbox = 0;
 }
 
-void V_PushTextRange(const doom_textbox_t* box, int bytes)
+void V_PushTextRange(const doom_textbox_t* box, int units)
 {
-    if (!box || !box->text || bytes <= 0 || box->boxwidth <= 0 || box->boxheight <= 0)
+    if (!box || !box->text || units <= 0 || box->boxwidth <= 0 || box->boxheight <= 0)
         return;
 
     queued_textbox_t** slot = last_used_textbox ? &last_used_textbox->next : &first_textbox;
@@ -103699,17 +103857,17 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
         doom_memset(*slot, 0, sizeof(queued_textbox_t));
     }
     queued_textbox_t* entry = *slot;
-    if (entry->capacity <= bytes)
+    if (entry->capacity <= units)
     {
-        if (bytes >= DOOM_MAXINT)
+        if (units >= (int)(DOOM_MAXINT / sizeof(doom_char_t)))
         {
             I_Error("Text box string is too large");
             return;
         }
-        int capacity = bytes + 1;
-        if (entry->capacity <= DOOM_MAXINT / 2 && capacity < entry->capacity * 2)
+        int capacity = units + 1;
+        if (entry->capacity <= (int)(DOOM_MAXINT / sizeof(doom_char_t)) / 2 && capacity < entry->capacity * 2)
             capacity = entry->capacity * 2;
-        char* storage = (char*)doom_malloc(capacity);
+        doom_char_t* storage = (doom_char_t*)doom_malloc(capacity * sizeof(doom_char_t));
         if (!storage)
         {
             I_Error("Out of memory for text");
@@ -103720,8 +103878,8 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
         entry->storage = storage;
         entry->capacity = capacity;
     }
-    doom_memcpy(entry->storage, box->text, bytes);
-    entry->storage[bytes] = 0;
+    doom_memcpy(entry->storage, box->text, units * sizeof(doom_char_t));
+    entry->storage[units] = 0;
     entry->box = *box;
     entry->box.text = entry->storage;
     last_used_textbox = entry;
@@ -103730,7 +103888,7 @@ void V_PushTextRange(const doom_textbox_t* box, int bytes)
 void doom_push_textbox(const doom_textbox_t* box)
 {
     if (box && box->text)
-        V_PushTextRange(box, doom_strlen(box->text));
+        V_PushTextRange(box, D_TextUnits(box->text));
 }
 
 static const unsigned char* V_FontGlyph(unsigned int codepoint, int* cells)
@@ -103755,57 +103913,42 @@ static const unsigned char* V_FontGlyph(unsigned int codepoint, int* cells)
     return V_FontGlyph(0xfffd, cells);
 }
 
-static unsigned int V_NextCodepoint(const char** cursor)
+static int V_IsSurrogate(doom_char_t unit)
 {
-    const unsigned char* input = (const unsigned char*)*cursor;
-    unsigned int first = *input++;
-    ++*cursor;
-    if (first < 0x80)
-        return first;
-    if (first < 0xc2 || first > 0xf4)
-        return 0xfffd;
-    int count = first < 0xe0 ? 1 : first < 0xf0 ? 2 : 3;
-    unsigned int value = first & (0x7f >> (count + 1));
-    for (int i = 0; i < count; ++i)
+    return unit >= 0xd800 && unit <= 0xdfff;
+}
+
+int V_TextPrefixUnits(const doom_char_t* text, int characters)
+{
+    int units = 0;
+    while (text[units] && characters > 0)
     {
-        if ((input[i] & 0xc0) != 0x80)
-            return 0xfffd;
-        value = (value << 6) | (input[i] & 0x3f);
+        if (!V_IsSurrogate(text[units++]))
+            --characters;
     }
-    *cursor += count;
-    if ((count == 2 && value < 0x800) || (count == 3 && value < 0x10000) ||
-        (value >= 0xd800 && value <= 0xdfff) || value > 0x10ffff)
-        return 0xfffd;
-    return value;
+    return units;
 }
 
-int V_TextPrefixBytes(const char* text, int characters)
-{
-    const char* cursor = text;
-    while (*cursor && characters-- > 0)
-        V_NextCodepoint(&cursor);
-    return (int)(cursor - text);
-}
-
-int V_TextLength(const char* text)
+int V_TextLength(const doom_char_t* text)
 {
     int count = 0;
     while (*text)
-    {
-        V_NextCodepoint(&text);
-        ++count;
-    }
+        if (!V_IsSurrogate(*text++))
+            ++count;
     return count;
 }
 
-int V_TextColumns(const char* text, int bytes)
+int V_TextColumns(const doom_char_t* text, int units)
 {
-    const char* end = text + bytes;
+    const doom_char_t* end = text + units;
     int columns = 0;
     while (text < end && *text && *text != '\n')
     {
         int cells;
-        V_FontGlyph(V_NextCodepoint(&text), &cells);
+        doom_char_t unit = *text++;
+        if (V_IsSurrogate(unit))
+            continue;
+        V_FontGlyph(unit, &cells);
         columns += cells;
     }
     return columns;
@@ -103815,12 +103958,14 @@ static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
                           int channels, const unsigned char* palette)
 {
     const unsigned char ink = 4;
-    const char* text = box->text;
+    const doom_char_t* text = box->text;
     int column = 0;
     int row = 0;
     while (*text && row < box->boxheight)
     {
-        unsigned int codepoint = V_NextCodepoint(&text);
+        unsigned int codepoint = *text++;
+        if (V_IsSurrogate(codepoint))
+            continue;
         if (codepoint == '\n')
         {
             column = 0;
@@ -104075,7 +104220,7 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)
@@ -104140,7 +104285,7 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[w - 1 - col]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[w - 1 - col]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)
@@ -104202,7 +104347,7 @@ void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, in
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col + src_x]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col + src_x]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)
@@ -104422,7 +104567,7 @@ void W_AddFile(char* filename)
         // single lump file
         fileinfo = &singleinfo;
         singleinfo.filepos = 0;
-        //singleinfo.size = LONG(filelength(handle));
+        //singleinfo.size = DOOM_LE32(filelength(handle));
         doom_seek(handle, 0, DOOM_SEEK_END);
         singleinfo.size = doom_tell(handle);
         doom_seek(handle, 0, DOOM_SEEK_SET);
@@ -104448,8 +104593,8 @@ void W_AddFile(char* filename)
 
             // ???modifiedgame = true;                
         }
-        header.numlumps = LONG(header.numlumps);
-        header.infotableofs = LONG(header.infotableofs);
+        header.numlumps = DOOM_LE32(header.numlumps);
+        header.infotableofs = DOOM_LE32(header.infotableofs);
         length = header.numlumps * sizeof(filelump_t);
         fileinfo = allocated = doom_malloc(length);
         doom_seek(handle, header.infotableofs, DOOM_SEEK_SET);
@@ -104475,8 +104620,8 @@ void W_AddFile(char* filename)
     for (i = startlump; i < (unsigned)numlumps; i++, lump_p++, fileinfo++)
     {
         lump_p->handle = storehandle;
-        lump_p->position = LONG(fileinfo->filepos);
-        lump_p->size = LONG(fileinfo->size);
+        lump_p->position = DOOM_LE32(fileinfo->filepos);
+        lump_p->size = DOOM_LE32(fileinfo->size);
         doom_strncpy(lump_p->name, fileinfo->name, 8);
     }
 
@@ -104514,8 +104659,8 @@ void W_Reload(void)
     }
 
     doom_read(handle, &header, sizeof(header));
-    lumpcount = LONG(header.numlumps);
-    header.infotableofs = LONG(header.infotableofs);
+    lumpcount = DOOM_LE32(header.numlumps);
+    header.infotableofs = DOOM_LE32(header.infotableofs);
     length = lumpcount * sizeof(filelump_t);
     fileinfo = doom_malloc(length);
     doom_seek(handle, header.infotableofs, DOOM_SEEK_SET);
@@ -104531,8 +104676,8 @@ void W_Reload(void)
         if (lumpcache[i])
             Z_Free(lumpcache[i]);
 
-        lump_p->position = LONG(fileinfo->filepos);
-        lump_p->size = LONG(fileinfo->size);
+        lump_p->position = DOOM_LE32(fileinfo->filepos);
+        lump_p->size = DOOM_LE32(fileinfo->size);
     }
 
     doom_close(handle);

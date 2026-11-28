@@ -32,6 +32,7 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "dstrings.h"
 #include "i_system.h"
 #include "z_zone.h"
 #include "m_argv.h"
@@ -1008,7 +1009,7 @@ void P_PlayerInSpecialSector(player_t* player)
         case 9:
             // SECRET SECTOR
             player->secretcount++;
-            player->message = "A secret is revealed!";
+            player->message = HUSTR_SECRET_FOUND;
             S_StartSound(0, sfx_getpow);
             sector->special = 0;
             break;

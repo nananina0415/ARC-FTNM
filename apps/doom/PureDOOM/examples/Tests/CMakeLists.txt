@@ -3,6 +3,9 @@ cmake_minimum_required(VERSION 3.5)
 # Project
 project(pd_tests)
 
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
 option(DOOM_USE_SINGLE_HEADER "Use single header instead of doom source" ON)
 
 add_definitions(-DDOOM_FAST_TICK)
@@ -44,3 +47,10 @@ add_test(
 
 # Lib/Headers
 target_include_directories(${PROJECT_NAME} PUBLIC ${dptests_includes})
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(vga_text vga_text.c ${dptests_doom_src_files})
+target_include_directories(vga_text ${dptests_includes})
+target_compile_definitions(vga_text PRIVATE DOOM_USE_VGA_SIZE)
+add_test(NAME VGA_text COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_vga_text.py" $<TARGET_FILE:vga_text>)

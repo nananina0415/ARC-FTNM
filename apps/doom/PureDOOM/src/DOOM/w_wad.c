@@ -151,7 +151,7 @@ void W_AddFile(char* filename)
         // single lump file
         fileinfo = &singleinfo;
         singleinfo.filepos = 0;
-        //singleinfo.size = LONG(filelength(handle));
+        //singleinfo.size = DOOM_LE32(filelength(handle));
         doom_seek(handle, 0, DOOM_SEEK_END);
         singleinfo.size = doom_tell(handle);
         doom_seek(handle, 0, DOOM_SEEK_SET);
@@ -177,8 +177,8 @@ void W_AddFile(char* filename)
 
             // ???modifiedgame = true;                
         }
-        header.numlumps = LONG(header.numlumps);
-        header.infotableofs = LONG(header.infotableofs);
+        header.numlumps = DOOM_LE32(header.numlumps);
+        header.infotableofs = DOOM_LE32(header.infotableofs);
         length = header.numlumps * sizeof(filelump_t);
         fileinfo = allocated = doom_malloc(length);
         doom_seek(handle, header.infotableofs, DOOM_SEEK_SET);
@@ -204,8 +204,8 @@ void W_AddFile(char* filename)
     for (i = startlump; i < (unsigned)numlumps; i++, lump_p++, fileinfo++)
     {
         lump_p->handle = storehandle;
-        lump_p->position = LONG(fileinfo->filepos);
-        lump_p->size = LONG(fileinfo->size);
+        lump_p->position = DOOM_LE32(fileinfo->filepos);
+        lump_p->size = DOOM_LE32(fileinfo->size);
         doom_strncpy(lump_p->name, fileinfo->name, 8);
     }
 
@@ -243,8 +243,8 @@ void W_Reload(void)
     }
 
     doom_read(handle, &header, sizeof(header));
-    lumpcount = LONG(header.numlumps);
-    header.infotableofs = LONG(header.infotableofs);
+    lumpcount = DOOM_LE32(header.numlumps);
+    header.infotableofs = DOOM_LE32(header.infotableofs);
     length = lumpcount * sizeof(filelump_t);
     fileinfo = doom_malloc(length);
     doom_seek(handle, header.infotableofs, DOOM_SEEK_SET);
@@ -260,8 +260,8 @@ void W_Reload(void)
         if (lumpcache[i])
             Z_Free(lumpcache[i]);
 
-        lump_p->position = LONG(fileinfo->filepos);
-        lump_p->size = LONG(fileinfo->size);
+        lump_p->position = DOOM_LE32(fileinfo->filepos);
+        lump_p->size = DOOM_LE32(fileinfo->size);
     }
 
     doom_close(handle);

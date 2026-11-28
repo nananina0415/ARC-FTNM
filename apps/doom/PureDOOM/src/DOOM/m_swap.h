@@ -29,10 +29,10 @@
 unsigned short SwapSHORT(unsigned short);
 unsigned long SwapLONG(unsigned long);
 #define SHORT(x) ((short)SwapSHORT((unsigned short) (x)))
-#define LONG(x) ((long)SwapLONG((unsigned long) (x)))
+#define DOOM_LE32(x) ((long)SwapLONG((unsigned long) (x)))
 #else
 #define SHORT(x) (x)
-#define LONG(x) (x)
+#define DOOM_LE32(x) (x)
 #endif
 
 

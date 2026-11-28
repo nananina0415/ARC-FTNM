@@ -22,6 +22,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include "v_text.h"
 #include "doom_config.h"
 
 
@@ -33,6 +34,7 @@
 #include "g_game.h"
 #include "doomdef.h"
 #include "doomstat.h"
+#include "dstrings.h"
 
 
 //
@@ -78,7 +80,7 @@ int maxsend; // BACKUPTICS/(2*ticdup)-1
 doom_boolean reboundpacket;
 doomdata_t reboundstore;
 
-char exitmsg[80];
+doom_char_t exitmsg[80];
 int gametime;
 int frametics[4];
 int frameon;
@@ -340,7 +342,7 @@ void GetPackets(void)
                 continue;
             nodeingame[netnode] = false;
             playeringame[netconsole] = false;
-            doom_strcpy(exitmsg, "Player 1 left the game");
+            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), NETMSG_PLAYER_LEFT);
             exitmsg[7] += netconsole;
             players[consoleplayer].message = exitmsg;
             if (demorecording)

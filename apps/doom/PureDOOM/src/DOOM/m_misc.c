@@ -203,10 +203,10 @@ int numdefaults = sizeof(defaults) / sizeof(default_t);;
 char* defaultfile;
 
 
-int M_DrawText(int x, int y, doom_boolean direct, char* string)
+int M_DrawText(int x, int y, doom_boolean direct, const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(string, doom_strlen(string));
+    int columns = V_TextColumns(string, D_TextUnits(string));
     doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), columns, 1};
     doom_push_textbox(&box);
     int end = x + columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
@@ -555,5 +555,5 @@ void M_ScreenShot(void)
                  SCREENWIDTH, SCREENHEIGHT,
                  W_CacheLumpName("PLAYPAL", PU_CACHE));
 
-    players[consoleplayer].message = "screen shot";
+    players[consoleplayer].message = HUSTR_SCREENSHOT_TAKEN;
 }

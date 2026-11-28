@@ -454,7 +454,7 @@ void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
             I_Error("Error: R_DrawSpriteRange: bad texturecolumn");
 #endif
         column = (column_t*)((byte*)patch +
-                             LONG(patch->columnofs[texturecolumn]));
+                             DOOM_LE32(patch->columnofs[texturecolumn]));
         R_DrawMaskedColumn(column);
     }
 

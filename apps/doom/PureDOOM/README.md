@@ -14,8 +14,7 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 - [ ] 유니코드 지원
   - 폰트 해상도 때문에 640x480 해상도 사용
   - 폰트 레이어만 640x480이며, 그 외 그래픽은 320x200에서 업스케일링
-  - 우선 4 바이트 배열로 지원하며, 추후 UTF-16으로 전환
-  - [ ] UTF-16 문자열 부분 지원. 2바이트짜리만 사용. 서로게이트 문자는 무시됨.
+  - [x] UTF-16 문자열 부분 지원. 2바이트짜리만 사용. 서로게이트 문자는 무시됨.
 - [ ] 다국어 번역을 위한 기반
   - [ ] 소스코드 내부 상수가 아닌 외부 파일 파싱으로 로드
   - [ ] 여러 번역본 파일 중 하나만 포함하는 빌드
@@ -52,10 +51,10 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 
 ## VGA 텍스트 박스
 
-`DOOM_USE_VGA_SIZE` 빌드에서 `doom_push_textbox()`는 현재 프레임에 표시할 UTF-8 문자열을 복사합니다. 게임 안에서는 화면을 그리는 함수에서 호출하고, 외부 호출자는 `doom_update()` 후 프레임버퍼를 읽기 전에 호출합니다.
+`DOOM_USE_VGA_SIZE` 빌드에서 `doom_push_textbox()`는 현재 프레임에 표시할 널 종료 UTF-16 문자열을 복사합니다. 게임 안에서는 화면을 그리는 함수에서 호출하고, 외부 호출자는 `doom_update()` 후 프레임버퍼를 읽기 전에 호출합니다.
 
 ```c
-doom_textbox_t box = { "DOOM 한글", -4, 24, 20, 2 };
+doom_textbox_t box = { u"DOOM 한글", -4, 24, 20, 2 };
 doom_push_textbox(&box);
 ```
 
@@ -63,7 +62,7 @@ doom_push_textbox(&box);
 
 `doom_get_framebuffer()`는 확대된 게임 화면에 등록 순서대로 글자 픽셀을 그립니다. 배경은 투명하며, 같은 프레임을 여러 번 읽어도 큐는 유지됩니다. 다음 게임 화면을 그리기 시작할 때 큐를 비웁니다. 화면이 녹아내리는 전환 중에는 텍스트 박스를 숨깁니다.
 
-글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 누락된 글자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
+글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 서로게이트 코드 단위는 폭과 엔딩 표시 시간에 포함하지 않고 건너뜁니다. BMP에서 글꼴에 없는 문자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
 
 [BDF 원본](res/unifont-17.0.05.bdf)은 `res/`에 있습니다. PureDOOM 루트에서 `python3 tools/gen_text_font.py`를 실행하면 원본으로부터 `src/DOOM/v_font_data.c`를 생성합니다.
 

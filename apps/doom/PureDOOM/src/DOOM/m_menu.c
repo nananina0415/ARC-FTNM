@@ -130,7 +130,7 @@ int quickSaveSlot;
 // 1 = message to be printed
 int messageToPrint;
 // ...and here is the message string!
-char* messageString;
+const doom_char_t* messageString;
 
 // message x & y
 int messx;
@@ -142,7 +142,7 @@ doom_boolean messageNeedsInput;
 
 void (*messageRoutine)(int response);
 
-char gammamsg[5][26] =
+doom_char_t gammamsg[5][26] =
 {
     GAMMALVL0,
     GAMMALVL1,
@@ -156,15 +156,15 @@ int saveStringEnter;
 int saveSlot; // which slot to save in
 int saveCharIndex; // which char we're editing
 // old save description before edit
-char saveOldString[SAVESTRINGSIZE];
+doom_char_t saveOldString[SAVESTRINGSIZE];
 
 doom_boolean inhelpscreens;
 doom_boolean menuactive;
 
 extern doom_boolean sendpause;
-char savegamestrings[10][SAVESTRINGSIZE];
+doom_char_t savegamestrings[10][SAVESTRINGSIZE];
 
-char endstring[160];
+doom_char_t endstring[160];
 
 short itemOn; // menu item skull is on
 short skullAnimCounter; // skull animation counter
@@ -221,7 +221,7 @@ menu_custom_text_t menu_custom_texts[] =
 
 const int custom_texts_count = sizeof(menu_custom_texts) / sizeof(menu_custom_text_t);
 
-char tempstring[80];
+doom_char_t tempstring[80];
 int epi;
 char detailNames[2][9] = { "M_GDHIGH","M_GDLOW" };
 char msgNames[2][9] = { "M_MSGOFF","M_MSGON" };
@@ -301,11 +301,11 @@ void M_SetupNextMenu(menu_t* menudef);
 void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 void M_DrawEmptyCell(menu_t* menu, int item);
 void M_DrawSelCell(menu_t* menu, int item);
-void M_WriteText(int x, int y, char* string);
-int  M_StringWidth(char* string);
-int  M_StringHeight(char* string);
+void M_WriteText(int x, int y, const doom_char_t* string);
+int  M_StringWidth(const doom_char_t* string);
+int  M_StringHeight(const doom_char_t* string);
 void M_StartControlPanel(void);
-void M_StartMessage(char* string, void* routine, doom_boolean input);
+void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input);
 void M_StopMessage(void);
 void M_ClearMenus(void);
 void M_DrawMouseOptions(void);
@@ -804,7 +804,6 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 void M_ReadSaveStrings(void)
 {
     void* handle;
-    int count;
     int i;
     char name[256];
 
@@ -825,11 +824,13 @@ void M_ReadSaveStrings(void)
         handle = doom_open(name, "r");
         if (handle == 0)
         {
-            doom_strcpy(&savegamestrings[i][0], EMPTYSTRING);
+            D_CopyText(&savegamestrings[i][0], SAVESTRINGSIZE, EMPTYSTRING);
             DOOM_LoadMenu[i].status = 0;
             continue;
         }
-        count = doom_read(handle, &savegamestrings[i], SAVESTRINGSIZE);
+        char description[SAVESTRINGSIZE + 1] = {0};
+        doom_read(handle, description, SAVESTRINGSIZE);
+        D_CopyAscii(savegamestrings[i], SAVESTRINGSIZE, description);
         doom_close(handle);
         DOOM_LoadMenu[i].status = 1;
     }
@@ -927,7 +928,7 @@ void M_DrawSave(void)
     if (saveStringEnter)
     {
         i = M_StringWidth(savegamestrings[saveSlot]);
-        M_WriteText(LoadDef.x + i, LoadDef.y + LINEHEIGHT * saveSlot, "_");
+        M_WriteText(LoadDef.x + i, LoadDef.y + LINEHEIGHT * saveSlot, DOOM_TEXT("_"));
     }
 }
 
@@ -937,7 +938,10 @@ void M_DrawSave(void)
 //
 void M_DoSave(int slot)
 {
-    G_SaveGame(slot, savegamestrings[slot]);
+    char description[SAVESTRINGSIZE] = {0};
+    for (int i = 0; i < SAVESTRINGSIZE - 1 && savegamestrings[slot][i]; ++i)
+        description[i] = (char)savegamestrings[slot][i];
+    G_SaveGame(slot, description);
     M_ClearMenus();
 
     // PICK QUICKSAVE SLOT YET?
@@ -949,16 +953,27 @@ void M_DoSave(int slot)
 //
 // User wants to save. Start string input for M_Responder
 //
+static int M_IsEmptySlot(const doom_char_t* text)
+{
+    const doom_char_t* label = EMPTYSTRING;
+    while (*text && *text == *label)
+    {
+        ++text;
+        ++label;
+    }
+    return *text == *label;
+}
+
 void M_SaveSelect(int choice)
 {
     // we are going to be intercepting all chars
     saveStringEnter = 1;
 
     saveSlot = choice;
-    doom_strcpy(saveOldString, savegamestrings[choice]);
-    if (!doom_strcmp(savegamestrings[choice], EMPTYSTRING))
+    D_CopyText(saveOldString, SAVESTRINGSIZE, savegamestrings[choice]);
+    if (M_IsEmptySlot(savegamestrings[choice]))
         savegamestrings[choice][0] = 0;
-    saveCharIndex = (int)doom_strlen(savegamestrings[choice]);
+    saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);
 }
 
 
@@ -1014,9 +1029,9 @@ void M_QuickSave(void)
         return;
     }
     //doom_sprintf(tempstring, QSPROMPT, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QSPROMPT_1);
-    doom_concat(tempstring, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QSPROMPT_2);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_1);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_2);
     M_StartMessage(tempstring, M_QuickSaveResponse, true);
 }
 
@@ -1048,9 +1063,9 @@ void M_QuickLoad(void)
         return;
     }
     //doom_sprintf(tempstring, QLPROMPT, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QLPROMPT_1);
-    doom_concat(tempstring, savegamestrings[quickSaveSlot]);
-    doom_strcpy(tempstring, QLPROMPT_2);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_1);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_2);
     M_StartMessage(tempstring, M_QuickLoadResponse, true);
 }
 
@@ -1446,14 +1461,14 @@ void M_QuitDOOM(int choice)
     if (language != english)
     {
         //doom_sprintf(endstring, "%s\n\n"DOSY, endmsg[0]);
-        doom_strcpy(endstring, endmsg[0]);
-        doom_concat(endstring, "\n\n" DOSY);
+        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[0]);
+        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
     }
     else
     {
         //doom_sprintf(endstring, "%s\n\n" DOSY, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        doom_strcpy(endstring, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        doom_concat(endstring, "\n\n" DOSY);
+        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
+        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
     }
 
     M_StartMessage(endstring, M_QuitResponse, true);
@@ -1556,7 +1571,7 @@ void M_DrawSelCell(menu_t* menu, int item)
 }
 
 
-void M_StartMessage(char* string, void* routine, doom_boolean input)
+void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input)
 {
     messageLastMenuActive = menuactive;
     messageToPrint = 1;
@@ -1578,17 +1593,17 @@ void M_StopMessage(void)
 //
 // Find string width from hu_font chars
 //
-int M_StringWidth(char* string)
+int M_StringWidth(const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(string, doom_strlen(string));
+    int columns = V_TextColumns(string, D_TextUnits(string));
     return columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
 #else
     int i;
     int w = 0;
     int c;
 
-    for (i = 0; i < doom_strlen(string); i++)
+    for (i = 0; i < D_TextUnits(string); i++)
     {
         c = doom_toupper(string[i]) - HU_FONTSTART;
         if (c < 0 || c >= HU_FONTSIZE)
@@ -1605,14 +1620,14 @@ int M_StringWidth(char* string)
 //
 // Find string height from hu_font chars
 //
-int M_StringHeight(char* string)
+int M_StringHeight(const doom_char_t* string)
 {
     int i;
     int h;
     int height = SHORT(hu_font[0]->height);
 
     h = height;
-    for (i = 0; i < doom_strlen(string); i++)
+    for (i = 0; i < D_TextUnits(string); i++)
         if (string[i] == '\n')
             h += height;
 
@@ -1623,14 +1638,14 @@ int M_StringHeight(char* string)
 //
 // Write a string using the hu_font
 //
-void M_WriteText(int x, int y, char* string)
+void M_WriteText(int x, int y, const doom_char_t* string)
 {
 #ifdef DOOM_USE_VGA_SIZE
     doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), TEXT_COLUMNS, 1};
     doom_push_textbox(&box);
 #else
     int w;
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int cy;
@@ -1793,7 +1808,7 @@ doom_boolean M_Responder(event_t* ev)
 
             case KEY_ESCAPE:
                 saveStringEnter = 0;
-                doom_strcpy(&savegamestrings[saveSlot][0], saveOldString);
+                D_CopyText(&savegamestrings[saveSlot][0], SAVESTRINGSIZE, saveOldString);
                 break;
 
             case KEY_ENTER:
@@ -2089,10 +2104,10 @@ void M_Drawer(void)
 #ifdef DOOM_USE_VGA_SIZE
         int lines = 0;
         int width = 0;
-        const char* line = messageString;
+        const doom_char_t* line = messageString;
         while (*line)
         {
-            const char* end = line;
+            const doom_char_t* end = line;
             while (*end && *end != '\n')
                 ++end;
             int columns = V_TextColumns(line, (int)(end - line));

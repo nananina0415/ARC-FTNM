@@ -22,6 +22,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 
@@ -610,7 +611,7 @@ doom_boolean AM_Responder(event_t* ev)
     int rc;
     static int cheatstate = 0;
     static int bigstate = 0;
-    static char buffer[20];
+    static doom_char_t buffer[20];
 
     rc = false;
 
@@ -680,9 +681,9 @@ doom_boolean AM_Responder(event_t* ev)
                 plr->message = grid ? AMSTR_GRIDON : AMSTR_GRIDOFF;
                 break;
             case AM_MARKKEY:
-                doom_strcpy(buffer, AMSTR_MARKEDSPOT);
-                doom_concat(buffer, " ");
-                doom_concat(buffer, doom_itoa(markpointnum, 10));
+                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), AMSTR_MARKEDSPOT);
+                D_AppendText(buffer, DOOM_TEXT_CAPACITY(buffer), DOOM_TEXT(" "));
+                D_AppendAscii(buffer, DOOM_TEXT_CAPACITY(buffer), doom_itoa(markpointnum, 10));
                 //doom_sprintf(buffer, "%s %d", AMSTR_MARKEDSPOT, markpointnum);
                 plr->message = buffer;
                 AM_addMark();

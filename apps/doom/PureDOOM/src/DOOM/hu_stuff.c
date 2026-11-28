@@ -20,6 +20,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include "v_text.h"
 #include "doom_config.h"
 
 
@@ -83,7 +84,7 @@ char* chat_macros[] =
     HUSTR_CHATMACRO9
 };
 
-char* player_names[] =
+const doom_char_t* player_names[] =
 {
     HUSTR_PLRGREEN,
     HUSTR_PLRINDIGO,
@@ -205,7 +206,7 @@ extern doom_boolean automapactive;
 // The actual names can be found in DStrings.h.
 //
 
-char* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
+const doom_char_t* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
 {
 
     HUSTR_E1M1,
@@ -248,18 +249,18 @@ char* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
     HUSTR_E4M8,
     HUSTR_E4M9,
 
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL"
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL,
+    HUSTR_NEWLEVEL
 };
 
-char* mapnames2[] = // DOOM 2 map names.
+const doom_char_t* mapnames2[] = // DOOM 2 map names.
 {
     HUSTR_1,
     HUSTR_2,
@@ -298,7 +299,7 @@ char* mapnames2[] = // DOOM 2 map names.
 };
 
 
-char* mapnamesp[] = // Plutonia WAD map names.
+const doom_char_t* mapnamesp[] = // Plutonia WAD map names.
 {
     PHUSTR_1,
     PHUSTR_2,
@@ -337,7 +338,7 @@ char* mapnamesp[] = // Plutonia WAD map names.
 };
 
 
-char* mapnamest[] = // TNT WAD map names.
+const doom_char_t* mapnamest[] = // TNT WAD map names.
 {
     THUSTR_1,
     THUSTR_2,
@@ -414,7 +415,7 @@ void HU_Stop(void)
 void HU_Start(void)
 {
     int i;
-    char* s;
+    const doom_char_t* s;
 
     if (headsupactive)
         HU_Stop();
@@ -597,7 +598,7 @@ char HU_dequeueChatChar(void)
 doom_boolean HU_Responder(event_t* ev)
 {
 
-    static char lastmessage[HU_MAXLINELENGTH + 1];
+    static doom_char_t lastmessage[HU_MAXLINELENGTH + 1];
     char* macromessage;
     doom_boolean eatkey = false;
     static doom_boolean shiftdown = false;
@@ -700,7 +701,7 @@ doom_boolean HU_Responder(event_t* ev)
 
             // leave chat mode and notify that it was sent
             chat_on = false;
-            doom_strcpy(lastmessage, chat_macros[c]);
+            D_CopyAscii(lastmessage, DOOM_TEXT_CAPACITY(lastmessage), chat_macros[c]);
             plr->message = lastmessage;
             eatkey = true;
         }
@@ -720,7 +721,7 @@ doom_boolean HU_Responder(event_t* ev)
                 chat_on = false;
                 if (w_chat.l.len)
                 {
-                    doom_strcpy(lastmessage, w_chat.l.l);
+                    D_CopyText(lastmessage, DOOM_TEXT_CAPACITY(lastmessage), w_chat.l.l);
                     plr->message = lastmessage;
                 }
             }

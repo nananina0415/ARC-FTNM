@@ -14,7 +14,7 @@ final:str = ""
 
 class File:
     def __init__(self, filename) -> None:
-        with open(filename, "r") as file:
+        with open(filename, "r", encoding="utf-8") as file:
             self.content = file.read()
         
         # Find headers
@@ -49,7 +49,8 @@ class File:
 
 # Collect headers
 headers = glob.glob(r'../src/DOOM/*.h')
-headers.sort() # To make it predictable
+# 언어 매크로를 게임 헤더보다 먼저 배치한다.
+headers.sort(key=lambda path: (os.path.basename(path) != "l_english.h", path))
 for header in headers:
     if header.endswith("DOOM.h") or header.endswith("d_french.h"):
         continue # We'll do that one manually later, and first
@@ -62,7 +63,7 @@ for code in codes:
     code_files.append(File(code))
 
 # Start with DOOM.h
-with open("../src/DOOM/DOOM.h", "r") as header:
+with open("../src/DOOM/DOOM.h", "r", encoding="utf-8") as header:
     final += header.read()
 print("Concat: DOOM.h")
 done_files.append("DOOM.h")
@@ -99,5 +100,5 @@ for file in code_files:
 final += "\n#endif // DOOM_IMPLEMENTATION\n"
 
 # Output single header
-with open("../PureDOOM.h", "w") as file:
+with open("../PureDOOM.h", "w", encoding="utf-8") as file:
     file.write(final)

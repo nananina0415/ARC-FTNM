@@ -268,7 +268,7 @@ void R_GenerateComposite(int texnum)
                 continue;
 
             patchcol = (column_t*)((byte*)realpatch
-                                   + LONG(realpatch->columnofs[x - x1]));
+                                   + DOOM_LE32(realpatch->columnofs[x - x1]));
             R_DrawColumnInCache(patchcol,
                                 block + colofs[x],
                                 patch->originy,
@@ -334,7 +334,7 @@ void R_GenerateLookup(int texnum)
         {
             patchcount[x]++;
             collump[x] = patch->patch;
-            colofs[x] = LONG(realpatch->columnofs[x - x1]) + 3;
+            colofs[x] = DOOM_LE32(realpatch->columnofs[x - x1]) + 3;
         }
     }
 
@@ -440,7 +440,7 @@ void R_InitTextures(void)
     // Load the patch names from pnames.lmp.
     name[8] = 0;
     names = W_CacheLumpName("PNAMES", PU_STATIC);
-    nummappatches = LONG(*((int*)names));
+    nummappatches = DOOM_LE32(*((int*)names));
     name_p = names + 4;
     patchlookup = doom_malloc(nummappatches * sizeof(*patchlookup));
 
@@ -455,14 +455,14 @@ void R_InitTextures(void)
     // The data is contained in one or two lumps,
     //  TEXTURE1 for shareware, plus TEXTURE2 for commercial.
     maptex = maptex1 = W_CacheLumpName("TEXTURE1", PU_STATIC);
-    numtextures1 = LONG(*maptex);
+    numtextures1 = DOOM_LE32(*maptex);
     maxoff = W_LumpLength(W_GetNumForName("TEXTURE1"));
     directory = maptex + 1;
 
     if (W_CheckNumForName("TEXTURE2") != -1)
     {
         maptex2 = W_CacheLumpName("TEXTURE2", PU_STATIC);
-        numtextures2 = LONG(*maptex2);
+        numtextures2 = DOOM_LE32(*maptex2);
         maxoff2 = W_LumpLength(W_GetNumForName("TEXTURE2"));
     }
     else
@@ -508,7 +508,7 @@ void R_InitTextures(void)
             directory = maptex + 1;
         }
 
-        offset = LONG(*directory);
+        offset = DOOM_LE32(*directory);
 
         if (offset > maxoff)
             I_Error("Error: R_InitTextures: bad texture directory");

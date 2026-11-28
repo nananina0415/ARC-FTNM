@@ -46,7 +46,7 @@
 
 typedef struct
 {
-    char* name;
+    const doom_char_t* name;
     mobjtype_t type;
 } castinfo_t;
 
@@ -57,33 +57,33 @@ int finalestage;
 
 int finalecount;
 
-char* e1text = E1TEXT;
-char* e2text = E2TEXT;
-char* e3text = E3TEXT;
-char* e4text = E4TEXT;
+const doom_char_t* e1text = E1TEXT;
+const doom_char_t* e2text = E2TEXT;
+const doom_char_t* e3text = E3TEXT;
+const doom_char_t* e4text = E4TEXT;
 
-char* c1text = C1TEXT;
-char* c2text = C2TEXT;
-char* c3text = C3TEXT;
-char* c4text = C4TEXT;
-char* c5text = C5TEXT;
-char* c6text = C6TEXT;
+const doom_char_t* c1text = C1TEXT;
+const doom_char_t* c2text = C2TEXT;
+const doom_char_t* c3text = C3TEXT;
+const doom_char_t* c4text = C4TEXT;
+const doom_char_t* c5text = C5TEXT;
+const doom_char_t* c6text = C6TEXT;
 
-char* p1text = P1TEXT;
-char* p2text = P2TEXT;
-char* p3text = P3TEXT;
-char* p4text = P4TEXT;
-char* p5text = P5TEXT;
-char* p6text = P6TEXT;
+const doom_char_t* p1text = P1TEXT;
+const doom_char_t* p2text = P2TEXT;
+const doom_char_t* p3text = P3TEXT;
+const doom_char_t* p4text = P4TEXT;
+const doom_char_t* p5text = P5TEXT;
+const doom_char_t* p6text = P6TEXT;
 
-char* t1text = T1TEXT;
-char* t2text = T2TEXT;
-char* t3text = T3TEXT;
-char* t4text = T4TEXT;
-char* t5text = T5TEXT;
-char* t6text = T6TEXT;
+const doom_char_t* t1text = T1TEXT;
+const doom_char_t* t2text = T2TEXT;
+const doom_char_t* t3text = T3TEXT;
+const doom_char_t* t4text = T4TEXT;
+const doom_char_t* t5text = T5TEXT;
+const doom_char_t* t6text = T6TEXT;
 
-char* finaletext;
+const doom_char_t* finaletext;
 char* finaleflat;
 
 castinfo_t castorder[] = {
@@ -280,7 +280,7 @@ void F_Ticker(void)
 #ifdef DOOM_USE_VGA_SIZE
     if (!finalestage && finalecount > V_TextLength(finaletext) * TEXTSPEED + TEXTWAIT)
 #else
-    if (!finalestage && finalecount > doom_strlen(finaletext) * TEXTSPEED + TEXTWAIT)
+    if (!finalestage && finalecount > D_TextUnits(finaletext) * TEXTSPEED + TEXTWAIT)
 #endif
     {
         finalecount = 0;
@@ -302,7 +302,7 @@ void F_TextWrite(void)
 
     int x, y, w;
     int count;
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int cy;
@@ -338,7 +338,7 @@ void F_TextWrite(void)
 #ifdef DOOM_USE_VGA_SIZE
     doom_textbox_t box = {ch, TEXT_X(cx), TEXT_Y(cy),
                           (DOOM_FRAMEBUFFER_WIDTH - TEXT_X(cx)) / DOOM_TEXT_CELL_WIDTH, TEXT_ROWS};
-    V_PushTextRange(&box, V_TextPrefixBytes(ch, count));
+    V_PushTextRange(&box, V_TextPrefixUnits(ch, count));
 #else
     for (; count; count--)
     {
@@ -519,15 +519,15 @@ doom_boolean F_CastResponder(event_t* ev)
 }
 
 
-void F_CastPrint(char* text)
+void F_CastPrint(const doom_char_t* text)
 {
 #ifdef DOOM_USE_VGA_SIZE
-    int columns = V_TextColumns(text, doom_strlen(text));
+    int columns = V_TextColumns(text, D_TextUnits(text));
     doom_textbox_t box = {text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
                           TEXT_Y(180), columns, 1};
     doom_push_textbox(&box);
 #else
-    char* ch;
+    const doom_char_t* ch;
     int c;
     int cx;
     int w;
@@ -617,7 +617,7 @@ void F_DrawPatchCol(int x, patch_t* patch, int col)
     byte* desttop;
     int count;
 
-    column = (column_t*)((byte*)patch + LONG(patch->columnofs[col]));
+    column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col]));
     desttop = screens[0] + x;
 
     // step through the posts in a column

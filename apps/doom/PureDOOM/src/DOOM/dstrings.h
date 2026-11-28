@@ -24,6 +24,7 @@
 
 #ifndef __DSTRINGS__
 #define __DSTRINGS__
+#include "DOOM.h"
 
 
 // All important printed strings.
@@ -31,10 +32,10 @@
 // Use -DFRENCH etc.
 
 #ifdef FRENCH
-#include  "d_french.h" // Leave the extra space there, to throw off regex in PureDOOM.h creation
-#else
-#include "d_englsh.h"
+// 단일 헤더 생성기는 아래 공백 두 칸으로 프랑스어 헤더를 의존성 목록에서 제외한다.
+#include  "d_french.h"
 #endif
+#include "l_english.h"
 
 
 // Misc. other strings.
@@ -54,7 +55,7 @@
 #define NUM_QUITMESSAGES   22
 
 
-extern char* endmsg[];
+extern const doom_char_t* endmsg[];
 
 
 #endif

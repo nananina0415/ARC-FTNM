@@ -225,7 +225,7 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)
@@ -290,7 +290,7 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[w - 1 - col]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[w - 1 - col]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)
@@ -352,7 +352,7 @@ void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, in
 
     for (; col < w; x++, col++, desttop++)
     {
-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col + src_x]));
+        column = (column_t*)((byte*)patch + DOOM_LE32(patch->columnofs[col + src_x]));
 
         // step through the posts in a column 
         while (column->topdelta != 0xff)

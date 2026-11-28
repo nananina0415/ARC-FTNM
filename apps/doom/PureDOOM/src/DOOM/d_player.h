@@ -21,6 +21,7 @@
 
 #ifndef __D_PLAYER__
 #define __D_PLAYER__
+#include "DOOM.h"
 
 
 // The player data structure depends on a number
@@ -128,7 +129,7 @@ typedef struct player_s
     int secretcount;
 
     // Hint messages.
-    char* message;
+    const doom_char_t* message;
 
     // For screen flashing (red or bright).
     int damagecount;

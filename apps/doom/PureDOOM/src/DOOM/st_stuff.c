@@ -23,6 +23,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include "v_text.h"
 #include "doom_config.h"
 
 #include "i_system.h"
@@ -233,7 +234,7 @@
  // Height, in lines. 
 #define ST_OUTHEIGHT 1
 
-#define ST_MAPWIDTH (doom_strlen(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
+#define ST_MAPWIDTH (D_TextUnits(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
 
 #define ST_MAPTITLEX (SCREENWIDTH - ST_MAPWIDTH * ST_CHATFONTWIDTH)
 
@@ -373,7 +374,7 @@ cheatseq_t cheat_clev = { cheat_clev_seq, 0 };
 cheatseq_t cheat_mypos = { cheat_mypos_seq, 0 };
 
 
-extern char* mapnames[];
+extern const doom_char_t* mapnames[];
 extern int doom_flags;
 
 
@@ -547,18 +548,18 @@ doom_boolean ST_Responder(event_t* ev)
             // 'mypos' for player position
             else if (cht_CheckCheat(&cheat_mypos, ev->data1))
             {
-                static char buf[ST_MSGWIDTH];
+                static doom_char_t buf[ST_MSGWIDTH];
                 //doom_sprintf(buf, "ang=0x%x;x,y=(0x%x,0x%x)",
                 //        players[consoleplayer].mo->angle,
                 //        players[consoleplayer].mo->x,
                 //        players[consoleplayer].mo->y);
-                doom_strcpy(buf, "ang=0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->angle, 16));
-                doom_concat(buf, ";x,y=(0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->x, 16));
-                doom_concat(buf, ",0x");
-                doom_concat(buf, doom_itoa(players[consoleplayer].mo->y, 16));
-                doom_concat(buf, ")");
+                D_CopyText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT("ang=0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->angle, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(";x,y=(0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->x, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(",0x"));
+                D_AppendAscii(buf, DOOM_TEXT_CAPACITY(buf), doom_itoa(players[consoleplayer].mo->y, 16));
+                D_AppendText(buf, DOOM_TEXT_CAPACITY(buf), DOOM_TEXT(")"));
                 plyr->message = buf;
             }
         }

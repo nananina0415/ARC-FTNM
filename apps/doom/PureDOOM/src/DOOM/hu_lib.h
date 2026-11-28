@@ -20,6 +20,7 @@
 
 #ifndef __HULIB__
 #define __HULIB__
+#include "DOOM.h"
 
 
 // We are referring to patches.
@@ -52,7 +53,7 @@ typedef struct
 
     patch_t** f;                        // font
     int sc;                        // start character
-    char l[HU_MAXLINELENGTH + 1];        // line of text
+    doom_char_t l[HU_MAXLINELENGTH + 1];        // line of text
     int len;                              // current line length
 
     // whether this line needs to be udpated
@@ -106,7 +107,7 @@ void HUlib_clearTextLine(hu_textline_t* t);
 void HUlib_initTextLine(hu_textline_t* t, int x, int y, patch_t** f, int sc);
 
 // returns success
-doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, char ch);
+doom_boolean HUlib_addCharToTextLine(hu_textline_t* t, doom_char_t ch);
 
 // returns success
 doom_boolean HUlib_delCharFromTextLine(hu_textline_t* t);
@@ -135,7 +136,7 @@ void HUlib_initSText(hu_stext_t* s,
 void HUlib_addLineToSText(hu_stext_t* s);
 
 // ?
-void HUlib_addMessageToSText(hu_stext_t* s, char* prefix, char* msg);
+void HUlib_addMessageToSText(hu_stext_t* s, const doom_char_t* prefix, const doom_char_t* msg);
 
 // draws stext
 void HUlib_drawSText(hu_stext_t* s);
@@ -161,7 +162,7 @@ void HUlib_eraseLineFromIText(hu_itext_t* it);
 void HUlib_resetIText(hu_itext_t* it);
 
 // left of left-margin
-void HUlib_addPrefixToIText(hu_itext_t* it, char* str);
+void HUlib_addPrefixToIText(hu_itext_t* it, const doom_char_t* str);
 
 // whether eaten
 doom_boolean HUlib_keyInIText(hu_itext_t* it, unsigned char ch);
