@@ -23,6 +23,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 #include "doomdef.h"
@@ -1579,6 +1580,10 @@ void M_StopMessage(void)
 //
 int M_StringWidth(char* string)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    int columns = V_TextColumns(string, doom_strlen(string));
+    return columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
+#else
     int i;
     int w = 0;
     int c;
@@ -1593,6 +1598,7 @@ int M_StringWidth(char* string)
     }
 
     return w;
+#endif
 }
 
 
@@ -1619,6 +1625,10 @@ int M_StringHeight(char* string)
 //
 void M_WriteText(int x, int y, char* string)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), TEXT_COLUMNS, 1};
+    doom_push_textbox(&box);
+#else
     int w;
     char* ch;
     int c;
@@ -1654,6 +1664,7 @@ void M_WriteText(int x, int y, char* string)
         V_DrawPatchDirect(cx, cy, 0, hu_font[c]);
         cx += w;
     }
+#endif
 }
 
 
@@ -2065,15 +2076,37 @@ void M_Drawer(void)
     static short y;
     short i;
     short max;
+#ifndef DOOM_USE_VGA_SIZE
     char string[40];
     int start;
+#endif
 
     inhelpscreens = false;
-
 
     // Horiz. & Vertically center string and print it.
     if (messageToPrint)
     {
+#ifdef DOOM_USE_VGA_SIZE
+        int lines = 0;
+        int width = 0;
+        const char* line = messageString;
+        while (*line)
+        {
+            const char* end = line;
+            while (*end && *end != '\n')
+                ++end;
+            int columns = V_TextColumns(line, (int)(end - line));
+            if (columns > width)
+                width = columns;
+            ++lines;
+            line = *end ? end + 1 : end;
+        }
+        doom_textbox_t box = {messageString,
+                              (DOOM_FRAMEBUFFER_WIDTH - width * DOOM_TEXT_CELL_WIDTH) / 2,
+                              (DOOM_FRAMEBUFFER_HEIGHT - lines * DOOM_TEXT_CELL_HEIGHT) / 2,
+                              width, lines};
+        doom_push_textbox(&box);
+#else
         start = 0;
         y = 100 - M_StringHeight(messageString) / 2;
         while (*(messageString + start))
@@ -2097,6 +2130,7 @@ void M_Drawer(void)
             M_WriteText(x, y, string);
             y += SHORT(hu_font[0]->height);
         }
+#endif
         return;
     }
 

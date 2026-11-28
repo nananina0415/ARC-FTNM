@@ -16,6 +16,9 @@
 
 // 선택 기능. 컴파일할 때 정의하면 켜지고, 정의하지 않으면 원본과 같게 동작한다.
 //   DOOM_USE_VGA_SIZE      320×200 게임 화면을 640×480 프레임버퍼로 확대해 반환한다.
+//   DOOM_PICTURE_HEIGHT=n  게임 화면을 프레임버퍼 세로 가운데 n줄에 그리고 위아래 남는 줄은 검게 채운다.
+//                          정의하지 않으면 프레임버퍼 높이 전체를 쓴다.
+//   DOOM_DOUBLE_BUFFER     doom_get_framebuffer()가 버퍼 두 개를 번갈아 반환한다.
 //   DOOM_AUTOMAP_PAUSE     싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춘다.
 //   DOOM_AUTOMAP_NO_FOLLOW 자동 지도 따라가기 모드를 쓰지 않는다(f 키 무시). 지도는 직접 이동한다.
 //   DOOM_WEAPON_CYCLE      이전/다음 무기 전환 키 key_prevweapon('['), key_nextweapon(']')를 쓴다.

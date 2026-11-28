@@ -49,6 +49,12 @@
 #define DOOM_FRAMEBUFFER_HEIGHT DOOM_RENDER_HEIGHT
 #endif
 
+// 게임 화면이 프레임버퍼에서 차지하는 줄 수. 세로 가운데에 놓고 남는 위아래 줄은 검게 채운다.
+#ifndef DOOM_PICTURE_HEIGHT
+#define DOOM_PICTURE_HEIGHT DOOM_FRAMEBUFFER_HEIGHT
+#endif
+#define DOOM_PICTURE_TOP ((DOOM_FRAMEBUFFER_HEIGHT - DOOM_PICTURE_HEIGHT) / 2)
+
 // Hide menu options. If for say your platform doesn't support mouse or
 // MIDI playback, you can hide these settings from the menu.
 #define DOOM_FLAG_HIDE_MOUSE_OPTIONS 1 // Remove mouse options from menu
@@ -201,6 +207,23 @@ void doom_init(int argc, char** argv, int flags);
 // Call this every frame
 void doom_update(void); // This will update at 35 FPS
 void doom_force_update(void); // This will run a frame everytime it's called, regardless of FPS.
+
+#ifdef DOOM_USE_VGA_SIZE
+#define DOOM_TEXT_CELL_WIDTH 8
+#define DOOM_TEXT_CELL_HEIGHT 16
+
+typedef struct
+{
+    const char* text;
+    int xoffset;
+    int yoffset;
+    int boxwidth;
+    int boxheight;
+} doom_textbox_t;
+
+// Copies UTF-8 text for this frame. Offsets are pixels and box sizes are cells.
+void doom_push_textbox(const doom_textbox_t* box);
+#endif
 
 // Channels: 1 = indexed, 3 = RGB, 4 = RGBA
 const unsigned char* doom_get_framebuffer(int channels);

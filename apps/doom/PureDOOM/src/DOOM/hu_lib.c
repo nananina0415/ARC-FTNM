@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 
@@ -91,6 +92,15 @@ doom_boolean HUlib_delCharFromTextLine(hu_textline_t* t)
 
 void HUlib_drawTextLine(hu_textline_t* l, doom_boolean drawcursor)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    char line[HU_MAXLINELENGTH + 2];
+    doom_memcpy(line, l->l, l->len);
+    int length = l->len;
+    if (drawcursor)
+        line[length++] = '_';
+    doom_textbox_t box = {line, TEXT_X(l->x), TEXT_Y(l->y), TEXT_COLUMNS, 1};
+    V_PushTextRange(&box, length);
+#else
     int i;
     int w;
     int x;
@@ -125,6 +135,7 @@ void HUlib_drawTextLine(hu_textline_t* l, doom_boolean drawcursor)
     {
         V_DrawPatchDirect(x, l->y, FG, l->f['_' - l->sc]);
     }
+#endif
 }
 
 

@@ -4,6 +4,7 @@
 #define _CRT_NONSTDC_NO_DEPRECATE
 #endif
 
+#include "v_text.h"
 #include "DOOM.h"
 
 #include "d_main.h"
@@ -23,7 +24,18 @@ extern signed short mixbuffer[2048];
 
 
 static unsigned char* screen_buffer = 0;
-static unsigned char* final_screen_buffer = 0;
+#if DOOM_PICTURE_HEIGHT > DOOM_FRAMEBUFFER_HEIGHT
+#error "DOOM_PICTURE_HEIGHT는 DOOM_FRAMEBUFFER_HEIGHT 이하여야 한다"
+#endif
+
+// DOOM_DOUBLE_BUFFER: 호출마다 다른 버퍼를 돌려줘 직전 프레임을 읽는 동안 덮어쓰지 않는다
+#ifdef DOOM_DOUBLE_BUFFER
+#define FINAL_SCREEN_BUFFER_COUNT 2
+#else
+#define FINAL_SCREEN_BUFFER_COUNT 1
+#endif
+static unsigned char* final_screen_buffers[FINAL_SCREEN_BUFFER_COUNT] = { 0 };
+static int final_screen_index = 0;
 static int last_update_time = 0;
 static int button_states[3] = { 0 };
 static char itoa_buf[20];
@@ -561,7 +573,8 @@ void doom_init(int argc, char** argv, int flags)
     if (!doom_getenv) doom_getenv = doom_getenv_impl;
 
     screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT);
-    final_screen_buffer = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
+    for (int b = 0; b < FINAL_SCREEN_BUFFER_COUNT; ++b)
+        final_screen_buffers[b] = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
     last_update_time = I_GetTime();
 
     myargc = argc;
@@ -631,17 +644,29 @@ const unsigned char* doom_get_framebuffer(int channels)
         }
     }
 
-    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT)
+    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_PICTURE_HEIGHT == SCREENHEIGHT)
         return screen_buffer;
     if (channels != 1 && channels != 3 && channels != 4)
         return 0;
+
+    unsigned char* final_screen_buffer = final_screen_buffers[final_screen_index];
+    final_screen_index = (final_screen_index + 1) % FINAL_SCREEN_BUFFER_COUNT;
 
     int row_bytes = DOOM_FRAMEBUFFER_WIDTH * channels;
     int previous_source_y = -1;
     for (int y = 0; y < DOOM_FRAMEBUFFER_HEIGHT; ++y)
     {
-        int source_y = y * SCREENHEIGHT / DOOM_FRAMEBUFFER_HEIGHT;
         unsigned char* output = final_screen_buffer + y * row_bytes;
+        if (y < DOOM_PICTURE_TOP || y >= DOOM_PICTURE_TOP + DOOM_PICTURE_HEIGHT)
+        {
+            doom_memset(output, 0, row_bytes);
+            if (channels == 4)
+                for (int x = 0; x < DOOM_FRAMEBUFFER_WIDTH; ++x)
+                    output[x * 4 + 3] = 255;
+            previous_source_y = -1;
+            continue;
+        }
+        int source_y = (y - DOOM_PICTURE_TOP) * SCREENHEIGHT / DOOM_PICTURE_HEIGHT;
         if (source_y == previous_source_y)
         {
             doom_memcpy(output, output - row_bytes, row_bytes);
@@ -667,6 +692,10 @@ const unsigned char* doom_get_framebuffer(int channels)
             }
         }
     }
+#ifdef DOOM_USE_VGA_SIZE
+    if (!is_wiping_screen)
+        V_DrawTextBoxes(final_screen_buffer, channels, screen_palette);
+#endif
     return final_screen_buffer;
 }
 

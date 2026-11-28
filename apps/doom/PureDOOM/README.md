@@ -29,6 +29,8 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 | 매크로 | 동작 |
 |---|---|
 | `DOOM_USE_VGA_SIZE` | `doom_get_framebuffer()`가 320×200 게임 화면을 최근접 방식으로 확대한 640×480 버퍼를 반환합니다. |
+| `DOOM_PICTURE_HEIGHT=n` | 게임 화면을 프레임버퍼 세로 가운데 `n`줄에 그리고 위아래 남는 줄은 검게 채웁니다. 정의하지 않으면 프레임버퍼 높이 전체를 씁니다. 텍스트 박스의 게임 좌표도 이 영역 기준으로 바뀝니다. |
+| `DOOM_DOUBLE_BUFFER` | `doom_get_framebuffer()`가 버퍼 두 개를 번갈아 반환합니다. 호출자가 직전 프레임을 읽는 동안 다음 프레임이 그 버퍼를 덮어쓰지 않습니다. |
 | `DOOM_AUTOMAP_PAUSE` | 싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춥니다. 지도 이동·확대는 계속 동작합니다. |
 | `DOOM_AUTOMAP_NO_FOLLOW` | 자동 지도 따라가기 모드를 쓰지 않습니다(`f` 키 무시). 지도는 열 때 플레이어 위치에서 시작하고 직접 이동합니다. |
 | `DOOM_WEAPON_CYCLE` | 이전/다음 무기 전환 키를 추가합니다. 설정 이름은 `key_prevweapon`/`key_nextweapon`, 기본 키는 `[`/`]`입니다. |
@@ -47,4 +49,21 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
 ```
 
 호출자는 `DOOM_FRAMEBUFFER_WIDTH`와 `DOOM_FRAMEBUFFER_HEIGHT`로 출력 크기를 읽을 수 있습니다. 여러 소스 파일로 빌드할 때는 PureDOOM과 호출자에 같은 컴파일 옵션을 적용합니다.
+
+## VGA 텍스트 박스
+
+`DOOM_USE_VGA_SIZE` 빌드에서 `doom_push_textbox()`는 현재 프레임에 표시할 UTF-8 문자열을 복사합니다. 게임 안에서는 화면을 그리는 함수에서 호출하고, 외부 호출자는 `doom_update()` 후 프레임버퍼를 읽기 전에 호출합니다.
+
+```c
+doom_textbox_t box = { "DOOM 한글", -4, 24, 20, 2 };
+doom_push_textbox(&box);
+```
+
+`xoffset`과 `yoffset`은 화면 왼쪽 위 기준 픽셀 좌표이고, `boxwidth`와 `boxheight`는 8×16 칸 단위입니다. 위 예제의 박스는 160×32픽셀이며 왼쪽 4픽셀이 잘립니다. 반각 문자는 한 칸, 한글 등 전각 문자는 두 칸을 사용합니다. 개행이나 박스 너비에 도달하면 다음 줄로 이동하고, 마지막 줄을 넘는 내용과 화면 밖의 픽셀은 잘립니다.
+
+`doom_get_framebuffer()`는 확대된 게임 화면에 등록 순서대로 글자 픽셀을 그립니다. 배경은 투명하며, 같은 프레임을 여러 번 읽어도 큐는 유지됩니다. 다음 게임 화면을 그리기 시작할 때 큐를 비웁니다. 화면이 녹아내리는 전환 중에는 텍스트 박스를 숨깁니다.
+
+글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 누락된 글자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
+
+[BDF 원본](res/unifont-17.0.05.bdf)은 `res/`에 있습니다. PureDOOM 루트에서 `python3 tools/gen_text_font.py`를 실행하면 원본으로부터 `src/DOOM/v_font_data.c`를 생성합니다.
 

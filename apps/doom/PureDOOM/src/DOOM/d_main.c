@@ -25,6 +25,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 #if defined(DOOM_WIN32)
@@ -182,6 +183,9 @@ void D_Display(void)
     if (nodrawers)
         return; // for comparative timing / profiling
 
+#ifdef DOOM_USE_VGA_SIZE
+    V_ClearTextBoxes();
+#endif
     redrawsbar = false;
 
     // change the view size if needed

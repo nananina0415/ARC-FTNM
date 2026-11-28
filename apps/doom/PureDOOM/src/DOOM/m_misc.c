@@ -25,6 +25,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 #include "doomdef.h"
@@ -204,6 +205,13 @@ char* defaultfile;
 
 int M_DrawText(int x, int y, doom_boolean direct, char* string)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    int columns = V_TextColumns(string, doom_strlen(string));
+    doom_textbox_t box = {string, TEXT_X(x), TEXT_Y(y), columns, 1};
+    doom_push_textbox(&box);
+    int end = x + columns * DOOM_TEXT_CELL_WIDTH * DOOM_RENDER_WIDTH / DOOM_FRAMEBUFFER_WIDTH;
+    return end < SCREENWIDTH ? end : SCREENWIDTH;
+#else
     int c;
     int w;
 
@@ -228,6 +236,7 @@ int M_DrawText(int x, int y, doom_boolean direct, char* string)
     }
 
     return x;
+#endif
 }
 
 

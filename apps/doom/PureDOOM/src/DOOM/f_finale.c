@@ -22,6 +22,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "v_text.h"
 #include "doom_config.h"
 
 
@@ -276,7 +277,11 @@ void F_Ticker(void)
     if (gamemode == commercial)
         return;
 
+#ifdef DOOM_USE_VGA_SIZE
+    if (!finalestage && finalecount > V_TextLength(finaletext) * TEXTSPEED + TEXTWAIT)
+#else
     if (!finalestage && finalecount > doom_strlen(finaletext) * TEXTSPEED + TEXTWAIT)
+#endif
     {
         finalecount = 0;
         finalestage = 1;
@@ -330,6 +335,11 @@ void F_TextWrite(void)
     count = (finalecount - 10) / TEXTSPEED;
     if (count < 0)
         count = 0;
+#ifdef DOOM_USE_VGA_SIZE
+    doom_textbox_t box = {ch, TEXT_X(cx), TEXT_Y(cy),
+                          (DOOM_FRAMEBUFFER_WIDTH - TEXT_X(cx)) / DOOM_TEXT_CELL_WIDTH, TEXT_ROWS};
+    V_PushTextRange(&box, V_TextPrefixBytes(ch, count));
+#else
     for (; count; count--)
     {
         c = *ch++;
@@ -355,6 +365,7 @@ void F_TextWrite(void)
         V_DrawPatch(cx, cy, 0, hu_font[c]);
         cx += w;
     }
+#endif
 }
 
 
@@ -510,6 +521,12 @@ doom_boolean F_CastResponder(event_t* ev)
 
 void F_CastPrint(char* text)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    int columns = V_TextColumns(text, doom_strlen(text));
+    doom_textbox_t box = {text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
+                          TEXT_Y(180), columns, 1};
+    doom_push_textbox(&box);
+#else
     char* ch;
     int c;
     int cx;
@@ -555,6 +572,7 @@ void F_CastPrint(char* text)
         V_DrawPatch(cx, 180, 0, hu_font[c]);
         cx += w;
     }
+#endif
 }
 
 
