@@ -42,7 +42,7 @@ CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 �
 - SD: SPI mode 0. `sd_clk`, `sd_cmd`(MOSI), `sd_data0`(MISO), `sd_data3`(CS)만 쓴다.
   SPI 클럭은 ui_clk 100 MHz 기준이다. 드라이버 주석은 60 MHz 기준이라 CLKDIV 74는 약 333 kHz, 1은 25 MHz가 된다.
 - HDMI: 640×480 60 Hz 고정, 화소 클럭 25.2 MHz(ui_clk에서 MMCM). 프레임은 DDR의 RGB 24비트를
-  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 오디오는 믹서 출력을 함께 보낸다(아래 "오디오").
+  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 첫 요청 전에는 640×480·4:3 확인용 시험 패턴(32화소 바둑판, 가장자리 색 선, 가운데 십자선)을 낸다. 오디오는 믹서 출력을 함께 보낸다(아래 "오디오").
 
 빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
 MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,

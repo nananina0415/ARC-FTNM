@@ -3,7 +3,10 @@
 //   0x20 ctrl    쓰기 bit0=1: 다음 프레임부터 dma_addr의 프레임을 낸다. 읽기 bit0: 아직 반영 전
 //   0x28 status  bit0: 마지막 ctrl 요청의 프레임이 반영됐다
 // 화면은 640x480 60 Hz로 고정이다(Hdmi 내장 소자). 프레임은 DDR의 RGB 24비트(바이트 R, G, B)이고
-// stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전에는 검은 화면이다.
+// stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전에는 화소 좌표로 만든 시험 패턴을 낸다.
+//
+// 시험 패턴(640x480과 4:3 확인): 32화소 바둑판(가로 20칸, 세로 15칸 정사각형), 가장자리 1화소 선
+// (위 y=0 빨강, 아래 y=479 초록, 왼쪽 x=0 파랑, 오른쪽 x=639 노랑), 가운데 십자선(x=320, y=240 흰색).
 //
 // 클록 도메인: 레지스터와 프레임 읽기(Dma의 hdmi 읽기 스트림)는 clock(MIG ui_clk),
 // 화소 출력은 pixel_clock(System의 PixelClock, 25.2 MHz). 두 도메인 사이는 AsyncFifo와 2단 동기화로만 넘긴다.
@@ -72,6 +75,9 @@ seq HdmiOut {
     offset_next: Mux<2,5>
     pick: Mux<32,24>
     shown: Mux<2,24>
+    mut enabled_meta: cpu::reg::ValueReg<1>
+    mut enabled_sync: cpu::reg::ValueReg<1>
+    source: Mux<2,24>                // 시험 패턴 또는 프레임
     mut audio_count: cpu::reg::ValueReg<9>
     mut audio_clock: cpu::reg::ValueReg<1>
     audio_up: Adder<9>
@@ -169,18 +175,17 @@ wire HdmiOut {
 
     // ── 화소 클록과 reset ──
     alias pixel = pixel_clock
-    pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock }
+    pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock, enabled_meta.clock, enabled_sync.clock }
     { reset_meta.reset, pixel_reset.reset } <= 0
     { reset_meta.w_en, pixel_reset.w_en } <= 1
     reset_meta.in <- or(reset, not(clocks_locked))
     reset_meta.out -> pixel_reset.in
-    pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset }
+    pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset, enabled_meta.reset, enabled_sync.reset }
     pixel_x5_clock -> video.clock_x5
 
     // ── 화소 (pixel) ──
     alias cx = video.cx
     alias cy = video.cy
-    cx[0..7] -> OPENED
     alias vertical_blank = or(cy[9], and(cy[8], cy[7], cy[6], cy[5]))
     alias active = and(not(and(cx[9], or(cx[8], cx[7]))), not(vertical_blank))
     alias last_line = and(cy[2], cy[3], cy[9], not(cy[0]), not(cy[1]), not(or(cy[4..9])))
@@ -245,9 +250,40 @@ wire HdmiOut {
     shown.option[0] <- 0
     shown.option[1] <- pick.selected
     // 바이트 순서 R, G, B → rgb {R, G, B}
-    video.rgb[16..24] <- shown.selected[0..8]
-    video.rgb[8..16] <- shown.selected[8..16]
-    video.rgb[0..8] <- shown.selected[16..24]
+    source.option[1][16..24] <- shown.selected[0..8]
+    source.option[1][8..16] <- shown.selected[8..16]
+    source.option[1][0..8] <- shown.selected[16..24]
+
+    // 첫 ctrl 요청이 반영되기 전(enabled = 0)에는 시험 패턴
+    { enabled_meta.w_en, enabled_sync.w_en } <= 1
+    enabled.out -> enabled_meta.in
+    enabled_meta.out -> enabled_sync.in
+    enabled_sync.out -> source.select
+    source.selected -> video.rgb
+
+    // 시험 패턴. 639 = 0b1001111111, 479 = 0b0111011111, 320 = 0b0101000000, 240 = 0b0011110000
+    alias top = not(or(cy[0..10]))
+    alias bottom = and(cy[0..5], cy[6..9], not(or(cy[5], cy[9])))
+    alias left = not(or(cx[0..10]))
+    alias right = and(cx[0..7], cx[9], not(or(cx[7], cx[8])))
+    alias center = or(and(cx[6], cx[8], not(or(cx[0..6], cx[7], cx[9]))), and(cy[4..8], not(or(cy[0..4], cy[8], cy[9]))))
+    alias edge_or_center = or(top, bottom, left, right, center)
+    alias light = xor(cx[5], cy[5])
+    // 선 위에서는 채널마다 0xFF 또는 0x00, 바둑판은 0x80(밝은 칸)과 0x40(어두운 칸)
+    alias red_on = and(edge_or_center, or(top, right, center))
+    alias green_on = and(edge_or_center, or(bottom, right, center))
+    alias blue_on = and(edge_or_center, or(left, center))
+    alias checker_light = and(not(edge_or_center), light)
+    alias checker_dark = and(not(edge_or_center), not(light))
+    { source.option[0][16..22] } <= red_on
+    source.option[0][22] <- or(red_on, checker_dark)
+    source.option[0][23] <- or(red_on, checker_light)
+    { source.option[0][8..14] } <= green_on
+    source.option[0][14] <- or(green_on, checker_dark)
+    source.option[0][15] <- or(green_on, checker_light)
+    { source.option[0][0..6] } <= blue_on
+    source.option[0][6] <- or(blue_on, checker_dark)
+    source.option[0][7] <- or(blue_on, checker_light)
 
     // 오디오: clk_audio는 25.2 MHz / 572 = 약 44.06 kHz. 내려가는 클록이 audio_tick이다
     alias audio_wrap = and(audio_count.out[0], audio_count.out[2], audio_count.out[3], audio_count.out[4], audio_count.out[8], not(audio_count.out[1]), not(or(audio_count.out[5..8])))
