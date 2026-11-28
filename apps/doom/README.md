@@ -96,23 +96,23 @@ CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생
 
 ### 빅엔디언 패치 (`patch_puredoom.h`)
 
-PureDOOM의 `m_swap.h`는 빅엔디언 환경에서 `LONG(x)`를 아래처럼 정의한다.
+PureDOOM의 `m_swap.h`는 빅엔디언 환경에서 `DOOM_LE32(x)`를 아래처럼 정의한다.
 
 ```c
-#define LONG(x) (long)SwapLONG((unsigned long)(x))
+#define DOOM_LE32(x) (long)SwapLONG((unsigned long)(x))
 ```
 
 MMIX에서 `unsigned long`은 64비트이므로 음수 `int` 값이 `0xFFFFFFFF…` 로 sign-extend되고,  
 `SwapLONG`이 상위 32비트의 `0xFF`를 결과에 혼합시켜 WAD 파싱이 깨진다.
 
-패치는 `LONG`/`SHORT`를 `undef` 후, `unsigned int`로 마스킹한 올바른 버전으로 재정의한다.
+패치는 `DOOM_LE32`/`SHORT`를 `undef` 후, `unsigned int`로 마스킹한 올바른 버전으로 재정의한다.
 
 ```c
-#undef LONG
+#undef DOOM_LE32
 #undef SHORT
 static inline int   doom_le32(unsigned int x)  { /* 바이트 스왑 */ }
 static inline short doom_le16(unsigned short x) { /* 바이트 스왑 */ }
-#define LONG(x)  doom_le32((unsigned int)(x))
+#define DOOM_LE32(x)  doom_le32((unsigned int)(x))
 #define SHORT(x) doom_le16((unsigned short)(x))
 ```
 

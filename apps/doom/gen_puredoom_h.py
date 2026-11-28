@@ -32,7 +32,7 @@ def resolve(filename):
 class File:
     def __init__(self, filename) -> None:
         filename = resolve(filename)
-        with open(filename, "r") as file:
+        with open(filename, "r", encoding="utf-8") as file:
             self.content = file.read()
 
         # 이 파일이 의존하는 헤더 목록 추출
@@ -64,7 +64,8 @@ class File:
 
 # 헤더 파일 수집 (DOOM.h, d_french.h는 별도 처리)
 headers = glob.glob(DOOM_SRC + "/*.h")
-headers.sort() # 결정론적 순서 보장
+# 언어 매크로를 게임 헤더보다 먼저 배치한다.
+headers.sort(key=lambda path: (os.path.basename(path) != "l_english.h", path))
 for header in headers:
     if header.endswith("DOOM.h") or header.endswith("d_french.h"):
         continue # DOOM.h는 아래서 수동으로 먼저 추가, d_french.h는 스킵
@@ -77,7 +78,7 @@ for code in codes:
     code_files.append(File(code))
 
 # DOOM.h를 맨 앞에 배치 (공개 API 헤더)
-with open(resolve(DOOM_SRC + "/DOOM.h"), "r") as header:
+with open(resolve(DOOM_SRC + "/DOOM.h"), "r", encoding="utf-8") as header:
     final += header.read()
 print("Concat: DOOM.h")
 done_files.append("DOOM.h")
@@ -101,7 +102,7 @@ while len(files) > 0:
         files.remove(file)
         # m_swap.h 직후에 MMIX 엔디언 패치 삽입
         if file.name == "m_swap.h":
-            with open(PATCH_FILE, "r") as pf:
+            with open(PATCH_FILE, "r", encoding="utf-8") as pf:
                 final += "\n" + pf.read()
             print("Inserted: " + PATCH_FILE)
         break
@@ -119,6 +120,6 @@ for file in code_files:
 final += "\n#endif // DOOM_IMPLEMENTATION\n"
 
 # 단일 헤더 출력
-with open(DOOM_OUT, "w") as file:
+with open(DOOM_OUT, "w", encoding="utf-8") as file:
     file.write(final)
 print("Written: " + DOOM_OUT)
