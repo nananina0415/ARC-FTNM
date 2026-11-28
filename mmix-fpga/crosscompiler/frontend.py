@@ -7,10 +7,11 @@ from .peg import Parser
 
 
 class Frontend:
-    def __init__(self, grammar, source, filename, namespace):
+    def __init__(self, grammar, source, filename, namespace, features=frozenset()):
         self.parser = Parser(grammar, source, filename)
         self.source = source
         self.namespace = namespace
+        self.features = frozenset(features)
 
     @staticmethod
     def children(node, rule):
@@ -61,27 +62,45 @@ class Frontend:
                     for field in self.children(body, "BundleField"):
                         decl.members.append(self.member(field))
             elif kind == "wire":
-                for wrapper in self.children(node, "WireStatement"):
-                    statement = wrapper.children[0]
-                    if statement.rule == "AliasDeclaration":
-                        decl.body.extend(self.aliases(statement))
-                    else:
-                        arrow = self.one(statement, "Arrow")
-                        text = self.source[arrow.start:arrow.end].strip()
-                        # A preceding comment may itself contain arrow characters.
-                        text = re.sub(r"//[^\r\n]*(?:\r\n|\r|\n|$)", "", text).strip()
-                        decl.body.append(Connection(
-                            self.expression(self.one(statement, "Endpoint")), text,
-                            self.expression(self.one(statement, "RightEndpoint")), self.loc(statement)))
+                self.wire_statements(node, decl)
             else:
-                for wrapper in self.children(node, "Member"):
-                    item = wrapper.children[0]
-                    if item.rule == "AliasDeclaration":
-                        decl.body.extend(self.aliases(item))
-                    else:
-                        decl.members.append(self.member(item))
+                self.circuit_members(node, decl)
             declarations.append(decl)
         return declarations
+
+    def enabled(self, node):
+        """`when name` keeps its block if the feature was given to the compiler, `when !name` if it was not."""
+        feature = self.one(node, "Feature")
+        present = self.name(self.one(feature, "Identifier")) in self.features
+        return not present if self.children(feature, "Absent") else present
+
+    def wire_statements(self, node, decl):
+        for wrapper in self.children(node, "WireStatement"):
+            statement = wrapper.children[0]
+            if statement.rule == "AliasDeclaration":
+                decl.body.extend(self.aliases(statement))
+            elif statement.rule == "WhenWire":
+                if self.enabled(statement):
+                    self.wire_statements(statement, decl)
+            else:
+                arrow = self.one(statement, "Arrow")
+                text = self.source[arrow.start:arrow.end].strip()
+                # A preceding comment may itself contain arrow characters.
+                text = re.sub(r"//[^\r\n]*(?:\r\n|\r|\n|$)", "", text).strip()
+                decl.body.append(Connection(
+                    self.expression(self.one(statement, "Endpoint")), text,
+                    self.expression(self.one(statement, "RightEndpoint")), self.loc(statement)))
+
+    def circuit_members(self, node, decl):
+        for wrapper in self.children(node, "Member"):
+            item = wrapper.children[0]
+            if item.rule == "AliasDeclaration":
+                decl.body.extend(self.aliases(item))
+            elif item.rule == "WhenMembers":
+                if self.enabled(item):
+                    self.circuit_members(item, decl)
+            else:
+                decl.members.append(self.member(item))
 
     def aliases(self, node):
         blocks = self.children(node, "AliasBlock")

@@ -29,6 +29,8 @@ python -m crosscompiler pseudo --top cpu::Cpu --check
 python -m crosscompiler pseudo --top cpu::Cpu --out build/rtl --single-file
 ```
 
+`--feature NAME`(여러 번)으로 보드 기능을 켠다. 의사코드의 `when NAME { ... }` 블록은 기능이 켜졌을 때, `when !NAME { ... }` 블록은 꺼졌을 때만 들어간다. 보드 빌드(`build.sh`)는 `board/<보드>/board.tcl`의 `FEATURES` 목록을 넘긴다.
+
 `--grammar path/to/grammar.peg`로 PEG 명세 경로를 지정할 수 있다.
 기본값은 저장소의 pseudo/grammar.peg다. 입력 폴더와 출력 폴더는 서로 포함하지
 않아야 한다. top은 소스 루트 기준의 회로 이름이며, 특정 CPU 이름을 기본값으로
@@ -56,6 +58,7 @@ PEG 엔진은 명세를 읽으므로 문장 구분을 줄 단위 치환으로 �
 ## 지원 기능
 
 - comb/seq와 wire 블록 결합, pub 포트와 mut 순차 인스턴스.
+- 보드 기능에 따른 `when` / `when !` 블록(파싱 직후 포함 여부를 정한다).
 - 폴더 이름 공간, 전역·지역 alias, 정수 상수 연산과 순환 alias 진단.
 - 단일/복합/반전 번들, In/Out/InOut, 배열, 제네릭 정수·타입 인자.
 - 목록/범위 인덱싱, 배열 필드 투영, LSB 우선 packed 목록.

@@ -18,12 +18,16 @@ BundleField         <- Identifier Colon Type
 CircuitDeclaration  <- CircuitKind Identifier Parameters? LBrace Member* RBrace
 CircuitKind         <- KComb / KSeq
 Parameters          <- LAngle Identifier (Comma Identifier)* Comma? RAngle
-Member              <- AliasDeclaration / MemberDeclaration
+Member              <- AliasDeclaration / WhenMembers / MemberDeclaration
+WhenMembers         <- KWhen Feature LBrace Member* RBrace
+Feature             <- Absent? Identifier
+Absent              <- S '!' H
 MemberDeclaration   <- Modifier? Identifier Colon Type
 Modifier            <- KPub / KMut / KPin
 
 WireDeclaration     <- KWire Identifier Parameters? LBrace WireStatement* RBrace
-WireStatement       <- AliasDeclaration / Connection
+WireStatement       <- AliasDeclaration / WhenWire / Connection
+WhenWire            <- KWhen Feature LBrace WireStatement* RBrace
 Connection          <- Endpoint Arrow RightEndpoint
 Endpoint            <- FanoutList / Expression
 FanoutList          <- LBrace Expression (Comma Expression)* Comma? RBrace
@@ -69,7 +73,7 @@ Decimal             <- [0-9]+
 Identifier          <- S !Reserved IdentifierStart IdentifierContinue* H
 IdentifierStart     <- [A-Za-z_]
 IdentifierContinue  <- [A-Za-z0-9_]
-Reserved            <- ('alias' / 'bundle' / 'comb' / 'seq' / 'wire' / 'pub' / 'mut' / 'pin') !IdentifierContinue
+Reserved            <- ('alias' / 'bundle' / 'comb' / 'seq' / 'wire' / 'pub' / 'mut' / 'pin' / 'when') !IdentifierContinue
 
 KAlias              <- S 'alias' !IdentifierContinue H
 KBundle             <- S 'bundle' !IdentifierContinue H
@@ -79,6 +83,7 @@ KWire               <- S 'wire' !IdentifierContinue H
 KPub                <- S 'pub' !IdentifierContinue H
 KMut                <- S 'mut' !IdentifierContinue H
 KPin                <- S 'pin' !IdentifierContinue H
+KWhen               <- S 'when' !IdentifierContinue H
 
 Equals              <- S '=' !'>' H
 Colon               <- S ':' !':' H

@@ -221,6 +221,26 @@ rA_pad.in <- 0             // 상수
 sel_alu_op.out[6,7] -> OPENED   // 쓰지 않는 디코더 출력
 ```
 
+### 보드 기능에 따른 포함 (`when`)
+
+`when <기능> { ... }`는 회로 선언(`comb`/`seq`)과 `wire` 블록 안에 쓴다. 기능이 켜져 있으면 안의 선언·alias·배선이 블록 밖에 쓴 것과 같이 들어가고, 꺼져 있으면 없는 것으로 본다. `when !<기능> { ... }`는 반대로 기능이 꺼져 있을 때 들어간다(예: 기능이 없을 때 쓰지 않는 출력에 `OPENED`). 중첩할 수 있다.
+
+```
+seq System {
+    when seven_segment {
+        pin seg1_led: Out<bit,8>
+        mut display_code: SevenSegment
+    }
+}
+wire System {
+    when seven_segment {
+        display_code.segments -> seg1_led
+    }
+}
+```
+
+기능 목록은 변환기의 `--feature <이름>`(여러 번)으로 준다. 보드 빌드에서는 `board/<보드>/board.tcl`의 `set FEATURES {...}`를 `build.sh`가 읽어 넘긴다. 기능을 끄면 그 블록 밖에서 블록 안의 이름을 쓰는 곳이 없어야 한다.
+
 ## 8. 내장 소자
 
 | 소자 | 포트 | 비고 |

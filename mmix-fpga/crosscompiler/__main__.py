@@ -18,11 +18,13 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="Generated-only output directory")
     parser.add_argument("--single-file", action="store_true", help="Combine modules in design.v; preserve circuit hierarchy")
     parser.add_argument("--check", action="store_true", help="Perform parsing/elaboration only; write no files")
+    parser.add_argument("--feature", action="append", default=[], metavar="NAME",
+                        help="Enable a board feature; keeps 'when NAME { ... }' blocks (repeatable)")
     args = parser.parse_args(argv)
     if not args.check and args.out is None:
         parser.error("--out is required unless --check is supplied")
     try:
-        generated, metadata, warnings = Compiler(args.source, args.grammar).build(args.top, args.single_file, args.out)
+        generated, metadata, warnings = Compiler(args.source, args.grammar, args.feature).build(args.top, args.single_file, args.out)
         for warning in warnings:
             print(f"warning: {warning}", file=sys.stderr)
         if args.check:
