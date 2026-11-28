@@ -82,7 +82,7 @@ CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생
   파일이 없으면 `I_Error`로 즉시 중단. 인자가 없으면 기존 자동 탐색.
 - **오류 메시지 경로 제거**: `Z_ChangeTag` 오류 메시지가 `__FILE__`(빌드 절대 경로) 대신 줄 번호만 출력.
 - **선택 기능 매크로**: 정의하지 않으면 원본 동작. 자세한 내용은 [포크 README](PureDOOM/README.md).
-  이 앱은 `CMakeLists.txt`에서 아래를 모두 정의하고, `DOOM_PICTURE_HEIGHT`는 모니터를 정했을 때만 정의한다(출력 해상도 절).
+  이 앱은 `CMakeLists.txt`에서 아래를 모두 정의하고, `DOOM_LETTERBOX_*`는 모니터를 정했을 때만 정의한다(출력 해상도 절).
 
   | 매크로 | 동작 |
   |---|---|
@@ -126,7 +126,7 @@ DOOM 내부 렌더는 320×200이고, HDMI 출력은 PureDOOM의 `DOOM_USE_VGA_S
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 ```
 
-`drivers/monitor.cmake`가 `drivers/monitor-<이름>/spec.h`를 찾고, 이 앱은 그 파일을 강제 포함해 `DOOM_PICTURE_HEIGHT`를 스펙의 `MONITOR_PICTURE_HEIGHT`로 정한다. 게임 화면은 그 높이로 세로 가운데에 그려지고 위아래 남는 줄은 검게 둔다.
+`drivers/monitor.cmake`가 `drivers/monitor-<이름>/spec.h`를 찾고, 이 앱은 그 파일을 강제 포함해 `DOOM_LETTERBOX_LEFT/TOP/RIGHT/BOTTOM`을 스펙의 `MONITOR_LETTERBOX_*`로 정한다. 스펙이 4:3 그림 높이와 모니터가 가리는 가장자리로 네 값을 계산하고, 게임 화면은 왼쪽·위에서 시작해 오른쪽·아래에서 멈춘다. Dell 1708FP는 왼쪽 1, 위 15, 오른쪽 0, 아래 15다.
 
 ### HAL 콜백 (`src/main.c`)
 

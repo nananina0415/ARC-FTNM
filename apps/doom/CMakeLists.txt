@@ -70,11 +70,16 @@ target_compile_definitions(doom PRIVATE
     DOOM_DOUBLE_BUFFER      # HDMI가 직전 프레임을 읽는 동안 다른 버퍼에 그림
 )
 
-# 모니터 보정: 모니터 스펙의 그림 높이로 게임 화면을 그리고 위아래를 검게 둔다
+# 모니터 보정: 모니터 스펙의 레터박스 네 값만큼 가장자리를 검게 두고 그 안에 게임 화면을 그린다
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/monitor.cmake)
 if(MONITOR_SPEC)
     target_compile_options(doom PRIVATE $<$<COMPILE_LANGUAGE:C>:-include ${MONITOR_SPEC}>)
-    target_compile_definitions(doom PRIVATE $<$<COMPILE_LANGUAGE:C>:DOOM_PICTURE_HEIGHT=MONITOR_PICTURE_HEIGHT>)
+    target_compile_definitions(doom PRIVATE
+        $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_LEFT=MONITOR_LETTERBOX_LEFT>
+        $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_TOP=MONITOR_LETTERBOX_TOP>
+        $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_RIGHT=MONITOR_LETTERBOX_RIGHT>
+        $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_BOTTOM=MONITOR_LETTERBOX_BOTTOM>
+    )
 endif()
 
 # 표준 라이브러리 없이 빌드 (커스텀 libc 사용)
