@@ -44,6 +44,6 @@ int main(void) {
     for (int i = 0; i < 50 && !g_exit; i++)
         doom_force_update();
 
-    hdmi_present(doom_get_framebuffer(3), DOOM_OUT_WIDTH, DOOM_OUT_HEIGHT);
+    hdmi_present(doom_get_framebuffer(3), DOOM_FRAMEBUFFER_WIDTH, DOOM_FRAMEBUFFER_HEIGHT);
     return 0;
 }

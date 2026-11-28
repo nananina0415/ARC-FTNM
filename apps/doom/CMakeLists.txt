@@ -66,7 +66,16 @@ target_compile_definitions(doom PRIVATE
     DOOM_AUTOMAP_NO_FOLLOW  # 자동 지도 따라가기를 쓰지 않고 직접 이동만
     DOOM_WEAPON_CYCLE       # 이전/다음 무기 전환 키 ([ / ])
     DOOM_AUTOMAP_PAUSE      # 자동 지도가 열린 동안 게임 진행 멈춤
+    DOOM_USE_VGA_SIZE       # 640×480 프레임버퍼 (HDMI 출력 크기)
+    DOOM_DOUBLE_BUFFER      # HDMI가 직전 프레임을 읽는 동안 다른 버퍼에 그림
 )
+
+# 모니터 보정: 모니터 스펙의 그림 높이로 게임 화면을 그리고 위아래를 검게 둔다
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/monitor.cmake)
+if(MONITOR_SPEC)
+    target_compile_options(doom PRIVATE $<$<COMPILE_LANGUAGE:C>:-include ${MONITOR_SPEC}>)
+    target_compile_definitions(doom PRIVATE $<$<COMPILE_LANGUAGE:C>:DOOM_PICTURE_HEIGHT=MONITOR_PICTURE_HEIGHT>)
+endif()
 
 # 표준 라이브러리 없이 빌드 (커스텀 libc 사용)
 target_compile_options(doom PRIVATE -ffreestanding -nostdlib -fomit-frame-pointer -fno-jump-tables)

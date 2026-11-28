@@ -1,7 +1,7 @@
 # doom-mmix
 
 ARC-FTNM FPGA 컴퓨터에서 DOOM을 실행하는 포팅.  
-[PureDOOM](https://github.com/Daivuk/PureDOOM)(단일 헤더 라이브러리)을 기반으로, MMIX CPU / PA100T-EDU 보드에 맞게 HAL을 구현했다.
+[Daivuk/PureDOOM](https://github.com/Daivuk/PureDOOM)을 바탕으로 부동소수점 연산을 제거한 [PureDOOM-NoFloat](https://github.com/nananina0415/PureDOOM-NoFloat)를 사용하며, MMIX CPU와 PA100T-EDU 보드에 맞게 HAL을 구현했다.
 
 ## 파일 구조
 
@@ -11,12 +11,10 @@ apps/doom/
 │   ├── main.c             — FPGA 빌드 진입점 (HAL 콜백 구현)
 │   ├── test_on_sim.c      — mmixware 시뮬레이터 빌드 진입점
 │   ├── test_stdio.c       — libc stdio 동작 검증용 독립 테스트
-│   ├── DOOM.c             — PureDOOM 오버라이드 (게임 루프 진입 변경)
 │   └── patch_puredoom.h   — MMIX 빅엔디언 버그 패치 (m_swap.h 직후 삽입)
-├── PureDOOM/              — PureDOOM 포크 (git subtree, GPL v2)
-│                            원본인 Daivuk/PureDOOM에서 부동소수점 코드를 제거한 nananina0415/PureDOOM-NoFloat 사용
-│                            추후 한글화 및 다국어 지원을 위한 해상도 업스케일링 예정
-├── PureDOOM_kr.md         — PureDOOM 리드미 한국어 번역
+├── PureDOOM/              — PureDOOM-NoFloat 포크 (Git subtree, GPL v2)
+│   └── thirdparty/SDL/    — 데스크톱 예제용 SDL3 (Git 서브모듈)
+├── PureDOOM_kr.md         — 원본 PureDOOM 리드미 한국어 번역
 ├── freedoom-0.13.0/       — Freedoom WAD 패키지 (BSD 3-Clause)
 │   ├── freedoom1.wad      — Phase 1 (Doom 1 호환, 36레벨)
 │   └── freedoom2.wad      — Phase 2 (Doom 2 호환, 32레벨)
@@ -55,10 +53,20 @@ cmake --build apps/doom/build-sim
 ./apps/doom/build-sim/doom
 ```
 
+### 데스크톱 SDL 예제
+
+`PureDOOM/examples/SDL/`은 Windows 등에서 실행할 수 있는 SDL3 예제다. SDL3는 `ARC-FTNM`의 서브모듈이며, 예제를 빌드하려면 저장소 루트에서 다음 명령으로 소스를 받는다.
+
+```sh
+git submodule update --init -- apps/doom/PureDOOM/thirdparty/SDL
+```
+
+PureDOOM-NoFloat의 CMake 설정에서 `PUREDOOM_BUILD_SDL_EXAMPLE=ON`으로 예제를 활성화한다.
+
 ### PureDOOM.h 재생성
 
 `gen_puredoom_h.py`는 PureDOOM 포크 소스(`PureDOOM/src/DOOM`)를 단일 헤더로 합치면서  
-`m_swap.h` 직후에 `src/patch_puredoom.h`를 삽입한다. `src/`에 같은 이름의 파일이 있으면 그 파일을 대신 쓴다.  
+`m_swap.h` 직후에 `src/patch_puredoom.h`를 삽입한다. `src/`에 원본과 같은 이름의 파일이 있으면 그 파일을 대신 쓴다(지금은 없다).  
 CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생성된다(커밋된 `PureDOOM/PureDOOM.h`는 건드리지 않음).
 
 ### PureDOOM 포크 수정 사항
@@ -74,10 +82,12 @@ CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생
   파일이 없으면 `I_Error`로 즉시 중단. 인자가 없으면 기존 자동 탐색.
 - **오류 메시지 경로 제거**: `Z_ChangeTag` 오류 메시지가 `__FILE__`(빌드 절대 경로) 대신 줄 번호만 출력.
 - **선택 기능 매크로**: 정의하지 않으면 원본 동작. 자세한 내용은 [포크 README](PureDOOM/README.md).
-  이 앱은 `CMakeLists.txt`에서 세 개를 모두 정의한다.
+  이 앱은 `CMakeLists.txt`에서 아래를 모두 정의하고, `DOOM_PICTURE_HEIGHT`는 모니터를 정했을 때만 정의한다(출력 해상도 절).
 
   | 매크로 | 동작 |
   |---|---|
+  | `DOOM_USE_VGA_SIZE` | 640×480 프레임버퍼 |
+  | `DOOM_DOUBLE_BUFFER` | 프레임버퍼 두 개를 번갈아 반환 |
   | `DOOM_AUTOMAP_PAUSE` | 자동 지도가 열려 있는 동안 게임 진행 멈춤 (싱글플레이) |
   | `DOOM_AUTOMAP_NO_FOLLOW` | 자동 지도 따라가기 없음, 직접 이동만 |
   | `DOOM_WEAPON_CYCLE` | 이전/다음 무기 전환 키 (`[` / `]`), 탄약 없는 무기는 건너뜀 |
@@ -108,12 +118,15 @@ static inline short doom_le16(unsigned short x) { /* 바이트 스왑 */ }
 
 ### 출력 해상도
 
-DOOM 내부 렌더: 320×200  
-HDMI DMA 출력: 640×480 (`DOOM_OUT_WIDTH` / `DOOM_OUT_HEIGHT`)
+DOOM 내부 렌더는 320×200이고, HDMI 출력은 PureDOOM의 `DOOM_USE_VGA_SIZE`로 확대한 640×480 프레임버퍼(`DOOM_FRAMEBUFFER_WIDTH` / `DOOM_FRAMEBUFFER_HEIGHT`)다. `DOOM_DOUBLE_BUFFER`로 버퍼 두 개를 번갈아 내보낸다.
 
-스케일업은 `src/DOOM.c`의 `doom_get_framebuffer()`에서 처리한다.
+모니터를 정하지 않으면 게임 화면이 480줄 전체를 쓴다(세로 1.2배, 4:3 화면에서 원래 비율). 640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `MONITOR`로 정해 빌드한다.
 
-추후에는 PureDOOM-NoFloat 측에서 지원할 예정
+```sh
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
+```
+
+`drivers/monitor.cmake`가 `drivers/monitor-<이름>/spec.h`를 찾고, 이 앱은 그 파일을 강제 포함해 `DOOM_PICTURE_HEIGHT`를 스펙의 `MONITOR_PICTURE_HEIGHT`로 정한다. 게임 화면은 그 높이로 세로 가운데에 그려지고 위아래 남는 줄은 검게 둔다.
 
 ### HAL 콜백 (`src/main.c`)
 
@@ -189,5 +202,6 @@ SD 카드에 여러 *.link.app를 두어 엔진을 공유하면서 사용할 버
 
 ## 라이선스
 
-PureDOOM이 GPL v2이기에, 이 디렉토리의 모든 소스 코드는 **GPL v2**를 따른다.  
-자세한 내용은 `LICENSE`를 참조.
+둠 포트와 PureDOOM-NoFloat 엔진 코드는 [GPL v2](LICENSE)를 따른다. 데스크톱 예제용 SDL3는 [Zlib 라이선스](PureDOOM/thirdparty/SDL/LICENSE.txt)를 따른다.
+
+VGA 텍스트 박스에 사용하는 GNU Unifont 17.0.05의 BDF 원본은 [PureDOOM/res](PureDOOM/res/unifont-17.0.05.bdf)에 있다. 원본과 여기서 생성한 비트맵 데이터에는 [SIL Open Font License 1.1](PureDOOM/licenses/Unifont-OFL.txt)이 적용된다. 빌드 시 [notice-map.json](notice-map.json)의 Unifont 항목이 둠의 `NOTICE`에 포함된다.
