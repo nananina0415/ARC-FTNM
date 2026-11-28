@@ -1,0 +1,38 @@
+// CPU와 MmioDecoder 사이의 MMIO 타임아웃. 요청이 ack 없이 2^16 - 1 클록(약 655 µs) 지나면 CPU에 ack와 error를
+// 함께 내고 timed_out을 켠다. CPU는 error를 접근 오류 fault로 처리하고, PowerControl이 timed_out을 에러 코드에 더한다.
+// timed_out 뒤에는 장치로 요청을 보내지 않고 늦게 온 ack를 버리며, 모든 요청에 바로 오류로 응답한다(리셋까지).
+seq MmioTimeout {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub host: MmioDevice   // CPU 쪽
+    pub device: MmioMaster
+    pub timed_out: Out<bit,1>
+    mut count: cpu::reg::ValueReg<16>
+    count_next: Adder<16>
+    mut dead: cpu::reg::ValueReg<1>
+}
+wire MmioTimeout {
+    { count.clock, dead.clock } <= clock
+    count.reset <- or(reset, not(host.req))
+    dead.reset <- reset
+    count.w_en <- and(host.req, not(device.ack))
+    count.out -> count_next.a
+    count_next.b <- 0
+    count_next.c_in <- 1
+    count_next.sum -> count.in
+    count_next.c_out -> OPENED
+
+    alias expire = and(host.req, and(count.out[0..16]))
+    alias refuse = and(host.req, or(expire, dead.out))
+    dead.w_en <- expire
+    dead.in <- 1
+    dead.out -> timed_out
+
+    device.req <- and(host.req, not(dead.out))
+    host.write -> device.write
+    host.address -> device.address
+    host.write_data -> device.write_data
+    host.ack <- or(and(device.ack, not(dead.out)), refuse)
+    host.error <- or(and(device.error, not(dead.out)), refuse)
+    device.read_data -> host.read_data
+}

@@ -1,6 +1,10 @@
 // CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
-// 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서, USB HID를 배치했다.
+// 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
 // PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을, UsbClock(200 MHz에서 PLL)이 USB 클럭을 만든다.
+//
+// 리셋: MIG 리셋(memory.reset)은 전원 회로, USB HID, 클럭 생성기만 받는다. CPU와 나머지 장치, Dma의 AXI 쪽은
+// PowerControl.run_reset(MIG 리셋, 꺼짐, 폴트 재시작)을, OPL3와 믹서는 audio_reset(run_reset 또는 폴트)을 받는다.
+// 7세그먼트(보드 기능 seven_segment)가 있으면 폴트 에러 코드를 표시한다.
 alias Cpu = cpu::Cpu
 alias Dma = dma::Dma
 alias SdSpi = sd::SdSpi
@@ -10,6 +14,9 @@ alias Mixer = audio::Mixer
 alias BootRomDevice = boot::BootRomDevice
 alias SysControl = boot::SysControl
 alias UsbHid = usb::UsbHid
+alias PowerControl = power::PowerControl
+alias FaultBeep = power::FaultBeep
+alias FaultDisplay = power::FaultDisplay
 
 // 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
 seq System {
@@ -24,10 +31,20 @@ seq System {
     pin hdmi: hdmi::HdmiPins
     pin usb_dp: InOut<bit,1>   // J11 3번
     pin usb_dm: InOut<bit,1>   // J11 4번
+    when seven_segment {
+        pin seg1_led: Out<bit,8>   // 세그먼트 a b c d e f g, 소수점
+        pin seg1_sel: Out<bit,4>   // 자리 선택
+    }
 
     sys_clk: DiffClockIn       // 200 MHz를 MIG와 다른 클럭 생성기가 함께 쓴다
     mut core: Cpu
     mut memory: Dma
+    mut power: PowerControl
+    mut beep: FaultBeep
+    when seven_segment {
+        mut fault_display: FaultDisplay
+    }
+    mut mmio_timeout: MmioTimeout
     mmio_map: MmioDecoder
     mut sd: SdSpi
     mut display: HdmiOut
@@ -46,8 +63,34 @@ wire System {
     usb_clock.reset <- not(sys_rstn)
     sys_rstn -> memory.reset_n
     memory.clock -> core.clock
-    memory.reset -> core.reset
     memory.calibrated -> core.init_calib_complete
+
+    // 전원과 폴트
+    memory.clock -> power.clock
+    memory.reset -> power.reset
+    power.run_reset => { core.reset, memory.bus_reset, sd.reset, display.reset, boot_rom.reset, sys.reset, mmio_timeout.reset }
+    power.audio_reset => { opl.reset, mixer.reset }
+    core.fault -> power.cpu_fault
+    core.fault_reason -> power.cpu_fault_reason
+    mmio_timeout.timed_out -> power.mmio_timeout
+    sys.fault -> power.sw_fault
+    sys.fault_code -> power.sw_fault_code
+    sys.off -> power.sw_off
+    usb.p_pressed -> power.p_pressed
+    power.p_release -> usb.p_release
+    clocks.pixel -> beep.clock
+    power.faulted -> beep.faulted
+    when seven_segment {
+        memory.clock -> fault_display.clock
+        memory.reset -> fault_display.reset
+        power.faulted -> fault_display.faulted
+        power.code -> fault_display.code
+        fault_display.segments -> seg1_led
+        fault_display.select -> seg1_sel
+    }
+    when !seven_segment {
+        power.code -> OPENED
+    }
 
     core.axi.read.arid -> memory.cpu.read.arid
     core.axi.read.araddr -> memory.cpu.read.araddr
@@ -87,10 +130,8 @@ wire System {
     memory.cpu.write.bvalid -> core.axi.write.bvalid
     core.axi.write.bready -> memory.cpu.write.bready
 
-    // 정지·오류 표시와 해독 결과는 아직 받을 장치가 없다
+    // HALT 정지와 해독 결과는 받을 장치가 없다
     core.done -> OPENED
-    core.fault -> OPENED
-    core.fault_reason -> OPENED
     core.trip_req -> OPENED
     core.decoded.valid -> OPENED
     core.decoded.unsupported -> OPENED
@@ -134,16 +175,24 @@ wire System {
     core.decoded.imm_yz -> OPENED
     core.decoded.imm_x -> OPENED
 
-    // 장치 레지스터: CPU → 주소 디코더 → SD, HDMI
-    core.mmio.req -> mmio_map.cpu.req
-    core.mmio.write -> mmio_map.cpu.write
-    core.mmio.address -> mmio_map.cpu.address
-    core.mmio.write_data -> mmio_map.cpu.write_data
-    mmio_map.cpu.ack -> core.mmio.ack
-    mmio_map.cpu.read_data -> core.mmio.read_data
-    mmio_map.cpu.error -> core.mmio.error
+    // 장치 레지스터: CPU → 타임아웃 → 주소 디코더 → 장치
+    core.mmio.req -> mmio_timeout.host.req
+    core.mmio.write -> mmio_timeout.host.write
+    core.mmio.address -> mmio_timeout.host.address
+    core.mmio.write_data -> mmio_timeout.host.write_data
+    mmio_timeout.host.ack -> core.mmio.ack
+    mmio_timeout.host.read_data -> core.mmio.read_data
+    mmio_timeout.host.error -> core.mmio.error
+    memory.clock -> mmio_timeout.clock
+    mmio_timeout.device.req -> mmio_map.cpu.req
+    mmio_timeout.device.write -> mmio_map.cpu.write
+    mmio_timeout.device.address -> mmio_map.cpu.address
+    mmio_timeout.device.write_data -> mmio_map.cpu.write_data
+    mmio_map.cpu.ack -> mmio_timeout.device.ack
+    mmio_map.cpu.read_data -> mmio_timeout.device.read_data
+    mmio_map.cpu.error -> mmio_timeout.device.error
     memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock }
-    memory.reset => { sd.reset, display.reset, clocks.reset, opl.reset, mixer.reset, boot_rom.reset, sys.reset, usb.reset }
+    memory.reset => { clocks.reset, usb.reset }
     // USB HID: 12 MHz 코어, MMIO 블록 35, J11 D+/D−
     usb_clock.out -> usb.usb_clock
     usb_clock.locked -> usb.usb_locked
@@ -240,8 +289,11 @@ wire System {
     opl.sample_right -> mixer.opl_right
     opl.sample_toggle -> mixer.opl_toggle
     display.audio_tick -> mixer.audio_tick
-    mixer.audio_left -> display.audio_left
-    mixer.audio_right -> display.audio_right
+    // 폴트 비프음이 믹서 출력을 대신한다
+    mixer.audio_left -> beep.in_left
+    mixer.audio_right -> beep.in_right
+    beep.out_left -> display.audio_left
+    beep.out_right -> display.audio_right
 
     memory.ddr3.addr -> ddr3.addr
     memory.ddr3.ba -> ddr3.ba

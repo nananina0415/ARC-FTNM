@@ -31,23 +31,34 @@ wire BootRomDevice {
 }
 
 // 시스템 제어 레지스터(MMIO 블록 0xFFFD).
-//   0x00 boot  bit0: 1이면 [0, 2^16)이 부트 ROM을 가리킨다. reset 뒤 1, 쓰기로 바꾼다
+//   0x00 boot   bit0: 1이면 [0, 2^16)이 부트 ROM을 가리킨다. reset 뒤 1, 쓰기로 바꾼다
+//   0x08 FAULT  쓰기 전용. [0..16]을 에러 코드로 폴트에 들어간다(power::PowerControl). 읽으면 0
+//   0x10 OFF    쓰기 전용. 값과 무관하게 꺼짐으로 간다. 읽으면 0
 seq SysControl {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
     pub io: MmioDevice
     pub boot: Out<bit,1>
+    pub fault: Out<bit,1>        // FAULT 쓰기 클록
+    pub fault_code: Out<bit,16>
+    pub off: Out<bit,1>          // OFF 쓰기 클록
     mut booted: cpu::reg::ValueReg<1>  // boot의 반전(reset 값 0)
 }
 wire SysControl {
     clock -> booted.clock
     reset -> booted.reset
-    alias in_range = not(or(io.address[3..12]))
+    alias in_range = and(not(or(io.address[5..12])), not(and(io.address[3], io.address[4])))
+    alias at_boot = and(not(io.address[3]), not(io.address[4]))
+    alias writing = and(io.req, io.write, in_range)
     io.req -> io.ack
     io.error <- and(io.req, not(in_range))
-    booted.w_en <- and(io.req, io.write, in_range)
+    booted.w_en <- and(writing, at_boot)
     booted.in <- not(io.write_data[0])
     boot <- not(booted.out)
-    io.read_data[0] <- not(booted.out)
+    fault <- and(writing, io.address[3])
+    io.write_data[0..16] -> fault_code
+    off <- and(writing, io.address[4])
+    io.write_data[16..WORD_SIZE] -> OPENED
+    io.read_data[0] <- and(at_boot, not(booted.out))
     io.read_data[1..WORD_SIZE] <- 0
 }

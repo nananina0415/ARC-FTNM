@@ -84,12 +84,20 @@ else
     fi
 fi
 
+# 보드 기능: board.tcl의 `set FEATURES {이름 ...}` 줄
+FEATURE_ARGS=()
+FEATURES_LINE=$(sed -n 's/^[[:space:]]*set[[:space:]]\+FEATURES[[:space:]]\+{\(.*\)}.*$/\1/p' "$SCRIPT_DIR/board/$BOARD/board.tcl")
+for feature in $FEATURES_LINE; do
+    FEATURE_ARGS+=(--feature "$feature")
+done
+
 # 1. 의사코드 → Verilog
 echo "[build] crosscompiler ($TARGET)..."
 cd "$SCRIPT_DIR"
 ROM_MEM=""
 if [ "$TARGET" = "system" ]; then
-    python3 -m crosscompiler pseudo --top system::System --out src/system
+    echo "[build] 보드 기능: ${FEATURES_LINE:-없음}"
+    python3 -m crosscompiler pseudo --top system::System --out src/system "${FEATURE_ARGS[@]}"
     REPORT_DIR="$SCRIPT_DIR/build/system/"
 
     # 부트 ROM: nnix-os 쪽 빌드 결과가 없거나 --rebuild-rom이면 만든다

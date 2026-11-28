@@ -1,0 +1,199 @@
+// 전원 상태와 하드웨어 폴트. 규칙은 mmix-fpga/README.md "전원과 폴트"를 따른다.
+//
+// 상태는 켜짐, 꺼짐, 폴트 세 가지다(off·faulted 레지스터가 둘 다 0이면 켜짐).
+//   꺼짐: run_reset으로 CPU와 장치(USB HID와 이 회로 제외)를 리셋 상태로 묶는다. 화면과 소리가 끊긴다.
+//         켜지면 run_reset이 풀려 부트 ROM부터 시작한다. 보드 전원 투입과 보드 리셋 뒤에는 켜짐이다.
+//   폴트: CPU fault 또는 소프트웨어(BIOS·커널)가 SysControl FAULT에 쓴 코드로 들어간다. CPU는 스스로 멈춘
+//         상태 그대로 두고, 화면은 리셋하지 않으며, 소리 장치(OPL3·믹서)만 리셋한다(audio_reset).
+//         비프음(FaultBeep)과 에러 코드 표시(FaultDisplay)는 faulted를 보고 System이 붙인다.
+//
+// P 버튼(p_pressed, USB HID 리포트에서 해석한 누름 상태):
+//   - 3초 누름: 켜짐이면 꺼짐, 꺼짐이면 켜짐. 3초가 차는 클록에 바뀐다. 폴트는 꺼짐으로 본다.
+//   - 폴트에서는 누르는 클록에 재시작한다(restart로 run_reset을 한 클록 낸다).
+//   - 상태를 바꾼 누름은 consumed로 표시해 뗄 때까지 3초 판정과 OS 전달에서 뺀다.
+//   - 켜짐에서 consumed가 아닌 누름을 떼면 p_release를 한 클록 낸다. UsbHid가 OS에 전달한다.
+//
+// 에러 코드(16비트, 7세그먼트에 16진수 4자리로 표시):
+//   0x1000 | b  CPU 하드웨어 폴트. b[0] 접근 오류, b[1] 미지원·무효 명령, b[2] 산술 trip, b[3] MMIO 타임아웃
+//   0x2000 | e  BIOS 실패. e는 nnix-os/rom/rom.inc ERR_*
+//   0x3000 | k  커널. k는 nnix-os/kernel/sys.h KERNEL_FAULT_*
+seq PowerControl {
+    pub clock: In<bit,1>            // ui_clk
+    pub reset: In<bit,1>            // MIG 리셋
+    pub p_pressed: In<bit,1>
+    pub p_release: Out<bit,1>
+    pub cpu_fault: In<bit,1>
+    pub cpu_fault_reason: In<bit,3> // Cpu.fault_reason
+    pub mmio_timeout: In<bit,1>     // MmioTimeout.timed_out
+    pub sw_fault: In<bit,1>         // SysControl FAULT 쓰기 (한 클록)
+    pub sw_fault_code: In<bit,16>
+    pub sw_off: In<bit,1>           // SysControl OFF 쓰기 (한 클록)
+    pub run_reset: Out<bit,1>       // CPU와 장치
+    pub audio_reset: Out<bit,1>     // OPL3와 믹서
+    pub faulted: Out<bit,1>
+    pub code: Out<bit,16>
+
+    mut off: cpu::reg::ValueReg<1>
+    mut fault_state: cpu::reg::ValueReg<1>
+    mut restart: cpu::reg::ValueReg<1>
+    mut p_prev: cpu::reg::ValueReg<1>
+    mut consumed: cpu::reg::ValueReg<1>
+    mut hold: cpu::reg::ValueReg<29>  // 누른 클록 수. 3초 = 300,000,000 클록(100 MHz)
+    hold_next: Adder<29>
+    mut code_reg: cpu::reg::ValueReg<16>
+    code_select: Mux<2,16>
+}
+wire PowerControl {
+    clock => { off.clock, fault_state.clock, restart.clock, p_prev.clock, consumed.clock, hold.clock, code_reg.clock }
+    reset => { off.reset, fault_state.reset, restart.reset, p_prev.reset, consumed.reset, code_reg.reset }
+    { p_prev.w_en, consumed.w_en, restart.w_en, hold.w_en } <= 1
+
+    alias on = and(not(off.out), not(fault_state.out))
+    alias press = and(p_pressed, not(p_prev.out))
+    alias release = and(not(p_pressed), p_prev.out)
+    p_pressed -> p_prev.in
+
+    // 3초 판정: 소모되지 않은 누름 동안 센다
+    hold.reset <- or(reset, not(p_pressed), consumed.out)
+    hold.out -> hold_next.a
+    hold_next.b <- 0
+    hold_next.c_in <- 1
+    hold_next.sum -> hold.in
+    hold_next.c_out -> OPENED
+    // 300,000,000 = 0x11E1A300
+    alias h = hold.out
+    alias three_seconds = and(h[8,9,13,15,16,21,22,23,24,28], not(or(h[0..8,10,11,12,14,17..21,25,26,27])))
+    alias long_hit = and(p_pressed, not(consumed.out), three_seconds)
+    alias fault_press = and(press, fault_state.out)
+    consumed.in <- and(p_pressed, or(consumed.out, long_hit, fault_press))
+    p_release <- and(release, not(consumed.out), on)
+
+    // 꺼짐 ↔ 켜짐
+    alias set_off = and(on, or(long_hit, sw_off))
+    alias clear_off = and(off.out, long_hit)
+    off.w_en <- or(set_off, clear_off)
+    off.in <- set_off
+
+    // 폴트 진입과 재시작. 재시작 클록에는 CPU가 아직 리셋 전이라 fault가 남아 있으므로 보지 않는다.
+    alias fault_event = and(on, not(restart.out), or(cpu_fault, sw_fault))
+    fault_state.w_en <- or(fault_event, fault_press)
+    fault_state.in <- fault_event
+    restart.in <- fault_press
+
+    code_reg.w_en <- fault_event
+    code_select.select <- cpu_fault
+    code_select.option[0] <- sw_fault_code
+    code_select.option[1][0..3] <- cpu_fault_reason
+    code_select.option[1][3] <- mmio_timeout
+    code_select.option[1][4..12] <- 0
+    code_select.option[1][12] <- 1
+    code_select.option[1][13..16] <- 0
+    code_select.selected -> code_reg.in
+
+    alias run_reset_value = or(reset, off.out, restart.out)
+    run_reset <- run_reset_value
+    audio_reset <- or(run_reset_value, fault_state.out)
+    fault_state.out -> faulted
+    code_reg.out -> code
+}
+
+// 폴트 비프음. 화소 클럭(25.2 MHz) 도메인에서 믹서 출력 대신 사각파를 HDMI 오디오로 낸다.
+// 폴트에 들어가면 약 166 ms(2^22 클록) 소리, 166 ms 쉼을 세 번 하고 조용해진다. 음 높이는 약 769 Hz(2^15 클록 주기).
+seq FaultBeep {
+    pub clock: In<bit,1>            // 화소 클럭
+    pub faulted: In<bit,1>          // PowerControl.faulted (ui_clk 도메인)
+    pub in_left: In<bit,16>
+    pub in_right: In<bit,16>
+    pub out_left: Out<bit,16>
+    pub out_right: Out<bit,16>
+    mut faulted_meta: cpu::reg::ValueReg<1>
+    mut faulted_sync: cpu::reg::ValueReg<1>
+    mut time: cpu::reg::ValueReg<25>
+    time_next: Adder<25>
+    left_select: Mux<2,16>
+    right_select: Mux<2,16>
+}
+wire FaultBeep {
+    clock => { faulted_meta.clock, faulted_sync.clock, time.clock }
+    { faulted_meta.reset, faulted_sync.reset } <= 0
+    { faulted_meta.w_en, faulted_sync.w_en } <= 1
+    faulted -> faulted_meta.in
+    faulted_meta.out -> faulted_sync.in
+
+    // 6 × 2^22 클록(소리·쉼 세 번)에서 멈춘다
+    alias t = time.out
+    alias done = and(t[23], t[24])
+    time.reset <- not(faulted_sync.out)
+    time.w_en <- not(done)
+    time.out -> time_next.a
+    time_next.b <- 0
+    time_next.c_in <- 1
+    time_next.sum -> time.in
+    time_next.c_out -> OPENED
+
+    // 부호 있는 16비트 ±0x2000
+    alias beep_on = and(faulted_sync.out, not(done), not(t[22]))
+    alias negative = and(beep_on, not(t[14]))
+    { left_select.select, right_select.select } <= faulted_sync.out
+    in_left -> left_select.option[0]
+    in_right -> right_select.option[0]
+    { left_select.option[1][0..13], right_select.option[1][0..13] } <= 0
+    { left_select.option[1][13], right_select.option[1][13] } <= beep_on
+    { left_select.option[1][14], left_select.option[1][15], right_select.option[1][14], right_select.option[1][15] } <= negative
+    left_select.selected -> out_left
+    right_select.selected -> out_right
+}
+
+// 에러 코드 7세그먼트 표시(4자리, 16진수). 폴트일 때만 켜고 그 밖에는 모두 끈다.
+// 자리를 2^16 클록(약 655 µs)마다 바꿔 차례로 켠다. select[0]이 code[0..4](가장 낮은 자리)다.
+// segments[0..7]은 a b c d e f g, [7]은 소수점이다. 둘 다 1이 켜짐이다(board/PA100T-EDU/pins.xdc SEG1).
+seq FaultDisplay {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub faulted: In<bit,1>
+    pub code: In<bit,16>
+    pub segments: Out<bit,8>
+    pub select: Out<bit,4>
+    mut scan: cpu::reg::ValueReg<18>
+    scan_next: Adder<18>
+    digit: Mux<4,4>
+    pattern: Mux<16,7>
+    position: Decoder<2,4>
+}
+wire FaultDisplay {
+    clock -> scan.clock
+    reset -> scan.reset
+    scan.w_en <- 1
+    scan.out -> scan_next.a
+    scan_next.b <- 0
+    scan_next.c_in <- 1
+    scan_next.sum -> scan.in
+    scan_next.c_out -> OPENED
+    scan.out[0..16] -> OPENED
+
+    scan.out[16..18] => { digit.select, position.in }
+    digit.option[0] <- code[0..4]
+    digit.option[1] <- code[4..8]
+    digit.option[2] <- code[8..12]
+    digit.option[3] <- code[12..16]
+    digit.selected -> pattern.select
+    pattern.option[0] <- 0x3F
+    pattern.option[1] <- 0x06
+    pattern.option[2] <- 0x5B
+    pattern.option[3] <- 0x4F
+    pattern.option[4] <- 0x66
+    pattern.option[5] <- 0x6D
+    pattern.option[6] <- 0x7D
+    pattern.option[7] <- 0x07
+    pattern.option[8] <- 0x7F
+    pattern.option[9] <- 0x6F
+    pattern.option[10] <- 0x77
+    pattern.option[11] <- 0x7C
+    pattern.option[12] <- 0x39
+    pattern.option[13] <- 0x5E
+    pattern.option[14] <- 0x79
+    pattern.option[15] <- 0x71
+    segments[0..7] <- and(pattern.selected, [ faulted, faulted, faulted, faulted, faulted, faulted, faulted ])
+    segments[7] <- 0
+    select <- and(position.out, [ faulted, faulted, faulted, faulted ])
+}

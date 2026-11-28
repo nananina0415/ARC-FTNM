@@ -6,7 +6,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, MMIO 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서를 배치했다.
+지금은 CPU, DMA 모듈, MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
@@ -14,7 +14,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 
 CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 낸다.
 장치 주소는 `(1<<48) | (블록<<12)`이다(nnix-os `kernel/device/types.h`의 `mmio_base`).
-`MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다.
+`MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다. CPU와 디코더 사이의 `MmioTimeout`(`pseudo/system/mmio_timeout.pseudo`)은 2^16 - 1 클록 안에 ack가 없으면 오류로 응답하고 타임아웃을 표시한다(아래 "전원과 폴트").
 
 | 블록 | 장치 | 모듈 |
 |---|---|---|
@@ -24,7 +24,7 @@ CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)
 | 35 | USB HID | `usb::UsbHid` |
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
-| 0xFFFD | 시스템 제어 (boot) | `boot::SysControl` |
+| 0xFFFD | 시스템 제어 (0x00 boot, 0x08 FAULT, 0x10 OFF) | `boot::SysControl` |
 
 CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 페치도 MMIO를 읽는다(캐시 없음).
 
@@ -62,11 +62,28 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | 타이머 | 시간 제공 | 없음 |
 | 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭, USB 12 MHz(200 MHz에서 PLL) | `sys_clk_p`, `sys_rstn` |
 
-보드의 UART, 7세그먼트, 버튼, LED는 쓰지 않는다.
+보드의 7세그먼트는 폴트 에러 코드 표시에만 쓴다(아래 "전원과 폴트"). UART, 버튼, LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
 
-## DMA 모듈
+## 전원과 폴트
 
+`PowerControl`(`pseudo/power/power.pseudo`)이 켜짐·꺼짐·폴트 상태와 P 버튼을 맡는다. 전원 회로, USB HID, 클럭 생성기만 MIG 리셋을 받고, CPU와 나머지 장치, Dma의 AXI 쪽은 전원 회로의 `run_reset`을 받는다. 실제 전원 차단은 전원 코드를 뽑는 것뿐이다.
+
+- 꺼짐: CPU와 장치를 리셋 상태로 묶어 화면과 소리를 끊는다. USB HID와 전원 회로만 동작한다. 켜지면 부트 ROM부터 시작한다(DDR3 보정은 다시 하지 않는다). 보드 전원 투입과 보드 리셋 뒤에는 켜짐이다.
+- 폴트: CPU는 스스로 멈춘 그대로, 화면도 그대로 두고 OPL3와 믹서만 리셋한다. 비프음(약 769 Hz, 166 ms씩 세 번)을 HDMI 오디오로 내고, 7세그먼트가 있는 보드(보드 기능 `seven_segment`)는 에러 코드를 16진수 4자리로 표시한다. 재시작하지 않는다.
+- P 버튼: 평소에는 일반 USB 버튼이며 OS에는 뗄 때 전달한다(USB BUTTONS의 p는 뗀 뒤 1, 읽으면 0). 3초 누르면 꺼짐 ↔ 켜짐이고 폴트는 꺼짐으로 본다. 폴트에서는 누르기만 해도 처음부터 재시작한다. 상태를 바꾼 누름은 OS에 보내지 않는다.
+
+에러 코드:
+
+| 코드 | 원인 |
+|---|---|
+| `1xxx` | CPU 하드웨어 폴트. 하위 4비트: [0] 접근 오류, [1] 미지원·무효 명령, [2] 산술 trip, [3] MMIO 타임아웃 |
+| `2xxx` | BIOS 실패. 하위 값은 `nnix-os/rom/rom.inc` `ERR_*`(1 SD, 2 마운트, 3 OS 없음, 4 실행파일 없음, 5 읽기, 6 이미지 형식, 7 메모리) |
+| `3xxx` | 커널. 하위 값은 `nnix-os/kernel/sys.h` `KERNEL_FAULT_*`(1 nnix.os 없음) |
+
+BIOS와 커널은 시스템 제어 FAULT(0x08)에 코드를 쓴 뒤 멈춘다. 커널은 소프트웨어 크래시가 연속으로 다시 나면 OFF(0x10)에 써서 꺼짐으로 간다. 소프트웨어 크래시의 원인은 nnix 메인 화면에만 표시한다.
+
+## DMA 모듈
 `Dma`(`pseudo/dma/`)는 DDR3를 읽고 쓰는 경로를 한 모듈에 모은다. 맡는 일은 RAM 쪽 하나다.
 모든 신호는 MIG `ui_clk` 도메인이다.
 
