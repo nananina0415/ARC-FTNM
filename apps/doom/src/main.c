@@ -22,11 +22,9 @@ static char* cb_getenv(const char* var) {
     return (void*)0;
 }
 
-/* gettime: gettimeofday가 libc에 미구현. FPGA 하드웨어 타이머에서 읽어야 함. */
+/* gettime: 커널이 FPGA 타이머(블록 34)의 부팅 이후 경과 시간을 돌려준다. */
 static void cb_gettime(int* sec, int* usec) {
-    /* TODO: FPGA 타이머 레지스터 읽기 */
-    *sec  = 0;
-    *usec = 0;
+    sys_gettime(sec, usec);
 }
 
 /* 사운드 이펙트: DOOM 내부 믹서 버퍼를 FPGA 오디오 믹서 DMA로 전달 */

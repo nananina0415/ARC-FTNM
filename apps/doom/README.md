@@ -133,7 +133,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 | 콜백 | 구현 방식 |
 |---|---|
 | `getenv` | `HOME` → `"."` 고정 (doomrc 미존재 시 I_Error 방지) |
-| `gettime` | 미구현 (0 반환). 커널의 `sys_gettime()` → `timer_get()` 연결 예정 |
+| `gettime` | 커널의 `sys_gettime()` → `timer_get()`이 FPGA 타이머(블록 34)의 부팅 이후 경과 시간을 돌려준다 |
 | 파일 I/O | `DOOM_IMPLEMENT_FILE_IO`: libc → 커널 `sys_f*()` → FatFs + SD 카드 SPI |
 | malloc | `DOOM_IMPLEMENT_MALLOC`: 커널 힙 할당기 (`kernel/mem.c`) |
 
