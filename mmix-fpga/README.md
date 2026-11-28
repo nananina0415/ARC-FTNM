@@ -6,7 +6,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
+지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
@@ -21,6 +21,7 @@ CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)
 | 0~15 | 부트 ROM (64KB) | `boot::BootRomDevice` |
 | 17 | SD (SPI) | `sd::SdSpi` |
 | 24~27 | HDMI | `hdmi::HdmiOut` |
+| 34 | 타이머 (0x00 MICROS: 리셋 이후 µs, 읽기 전용) | `timer::Timer` |
 | 35 | USB HID | `usb::UsbHid` |
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
@@ -37,7 +38,7 @@ CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 �
 - ROM 내용은 비트스트림에 들어간다. `build.sh ... system`은 `nnix-os/build/rom/rom.bin`이 없을 때만 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`이면 항상 다시 만든다. `tools/bin2mem.py`가 octa 단위 `$readmemh` 파일(`build/rom/boot_rom.mem`)로 바꿔 합성에 넘긴다.
 - ROM 빌드에는 CMake와 MMIX 툴체인이 필요하다. `nnix-os/rom/build.sh`는 `nnix-os/rom/CMakeLists.txt`를 `toolchain/mmix.cmake`로 빌드하며, 툴체인은 `MMIX_TOOLCHAIN` 환경 변수, PATH, 저장소와 같은 디렉토리의 `mmix-gcc/bin` 순으로 찾는다.
 
-블록 번호는 `drivers/PA100T-EDU/memmap.c`와 `drivers/fpga/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`, `audio.c`)를 따른다.
+블록 번호는 `drivers/PA100T-EDU/memmap.c`와 `drivers/fpga/memmap.c`, 레지스터 배치는 각 드라이버(`sd_card.c`, `video.c`, `audio.c`, `timer.c`)를 따른다.
 
 - SD: SPI mode 0. `sd_clk`, `sd_cmd`(MOSI), `sd_data0`(MISO), `sd_data3`(CS)만 쓴다.
   SPI 클럭은 ui_clk 100 MHz 기준이다. 드라이버 주석은 60 MHz 기준이라 CLKDIV 74는 약 333 kHz, 1은 25 MHz가 된다.
@@ -59,7 +60,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | 오디오 믹서 | 효과음과 OPL3 출력을 섞어 HDMI로 보낸다(아래) | 없음 |
 | USB HID 호스트 (`m1nl/usb_hid_host`) | 조이스틱 입력(low-speed, 12 MHz). 리포트 해석은 `usb::UsbHid`가 한다 | `usb_dp`, `usb_dm` (J11 3·4번) |
 | SD 카드 | 파일 시스템 저장소 | `sd_*` |
-| 타이머 | 시간 제공 | 없음 |
+| 타이머 (`timer::Timer`) | 리셋 이후 µs (ui_clk 100분주) | 없음 |
 | 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭, USB 12 MHz(200 MHz에서 PLL) | `sys_clk_p`, `sys_rstn` |
 
 보드의 7세그먼트는 폴트 에러 코드 표시에만 쓴다(아래 "전원과 폴트"). UART, 버튼, LED는 쓰지 않는다.

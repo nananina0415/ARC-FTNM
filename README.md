@@ -131,7 +131,7 @@ ARC-FTNM/
 │   │   ├── video.c                — HDMI·LCD 프레임버퍼 출력
 │   │   ├── sd_card.h/c            — SD 카드 SPI 인터페이스
 │   │   ├── usb.c                  — USB HID 조이스틱
-│   │   └── timer.c                — 하드웨어 타이머 (미구현, 항상 0)
+│   │   └── timer.c                — 하드웨어 타이머 (블록 34 MICROS, 부팅 이후 µs)
 │   ├── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
 │   ├── monitor.cmake              — 모니터 선택 (-DMONITOR=<이름>)
 │   └── monitor-dell-1708fp/       — Dell 1708FP 스펙 (640×480을 5:4 패널에 늘림, 4:3 레터박스 네 값)

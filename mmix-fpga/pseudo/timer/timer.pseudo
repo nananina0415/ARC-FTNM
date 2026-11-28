@@ -1,0 +1,41 @@
+// 타이머 장치(MMIO 블록 34). 레지스터 배치는 drivers/PA100T-EDU/timer.c를 따른다.
+//   0x00 MICROS  리셋 이후 경과 µs, 64비트. 읽기 전용
+// 쓰기와 다른 주소는 오류로 응답한다.
+// clock은 MIG ui_clk(100 MHz)이고, 100클록마다 MICROS를 1 올린다. 분주값 100은 ui_clk 주파수에서 정해지는 설계 상수다.
+seq Timer {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    mut prescale: cpu::reg::ValueReg<7>
+    prescale_next: Adder<7>
+    mut micros: cpu::reg::ValueReg<WORD_SIZE>
+    micros_next: Adder<WORD_SIZE>
+}
+wire Timer {
+    { prescale.clock, micros.clock } <= clock
+    micros.reset <- reset
+
+    // 0..99를 센다. 99 = 0b1100011
+    alias p = prescale.out
+    alias tick = and(p[0], p[1], p[5], p[6], not(or(p[2..5])))
+    prescale.reset <- or(reset, tick)
+    prescale.w_en <- 1
+    prescale.out -> prescale_next.a
+    prescale_next.b <- 0
+    prescale_next.c_in <- 1
+    prescale_next.sum -> prescale.in
+    prescale_next.c_out -> OPENED
+
+    micros.w_en <- tick
+    micros.out -> micros_next.a
+    micros_next.b <- 0
+    micros_next.c_in <- 1
+    micros_next.sum -> micros.in
+    micros_next.c_out -> OPENED
+
+    alias in_range = not(or(io.address[3..12]))
+    io.req -> io.ack
+    io.error <- and(io.req, or(io.write, not(in_range)))
+    micros.out -> io.read_data
+    io.write_data -> OPENED
+}

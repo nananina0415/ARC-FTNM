@@ -68,6 +68,7 @@
   6. 소프트웨어 크래시: kernel_crash(cause). 연속 재발하면 SysControl OFF, nnix.os가 없으면 FAULT 0x4001
      원인은 $252(proc_execve, PUT rG,252) → BIOS(RAM_CRASH_CAUSE) → 앱 $4(로컬 5개, mkexe APP_LOCALS) → crt0 _crash_cause
      nnix 메인 화면 우상단에 표시
+  7. 타이머(블록 34): timer::Timer, MICROS = 리셋 이후 µs. drivers timer.c, 둠 cb_gettime이 sys_gettime으로 읽는다
   확인할 것
   - 꺼짐과 P 3초가 CPU 동작 중에 run_reset을 걸 때 Dma 중재기와 MIG aresetn을 함께 리셋한다.
     진행 중이던 AXI 거래를 MIG가 aresetn으로 버리는지는 확인하지 않았다

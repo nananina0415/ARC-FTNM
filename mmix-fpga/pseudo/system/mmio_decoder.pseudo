@@ -1,5 +1,5 @@
 // CPU의 장치 레지스터 요청을 블록 번호(주소 [12..28])로 장치에 나눈다.
-// 블록 번호는 drivers/PA100T-EDU/memmap.c(부트 ROM 0~15, SD 17, HDMI 24~27, USB 35)와 drivers/fpga/memmap.c
+// 블록 번호는 drivers/PA100T-EDU/memmap.c(부트 ROM 0~15, SD 17, HDMI 24~27, 타이머 34, USB 35)와 drivers/fpga/memmap.c
 // (OPL 0xFFFF, 믹서 0xFFFE)를 따르고, 시스템 제어는 0xFFFD다. 장치가 없는 주소는 같은 클록에 오류로 응답한다.
 comb MmioDecoder {
     pub cpu: MmioDevice
@@ -10,9 +10,11 @@ comb MmioDecoder {
     pub mixer: MmioMaster
     pub sys: MmioMaster
     pub usb: MmioMaster
-    ack_mux: Mux<8,1>  // 0: SD, 1: HDMI, 2: OPL, 3: 믹서, 4: 부트 ROM, 5: 시스템 제어, 6: USB, 7: 없는 주소
-    data_mux: Mux<8,WORD_SIZE>
-    error_mux: Mux<8,1>
+    pub timer: MmioMaster
+    // 0: SD, 1: HDMI, 2: OPL, 3: 믹서, 4: 부트 ROM, 5: 시스템 제어, 6: USB, 7: 타이머, 8~15: 없는 주소
+    ack_mux: Mux<16,1>
+    data_mux: Mux<16,WORD_SIZE>
+    error_mux: Mux<16,1>
 }
 wire MmioDecoder {
     alias upper_zero = not(or(cpu.address[28..48]))
@@ -24,24 +26,28 @@ wire MmioDecoder {
     alias is_opl = and(fpga_block, cpu.address[13], cpu.address[12])
     alias is_mixer = and(fpga_block, cpu.address[13], not(cpu.address[12]))
     alias is_sys = and(fpga_block, not(cpu.address[13]), cpu.address[12])
-    // 블록 35 = 0b100011
-    alias is_usb = and(upper_zero, not(or(cpu.address[18..28])), cpu.address[17], not(or(cpu.address[14..17])), cpu.address[13], cpu.address[12])
-    alias unmapped = not(or(is_rom, is_sd, is_hdmi, is_opl, is_mixer, is_sys, is_usb))
+    // 블록 32~35 = 0b1000xx. 34 = 0b100010, 35 = 0b100011
+    alias block_32 = and(upper_zero, not(or(cpu.address[18..28])), cpu.address[17], not(or(cpu.address[14..17])))
+    alias is_usb = and(block_32, cpu.address[13], cpu.address[12])
+    alias is_timer = and(block_32, cpu.address[13], not(cpu.address[12]))
+    alias unmapped = not(or(is_rom, is_sd, is_hdmi, is_opl, is_mixer, is_sys, is_usb, is_timer))
 
     usb.req <- and(cpu.req, is_usb)
+    timer.req <- and(cpu.req, is_timer)
     rom.req <- and(cpu.req, is_rom)
     sd.req <- and(cpu.req, is_sd)
     hdmi.req <- and(cpu.req, is_hdmi)
     opl.req <- and(cpu.req, is_opl)
     mixer.req <- and(cpu.req, is_mixer)
     sys.req <- and(cpu.req, is_sys)
-    cpu.write => { rom.write, sd.write, hdmi.write, opl.write, mixer.write, sys.write, usb.write }
-    cpu.address => { rom.address, sd.address, hdmi.address, opl.address, mixer.address, sys.address, usb.address }
-    cpu.write_data => { rom.write_data, sd.write_data, hdmi.write_data, opl.write_data, mixer.write_data, sys.write_data, usb.write_data }
+    cpu.write => { rom.write, sd.write, hdmi.write, opl.write, mixer.write, sys.write, usb.write, timer.write }
+    cpu.address => { rom.address, sd.address, hdmi.address, opl.address, mixer.address, sys.address, usb.address, timer.address }
+    cpu.write_data => { rom.write_data, sd.write_data, hdmi.write_data, opl.write_data, mixer.write_data, sys.write_data, usb.write_data, timer.write_data }
 
-    { ack_mux.select[0], data_mux.select[0], error_mux.select[0] } <= or(is_hdmi, is_mixer, is_sys, unmapped)
-    { ack_mux.select[1], data_mux.select[1], error_mux.select[1] } <= or(is_opl, is_mixer, is_usb, unmapped)
-    { ack_mux.select[2], data_mux.select[2], error_mux.select[2] } <= or(is_rom, is_sys, is_usb, unmapped)
+    { ack_mux.select[0], data_mux.select[0], error_mux.select[0] } <= or(is_hdmi, is_mixer, is_sys, is_timer)
+    { ack_mux.select[1], data_mux.select[1], error_mux.select[1] } <= or(is_opl, is_mixer, is_usb, is_timer)
+    { ack_mux.select[2], data_mux.select[2], error_mux.select[2] } <= or(is_rom, is_sys, is_usb, is_timer)
+    { ack_mux.select[3], data_mux.select[3], error_mux.select[3] } <= unmapped
     ack_mux.option[0] <- sd.ack
     ack_mux.option[1] <- hdmi.ack
     ack_mux.option[2] <- opl.ack
@@ -49,7 +55,15 @@ wire MmioDecoder {
     ack_mux.option[4] <- rom.ack
     ack_mux.option[5] <- sys.ack
     ack_mux.option[6] <- usb.ack
-    ack_mux.option[7] <- cpu.req
+    ack_mux.option[7] <- timer.ack
+    ack_mux.option[8] <- cpu.req
+    ack_mux.option[9] <- cpu.req
+    ack_mux.option[10] <- cpu.req
+    ack_mux.option[11] <- cpu.req
+    ack_mux.option[12] <- cpu.req
+    ack_mux.option[13] <- cpu.req
+    ack_mux.option[14] <- cpu.req
+    ack_mux.option[15] <- cpu.req
     ack_mux.selected -> cpu.ack
     data_mux.option[0] <- sd.read_data
     data_mux.option[1] <- hdmi.read_data
@@ -58,7 +72,15 @@ wire MmioDecoder {
     data_mux.option[4] <- rom.read_data
     data_mux.option[5] <- sys.read_data
     data_mux.option[6] <- usb.read_data
-    data_mux.option[7] <- 0
+    data_mux.option[7] <- timer.read_data
+    data_mux.option[8] <- 0
+    data_mux.option[9] <- 0
+    data_mux.option[10] <- 0
+    data_mux.option[11] <- 0
+    data_mux.option[12] <- 0
+    data_mux.option[13] <- 0
+    data_mux.option[14] <- 0
+    data_mux.option[15] <- 0
     data_mux.selected -> cpu.read_data
     error_mux.option[0] <- sd.error
     error_mux.option[1] <- hdmi.error
@@ -67,6 +89,14 @@ wire MmioDecoder {
     error_mux.option[4] <- rom.error
     error_mux.option[5] <- sys.error
     error_mux.option[6] <- usb.error
-    error_mux.option[7] <- 1
+    error_mux.option[7] <- timer.error
+    error_mux.option[8] <- 1
+    error_mux.option[9] <- 1
+    error_mux.option[10] <- 1
+    error_mux.option[11] <- 1
+    error_mux.option[12] <- 1
+    error_mux.option[13] <- 1
+    error_mux.option[14] <- 1
+    error_mux.option[15] <- 1
     error_mux.selected -> cpu.error
 }
