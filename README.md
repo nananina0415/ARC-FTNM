@@ -58,7 +58,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
 cmake --build build
 ```
 
-640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `-DMONITOR=<이름>`으로 정한다(`drivers/monitor-<이름>/spec.h`, 예: `dell-1708fp`). 비워 두면 4:3 화면 기준으로 빌드한다.
+640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `-DMONITOR=<이름>`으로 정한다(`drivers/monitor-<이름>/spec.h`, 예: `dell-1708fp`). 비워 두면 4:3 화면 기준으로 빌드한다. 커널은 스펙을 C 소스에 강제 포함하고, nnix 메뉴는 `nnix-os/kernel/device/hdmi.h`의 `HDMI_PICTURE_HEIGHT`/`HDMI_PICTURE_TOP` 영역에 그린다.
 
 자세한 빌드방법은 각 앱 폴더의 리드미 참고.
 

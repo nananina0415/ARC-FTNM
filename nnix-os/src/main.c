@@ -39,7 +39,7 @@
 #define TITLE_GAP     16
 #define BOX_GAP       16
 #define TOTAL_H       (TITLE_CH + TITLE_GAP + BOX_H + BOX_GAP + CHAR_H)
-#define LAYOUT_TOP    ((HDMI_HEIGHT - TOTAL_H) / 2)
+#define LAYOUT_TOP    (HDMI_PICTURE_TOP + (HDMI_PICTURE_HEIGHT - TOTAL_H) / 2)
 #define TITLE_Y       LAYOUT_TOP
 #define BOX_Y         (TITLE_Y + TITLE_CH + TITLE_GAP)
 #define BOX_INNER_X   (BOX_X + 1)
@@ -177,12 +177,14 @@ static void render_crash(void)
     const char* s = crash_text(_crash_cause);
     if (!s) return;
     int x = HDMI_WIDTH - (int)strlen(s) * CHAR_W - CRASH_MARGIN;
-    fb_puts_s(x, CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
+    fb_puts_s(x, HDMI_PICTURE_TOP + CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
 }
 
 static void render_menu(void)
 {
-    memset(fb, 0x10, sizeof(fb));
+    /* 그림 영역은 배경색, 위아래 남는 줄은 검게 */
+    memset(fb, 0, sizeof(fb));
+    memset(fb + HDMI_PICTURE_TOP * HDMI_WIDTH * 3, 0x10, HDMI_PICTURE_HEIGHT * HDMI_WIDTH * 3);
     render_crash();
 
     /* 타이틀 */
