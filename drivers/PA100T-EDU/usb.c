@@ -9,6 +9,8 @@
  *   offset 0x08  AXES     [0]=왼쪽  [1]=오른쪽  [8]=위  [9]=아래
  *   offset 0x10  BUTTONS  [0]=a [1]=b [2]=c [3]=d [4]=w [5]=x [6]=y [7]=z [8]=p [9]=m
  *                         아케이드 패널 버튼 이름 (nnix-os/kernel/device/usb.h JOY_BTN_*)
+ *                         p는 뗐다는 표시다. 뗀 뒤 1이 되고 BUTTONS를 읽으면 0이 된다
+ *                         (3초 누름과 폴트 재시작에 쓰인 누름은 제외, mmix-fpga/pseudo/power/power.pseudo)
  *   offset 0x18  REPORT   마지막 HID 리포트 8바이트 (첫 바이트가 하위 8비트)
  *   offset 0x20  DEVICE   VID [15:0], PID [31:16], 인터페이스 class [39:32], subclass [47:40], protocol [55:48]
  *

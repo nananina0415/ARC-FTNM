@@ -5,10 +5,11 @@
 !     FPGA는 리셋 뒤 [0, 2^16)을 부트 ROM에 겹쳐 두므로 0번지(ROM 오프셋 0)에서 들어온다.
 !     먼저 2^48 쪽 주소로 옮겨 간 뒤 겹침을 끈다(rom.inc SYS_CONTROL).
 !   execve: proc_execve가 GO로 ROM 시작 주소에 들어온다.
-!     $255 = 실행파일 시작 클러스터, $254 = 링크파일 클러스터, $253 = 연속 크래시 횟수
+!     $255 = 실행파일 시작 클러스터, $254 = 링크파일 클러스터, $253 = 연속 크래시 횟수, $252 = 크래시 원인
 !     FAT32 클러스터 번호는 2부터라서 $255 값으로 두 경로를 구분한다.
 ! 두 경로 모두 SD 초기화와 FAT32 마운트를 거쳐 loader.s의 load_and_run으로 간다.
-! 실패하면 $255에 오류 코드(rom.inc ERR_*)를 넣고 TRAP 0,0,0으로 멈춘다.
+! 실패하면 $255에 오류 코드(rom.inc ERR_*)를 넣고, FAULT_BIOS와 합친 값을 SysControl FAULT에 쓴 뒤
+! TRAP 0,0,0으로 멈춘다. FPGA는 폴트로 멈춘 상태가 되어 에러 코드를 표시한다.
 
 	.include "rom.inc"
 
@@ -33,26 +34,29 @@ rom_high	IS	@
 	SET	$0,$255
 	SET	$1,$254
 	SET	$2,$253
-	PUT	rL,3
-	! $0 실행파일 클러스터, $1 링크파일 클러스터, $2 크래시 횟수, $3 호출 위치
-	PUSHJ	$3,sd_init
-	BNZ	$3,fail_sd
-	PUSHJ	$3,fat_mount
-	BNZ	$3,fail_mount
-	CMPU	$3,$0,2
-	BNN	$3,run
-	PUSHJ	$3,boot_find_os
-	BZ	$3,fail_no_os
-	SET	$0,$3
+	SET	$3,$252
+	PUT	rL,4
+	! $0 실행파일 클러스터, $1 링크파일 클러스터, $2 크래시 횟수, $3 크래시 원인, $4 호출 위치
+	PUSHJ	$4,sd_init
+	BNZ	$4,fail_sd
+	PUSHJ	$4,fat_mount
+	BNZ	$4,fail_mount
+	CMPU	$4,$0,2
+	BNN	$4,run
+	PUSHJ	$4,boot_find_os
+	BZ	$4,fail_no_os
+	SET	$0,$4
 	SET	$1,0
 	SET	$2,0
+	SET	$3,0
 run	IS	@
-	SET	$4,$0
-	SET	$5,$1
-	SET	$6,$2
-	PUSHJ	$3,load_and_run
+	SET	$5,$0
+	SET	$6,$1
+	SET	$7,$2
+	SET	$8,$3
+	PUSHJ	$4,load_and_run
 	! load_and_run은 성공하면 돌아오지 않고, 실패하면 오류 코드를 돌려준다.
-	SET	$255,$3
+	SET	$255,$4
 	JMP	halt
 fail_sd	IS	@
 	SET	$255,ERR_SD
@@ -63,8 +67,15 @@ fail_mount	IS	@
 fail_no_os	IS	@
 	SET	$255,ERR_NO_OS
 halt	IS	@
+	SETH	$0,1
+	ORML	$0,SYS_CONTROL_ML
+	ORL	$0,SYS_CONTROL_L
+	SETL	$1,FAULT_BIOS
+	OR	$1,$1,$255
+	STOU	$1,$0,SYS_FAULT
+halt_stop	IS	@
 	TRAP	0,0,0
-	JMP	halt
+	JMP	halt_stop
 
 ! $0 ← ROM 작업 영역 시작 주소 (mem_size - ROM_RAM_SIZE)
 rom_ram	IS	@

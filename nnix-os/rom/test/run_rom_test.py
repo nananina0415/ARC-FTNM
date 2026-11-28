@@ -79,9 +79,9 @@ def build_rom_objects(tools, out):
     return objs
 
 
-def link_sim(tools, d, objs, mem_size, exe, link, crash):
+def link_sim(tools, d, objs, mem_size, exe, link, crash, cause):
     run([tools.as_, "--defsym", f"SIM_EXE={exe}", "--defsym", f"SIM_LINK={link}",
-         "--defsym", f"SIM_CRASH={crash}", "-o", d / "sim_entry.o", HERE / "sim_entry.s"])
+         "--defsym", f"SIM_CRASH={crash}", "--defsym", f"SIM_CAUSE={cause}", "-o", d / "sim_entry.o", HERE / "sim_entry.s"])
     run([tools.ld, "-T", HERE / "rom_sim.ld", "--defsym", f"MEM_SIZE={mem_size:#x}",
          "-o", d / "rom.mmo", *objs, d / "sim_entry.o"])
 
@@ -271,11 +271,11 @@ def layout(fix_end, mem_size):
 
 def check_payload(out, payload, mem_size, regs):
     vals = [int(t, 16) for t in out.split()]
-    names = ["ID", "$0", "$1", "$2", "$3", "rL", "rS", "rO", "rG", "_fix_end", "sum", "$253", "$254"]
+    names = ["ID", "$0", "$1", "$2", "$3", "$4", "rL", "rS", "rO", "rG", "_fix_end", "sum", "$253", "$254"]
     if len(vals) != len(names):
         return [f"출력 형식이 다름: {out!r}"]
     rs = layout(payload["fix_end"], mem_size)
-    want = [payload["id"], regs[0], regs[1], mem_size, regs[2], 4, rs, rs, payload["g"],
+    want = [payload["id"], regs[0], regs[1], mem_size, regs[2], regs[3], 5, rs, rs, payload["g"],
             payload["fix_end"], payload["sum"], payload["globals"][253], payload["globals"][254]]
     return [f"{n}: {g:#x} (기대 {w:#x})" for n, g, w in zip(names, vals, want) if g != w]
 
@@ -305,18 +305,18 @@ def main():
     big = 0x20000000
     odd = 0x3FFEDC8
     tiny = (os_pl["fix_end"] + 1024 + 7) & ~7
-    # (이름, 이미지, MEM_SIZE, 진입 $255/$254/$253, 기대: payload 또는 오류 코드, payload가 받을 $0/$1/$3)
+    # (이름, 이미지, MEM_SIZE, 진입 $255/$254/$253/$252, 기대: payload 또는 오류 코드, payload가 받을 $0/$1/$3/$4)
     cases = [
-        ("reset_a", "a.img", big, (0, 0, 0), os_pl, (a["os"], 0, 0)),
-        ("execve_app_a", "a.img", big, (a["app"], a["link"], 1), app_pl, (a["app"], a["link"], 1)),
-        ("execve_os_a", "a.img", big, (a["os"], 0, 0), os_pl, (a["os"], 0, 0)),
-        ("reset_a_odd_mem", "a.img", odd, (0, 0, 0), os_pl, (a["os"], 0, 0)),
-        ("reset_b_spc8_no_mbr", "b.img", big, (0, 0, 0), os_pl, (b["os"], 0, 0)),
-        ("execve_missing_cluster", "a.img", big, (5000, 0, 0), ERR["NO_EXE"], None),
-        ("reset_bad_magic", "bad_magic.img", big, (0, 0, 0), ERR["IMAGE"], None),
-        ("reset_size_mismatch", "size_mismatch.img", big, (0, 0, 0), ERR["IMAGE"], None),
-        ("reset_no_os", "no_os.img", big, (0, 0, 0), ERR["NO_OS"], None),
-        ("reset_mem_too_small", "a.img", tiny, (0, 0, 0), ERR["MEM"], None),
+        ("reset_a", "a.img", big, (0, 0, 0, 0), os_pl, (a["os"], 0, 0, 0)),
+        ("execve_app_a", "a.img", big, (a["app"], a["link"], 1, 3), app_pl, (a["app"], a["link"], 1, 3)),
+        ("execve_os_a", "a.img", big, (a["os"], 0, 0, 0), os_pl, (a["os"], 0, 0, 0)),
+        ("reset_a_odd_mem", "a.img", odd, (0, 0, 0, 0), os_pl, (a["os"], 0, 0, 0)),
+        ("reset_b_spc8_no_mbr", "b.img", big, (0, 0, 0, 0), os_pl, (b["os"], 0, 0, 0)),
+        ("execve_missing_cluster", "a.img", big, (5000, 0, 0, 0), ERR["NO_EXE"], None),
+        ("reset_bad_magic", "bad_magic.img", big, (0, 0, 0, 0), ERR["IMAGE"], None),
+        ("reset_size_mismatch", "size_mismatch.img", big, (0, 0, 0, 0), ERR["IMAGE"], None),
+        ("reset_no_os", "no_os.img", big, (0, 0, 0, 0), ERR["NO_OS"], None),
+        ("reset_mem_too_small", "a.img", tiny, (0, 0, 0, 0), ERR["MEM"], None),
     ]
 
     failed = 0

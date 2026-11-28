@@ -12,11 +12,15 @@
 	.section .text.rom,"ax"
 	.global	load_and_run
 
-! $0 실행파일 시작 클러스터, $1 링크파일 클러스터, $2 연속 크래시 횟수
+! $0 실행파일 시작 클러스터, $1 링크파일 클러스터, $2 연속 크래시 횟수, $3 크래시 원인
 ! 성공하면 돌아오지 않는다. 실패하면 $0 ← 오류 코드.
 load_and_run	IS	@
+	! 크래시 원인은 ROM 작업 영역(RAM_CRASH_CAUSE)에 두고 $3에는 돌아갈 곳을 둔다.
+	SET	$4,$3
 	GET	$3,rJ
-	PUSHJ	$4,rom_ram
+	PUSHJ	$5,rom_ram
+	STOU	$4,$5,RAM_CRASH_CAUSE
+	SET	$4,$5
 	! $4 작업 영역, $5 파일 크기, $6 파일 안 위치(섹터 단위), $7 임시, $8 클러스터,
 	! $9 클러스터 안 섹터 번호, $10 섹터 LBA, $11 fix_end, $12 이미지 길이, $13 레지스터 영역 길이,
 	! $14 mem_size, $15 rS, $16 헤더 크기(512), $17 $18 $19 임시, $20 호출 위치
@@ -164,7 +168,7 @@ load_header	IS	@
 	JMP	load_advance
 
 load_done	IS	@
-	! 레지스터 영역 마지막 octa = (G<<56)|rA. 길이가 (274-G)*8과 맞는지 확인한다.
+	! 레지스터 영역 마지막 octa = (G<<56)|rA. 길이가 (REGS_BASE_OCTAS-G)*8과 맞는지 확인한다.
 	ADDU	$19,$15,$13
 	SUBU	$19,$19,8
 	LDOU	$7,$19,0
@@ -174,19 +178,21 @@ load_done	IS	@
 	SLU	$17,$17,3
 	CMPU	$17,$17,$13
 	BNZ	$17,load_bad_image
-	! 로컬 $0~$3과 hole을 채우고, 진입 GO에 쓰는 전역 $255를 0으로 둔다.
-	!   $0 실행파일 클러스터, $1 링크파일 클러스터, $2 mem_size, $3 크래시 횟수, hole = 4
+	! 로컬 $0~$4와 hole을 채우고, 진입 GO에 쓰는 전역 $255를 0으로 둔다.
+	!   $0 실행파일 클러스터, $1 링크파일 클러스터, $2 mem_size, $3 크래시 횟수, $4 크래시 원인, hole = 5
 	!   $255는 컨텍스트 끝에서 특수 12개와 rG/rA 앞 칸 (끝 - 14 octa)
 	STOU	$0,$15,0
 	STOU	$1,$15,8
 	STOU	$14,$15,16
 	STOU	$2,$15,24
-	SET	$7,APP_LOCALS
+	LDOU	$7,$4,RAM_CRASH_CAUSE
 	STOU	$7,$15,32
+	SET	$7,APP_LOCALS
+	STOU	$7,$15,40
 	SET	$7,0
 	SUBU	$17,$19,13*8
 	STOU	$7,$17,0
-	! UNSAVE 뒤에는 rO = rS = 컨텍스트 시작 주소, rL = 4, rG와 전역은 실행파일 값이 된다.
+	! UNSAVE 뒤에는 rO = rS = 컨텍스트 시작 주소, rL = 5, rG와 전역은 실행파일 값이 된다.
 	UNSAVE	$19
 	GO	$255,$255,0
 load_no_exe	IS	@

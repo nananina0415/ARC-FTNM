@@ -17,6 +17,7 @@ typedef enum {
     DEV_OPL,        // OPL3 FM 합성기 (FPGA 내부)
     DEV_AUDIO,      // 오디오 믹서 + SFX DMA (FPGA 내부)
     DEV_USB,        // USB HID 컨트롤러 (조이스틱)
+    DEV_SYS,        // 시스템 제어 (FPGA 내부, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
 } dev_id_t;
 
 typedef struct {

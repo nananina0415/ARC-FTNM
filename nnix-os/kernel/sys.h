@@ -24,10 +24,18 @@ long sys_execve(const char* path);
 long sys_link_read(char* buf, long size, long cluster);  // 링크파일 내용, 읽은 바이트 수
 __attribute__((noreturn)) void sys_exit(int status);    // nnix.os를 다시 실행
 
-// 소프트웨어가 발견한 치명적 오류. 직전 실행이 크래시가 아니면 nnix.os를 다시 실행하고,
-// 연속 두 번째 크래시이거나 nnix.os를 찾지 못하면 CPU를 멈춘다(TRAP 0,0,0).
-// 크래시 횟수는 로더가 $3으로 넘기고 crt0.s가 _crash_count에 보존한다.
-__attribute__((noreturn)) void kernel_crash(void);
+// 크래시 원인. kernel_crash가 다시 실행한 nnix.os에 넘기고, nnix가 메인 화면에 표시한다.
+#define CRASH_NONE          0
+#define CRASH_MEMORY_LAYOUT 1  // 로더가 넘긴 RAM 크기·rS가 배치 규약에 맞지 않음 (mem.c)
+
+// 커널이 FPGA 하드웨어 폴트로 넘기는 에러 코드. FPGA는 0x3000 | 값을 표시한다(mmix-fpga/pseudo/power/power.pseudo).
+#define KERNEL_FAULT_NO_OS  1  // nnix.os를 찾지 못함
+
+// 소프트웨어가 발견한 치명적 오류. 직전 실행이 크래시가 아니면 원인과 함께 nnix.os를 다시 실행하고,
+// 연속 두 번째 크래시이면 FPGA에 꺼짐을 요청한다. nnix.os를 찾지 못하면 하드웨어 폴트로 멈춘다.
+// 크래시 횟수와 원인은 로더가 $3, $4로 넘기고 crt0.s가 _crash_count, _crash_cause에 보존한다.
+__attribute__((noreturn)) void kernel_crash(long cause);
+extern long _crash_cause;  // 직전 실행의 크래시 원인 (CRASH_*)
 
 // 장치
 long sys_gettime(int* sec, int* usec);

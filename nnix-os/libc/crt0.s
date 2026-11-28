@@ -3,12 +3,13 @@
 	.global _mem_size
 	.global _stack_base
 	.global _crash_count
+	.global _crash_cause
 
 	.section .text.crt0
 _start	IS @
 	! 로더 전달값 (UNSAVE로 설정)
 	!   $0 = 실행파일 클러스터, $1 = 링크파일 클러스터, $2 = RAM 크기(mem_size)
-	!   $3 = 연속 크래시 횟수
+	!   $3 = 연속 크래시 횟수, $4 = 크래시 원인
 	!   rS = 두 스택의 기준점. rS-1부터 아래로 프로그램 스택, rS부터 위로 레지스터 스택
 	! rS는 spill할 때마다 올라가므로 아무 함수도 부르기 전에 읽는다.
 	! 주석은 BIOS가 $253=RAM크기, $254=링크파일클러스터, $255=실행파일클러스터로 넘기던 규약이다.
@@ -18,6 +19,7 @@ _start	IS @
 	SET	$11,$2
 	GET	$12,rS
 	SET	$13,$3
+	SET	$14,$4
 
 	! BSS 초기화 (_bss_start ~ _fix_end)
 	SET	$0,0
@@ -44,6 +46,8 @@ _bss_done	IS @
 	STOU	$12,$0,0
 	GETA	$0,_crash_count
 	STOU	$13,$0,0
+	GETA	$0,_crash_cause
+	STOU	$14,$0,0
 
 	! 링크파일에서 argc/argv 파싱 (_crt_argc/_crt_argv에 결과 저장)
 	PUSHJ	$0,_args_init
@@ -72,4 +76,6 @@ _mem_size:
 _stack_base:
 	.8byte 0
 _crash_count:
+	.8byte 0
+_crash_cause:
 	.8byte 0

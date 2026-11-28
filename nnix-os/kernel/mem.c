@@ -21,10 +21,10 @@ static void heap_layout_init(void) {
     uintptr_t mem_size  = (uintptr_t)_mem_size;
     uintptr_t rs        = (uintptr_t)_stack_base;
     uintptr_t fix_end   = (uintptr_t)_fix_end;
-    if (rs <= fix_end || rs >= mem_size) kernel_crash();
+    if (rs <= fix_end || rs >= mem_size) kernel_crash(CRASH_MEMORY_LAYOUT);
     uintptr_t unfix_size  = (mem_size - rs) * 4;
     uintptr_t unfix_start = mem_size - unfix_size;
-    if (unfix_size > mem_size || unfix_start < fix_end) kernel_crash();
+    if (unfix_size > mem_size || unfix_start < fix_end) kernel_crash(CRASH_MEMORY_LAYOUT);
     _heap_start = unfix_start;
     _heap_end   = unfix_start + unfix_size / 2;
 #endif

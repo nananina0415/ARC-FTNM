@@ -160,9 +160,30 @@ static void fb_puts_center(int y, const char* s, int scale,
     fb_puts_s(x, y, s, scale, r, g, b);
 }
 
+/* 직전 실행이 크래시로 끝나 커널이 nnix를 다시 실행했으면 원인을 우상단에 표시한다 (sys.h CRASH_*). */
+#define CRASH_MARGIN  4
+
+static const char* crash_text(long cause)
+{
+    switch (cause) {
+    case CRASH_NONE:          return 0;
+    case CRASH_MEMORY_LAYOUT: return "CRASH: memory layout";
+    default:                  return "CRASH: unknown";
+    }
+}
+
+static void render_crash(void)
+{
+    const char* s = crash_text(_crash_cause);
+    if (!s) return;
+    int x = HDMI_WIDTH - (int)strlen(s) * CHAR_W - CRASH_MARGIN;
+    fb_puts_s(x, CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
+}
+
 static void render_menu(void)
 {
     memset(fb, 0x10, sizeof(fb));
+    render_crash();
 
     /* 타이틀 */
     fb_puts_s(TITLE_X, TITLE_Y, TITLE_STR, TITLE_SCALE, 0xFF, 0xA0, 0x00);
@@ -251,7 +272,7 @@ static void exec_link(app_entry_t* e)
     long exe_cluster = (long)fil.obj.sclust;
     f_close(&fil);
 
-    proc_execve(exe_cluster, link_cluster, 0);  // 메뉴에서 실행하면 크래시 횟수를 새로 센다
+    proc_execve(exe_cluster, link_cluster, 0, CRASH_NONE);  // 메뉴에서 실행하면 크래시 횟수를 새로 센다
 }
 
 static void exec_app(app_entry_t* e)
@@ -260,7 +281,7 @@ static void exec_app(app_entry_t* e)
     if (f_open(&fil, e->filename, FA_READ) != FR_OK) return;
     long exe_cluster = (long)fil.obj.sclust;
     f_close(&fil);
-    proc_execve(exe_cluster, 0, 0);
+    proc_execve(exe_cluster, 0, 0, CRASH_NONE);
 }
 
 /* ── 진입점 ─────────────────────────────────────────────────── */

@@ -6,7 +6,7 @@
 - INT 19h (Bootstrap Loader) 인터럽트
   장치검사 없이 초기화랑 부트로더 로딩만 수행
   이때 특정 레지스터에 디스크 오프셋과 길이를 읽어 램 0번지부터 올림
-  (OS·앱이 넘기는 값: $255=실행파일 클러스터, $254=링크파일 클러스터, $253=연속 크래시 횟수)
+  (OS·앱이 넘기는 값: $255=실행파일 클러스터, $254=링크파일 클러스터, $253=연속 크래시 횟수, $252=크래시 원인)
 
 앱 실행 직전 (로더)
 - mem_size = 보드 드라이버 board.ld의 MEM_SIZE (ROM 빌드 시 결정, 예: drivers/PA100T-EDU/board.ld)
@@ -18,5 +18,5 @@
   gap = (mem_size - fix_end) mod 128, unfix_start = fix_end + gap, unfix_size = mem_size - unfix_start
   rS = unfix_start + unfix_size * 3/4  (32바이트 정렬)
 - 레지스터 영역의 로컬 $0=실행파일 클러스터, $1=링크파일 클러스터, $2=mem_size,
-  $3=연속 크래시 횟수($253 그대로)를 채우고 UNSAVE한 뒤 0번지로 점프 (hole의 로컬 개수 = 4)
+  $3=연속 크래시 횟수($253 그대로), $4=크래시 원인($252 그대로)을 채우고 UNSAVE한 뒤 0번지로 점프 (hole의 로컬 개수 = 5)
   (rS는 PUT으로 바꿀 수 없음. 배치 전체는 nnix-os/kernel/mem.h)

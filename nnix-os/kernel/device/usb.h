@@ -21,6 +21,8 @@ typedef struct {
 #define JOY_BTN_X (1u << 5)
 #define JOY_BTN_Y (1u << 6)
 #define JOY_BTN_Z (1u << 7)
+// P는 전원 버튼을 겸한다. 누르고 있는 동안이 아니라 뗀 뒤 처음 읽을 때 한 번만 1이다.
+// 3초 누름(꺼짐·켜짐)과 폴트 재시작에 쓰인 누름은 FPGA가 처리하고 OS에 보내지 않는다.
 #define JOY_BTN_P (1u << 8)
 #define JOY_BTN_M (1u << 9)
 

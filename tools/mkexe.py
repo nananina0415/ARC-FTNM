@@ -9,7 +9,7 @@
     0x20  레지스터 영역 길이
   [이미지]        0번지부터 적재한다. 진입점은 0번지.
   [레지스터 영역]  로더가 계산한 rS부터 적재하고 UNSAVE 한다. UNSAVE 컨텍스트 형식:
-    로컬 $0~$3 (로더가 채움), hole = 4, 전역 $G~$255, 특수 12개(rB rD rE rH rJ rM rR rP rW rX rY rZ) = 0,
+    로컬 $0~$4 (로더가 채움), hole = 5, 전역 $G~$255, 특수 12개(rB rD rE rH rJ rM rR rP rW rX rY rZ) = 0,
     (G << 56) | rA (rA = 0)
 
 전역 레지스터 초기값은 링커 스크립트가 .MMIX.reg_contents로 모은다(어셈블러·링커 배정분과 GREG).
@@ -25,7 +25,7 @@ import sys
 MAGIC = b"NNIXEXE\0"
 HEADER_SIZE = 512
 SECTOR = 512
-APP_LOCALS = 4
+APP_LOCALS = 5  # nnix-os/rom/rom.inc APP_LOCALS
 SPECIALS = 12
 EM_MMIX = 80
 PT_LOAD = 1
