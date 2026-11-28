@@ -47,7 +47,7 @@ set_property -dict {PACKAGE_PIN P14 IOSTANDARD LVCMOS33} [get_ports uart_rx]
 # mig.prj로 MIG IP를 생성할 때 제약도 함께 생성된다. 중복 지정하지 않음.
 
 # ─── 7세그먼트 LED (SEG1) ────────────────────────────────────────────────────
-# seg1_led 활성 고, seg1_sel 활성 고 1-hot
+# seg1_led 활성 고(a b c d e f g, 소수점), seg1_sel 활성 고 1-hot([0]이 가장 왼쪽 자리). 보드에서 확인함
 set_property -dict {PACKAGE_PIN F13 IOSTANDARD LVCMOS33} [get_ports {seg1_led[0]}]
 set_property -dict {PACKAGE_PIN F14 IOSTANDARD LVCMOS33} [get_ports {seg1_led[1]}]
 set_property -dict {PACKAGE_PIN F16 IOSTANDARD LVCMOS33} [get_ports {seg1_led[2]}]

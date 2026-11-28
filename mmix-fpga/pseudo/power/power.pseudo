@@ -145,7 +145,7 @@ wire FaultBeep {
 }
 
 // 에러 코드 7세그먼트 표시(4자리, 16진수). 폴트일 때만 켜고 그 밖에는 모두 끈다.
-// 자리를 2^16 클록(약 655 µs)마다 바꿔 차례로 켠다. select[0]이 code[0..4](가장 낮은 자리)다.
+// 자리를 2^16 클록(약 655 µs)마다 바꿔 차례로 켠다. select[0]이 보드의 가장 왼쪽 자리라서 code[12..16](가장 높은 자리)를 낸다.
 // segments[0..7]은 a b c d e f g, [7]은 소수점이다. 둘 다 1이 켜짐이다(board/PA100T-EDU/pins.xdc SEG1).
 seq FaultDisplay {
     pub clock: In<bit,1>
@@ -172,10 +172,10 @@ wire FaultDisplay {
     scan.out[0..16] -> OPENED
 
     scan.out[16..18] => { digit.select, position.in }
-    digit.option[0] <- code[0..4]
-    digit.option[1] <- code[4..8]
-    digit.option[2] <- code[8..12]
-    digit.option[3] <- code[12..16]
+    digit.option[0] <- code[12..16]
+    digit.option[1] <- code[8..12]
+    digit.option[2] <- code[4..8]
+    digit.option[3] <- code[0..4]
     digit.selected -> pattern.select
     pattern.option[0] <- 0x3F
     pattern.option[1] <- 0x06
