@@ -117,7 +117,7 @@ long sys_link_read(char* buf, long size, long cluster) {
 // 시스템 제어 레지스터 (DEV_SYS, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
 #define SYS_FAULT        1       // octa 1 = 0x08: 쓰면 그 에러 코드로 폴트에 들어간다
 #define SYS_OFF          2       // octa 2 = 0x10: 쓰면 꺼짐으로 간다
-#define FAULT_KERNEL     0x3000
+#define FAULT_KERNEL     0x4000
 
 static volatile unsigned long* _sys_control(void) {
     const mmio_entry_t* e = mmio_find(DEV_SYS);

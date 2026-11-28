@@ -1,0 +1,115 @@
+// CPU AXI와 Dma CPU 포트 사이의 DDR(AXI) 타임아웃. CPU 쪽에 요청이 떠 있거나 응답을 기다리는 동안
+// 어느 채널에서도 핸드셰이크가 없이 2^16 - 1 클록(약 655 µs)이 지나면 dead를 켜고 timed_out을 낸다.
+// dead 뒤에는 Dma로 요청을 보내지 않고 늦게 온 응답을 버린다(R·B ready를 1로 둔다). CPU 요청은 바로 받고
+// 오류로 응답한다: 읽기는 RRESP=SLVERR·RLAST=1, 쓰기는 AW와 W를 모두 받은 뒤 BRESP=SLVERR. 응답 ID는 받은 요청의 ID다.
+// 기다리던 요청에도 같은 오류 응답을 준다. 리셋까지 유지한다.
+// CPU는 오류 응답을 접근 오류 fault로 처리하고, PowerControl이 timed_out으로 에러 코드를 고른다.
+// CPU가 읽기와 쓰기를 각각 한 건씩만 내보내고 burst를 쓰지 않는 구조(단일 beat)를 전제로 한다.
+seq AxiTimeout {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub host: *AxiMaster    // CPU 쪽
+    pub device: AxiMaster   // Dma 쪽
+    pub timed_out: Out<bit,1>
+    mut count: cpu::reg::ValueReg<16>
+    count_next: Adder<16>
+    mut dead: cpu::reg::ValueReg<1>
+    mut read_pending: cpu::reg::ValueReg<1>
+    mut read_id: cpu::reg::ValueReg<ID_WIDTH>
+    mut aw_seen: cpu::reg::ValueReg<1>
+    mut w_seen: cpu::reg::ValueReg<1>
+    mut write_id: cpu::reg::ValueReg<ID_WIDTH>
+    rid_select: Mux<2,ID_WIDTH>
+    bid_select: Mux<2,ID_WIDTH>
+}
+wire AxiTimeout {
+    clock => { count.clock, dead.clock, read_pending.clock, read_id.clock, aw_seen.clock, w_seen.clock, write_id.clock }
+    reset => { dead.reset, read_pending.reset, read_id.reset, aw_seen.reset, w_seen.reset, write_id.reset }
+    alias down = dead.out
+    alias up = not(dead.out)
+
+    // ── 읽기 ──
+    device.read.arvalid <- and(host.read.arvalid, up)
+    host.read.arready <- or(down, device.read.arready)
+    host.read.arid -> device.read.arid
+    host.read.araddr -> device.read.araddr
+    host.read.arlen -> device.read.arlen
+    host.read.arsize -> device.read.arsize
+    host.read.arburst -> device.read.arburst
+    host.read.arlock -> device.read.arlock
+    host.read.arcache -> device.read.arcache
+    host.read.arprot -> device.read.arprot
+    host.read.arqos -> device.read.arqos
+    alias ar_done = and(host.read.arvalid, host.read.arready)
+
+    host.read.rvalid <- or(and(down, read_pending.out), and(up, device.read.rvalid))
+    host.read.rresp[0] <- and(up, device.read.rresp[0])
+    host.read.rresp[1] <- or(down, device.read.rresp[1])
+    host.read.rlast <- or(down, device.read.rlast)
+    device.read.rdata -> host.read.rdata
+    rid_select.select <- down
+    rid_select.option[0] <- device.read.rid
+    rid_select.option[1] <- read_id.out
+    rid_select.selected -> host.read.rid
+    device.read.rready <- or(host.read.rready, down)
+    alias r_done = and(host.read.rvalid, host.read.rready)
+
+    read_pending.w_en <- or(ar_done, and(r_done, host.read.rlast))
+    read_pending.in <- ar_done
+    read_id.w_en <- ar_done
+    host.read.arid -> read_id.in
+
+    // ── 쓰기 ──
+    device.write.awvalid <- and(host.write.awvalid, up)
+    host.write.awready <- or(down, device.write.awready)
+    host.write.awid -> device.write.awid
+    host.write.awaddr -> device.write.awaddr
+    host.write.awlen -> device.write.awlen
+    host.write.awsize -> device.write.awsize
+    host.write.awburst -> device.write.awburst
+    host.write.awlock -> device.write.awlock
+    host.write.awcache -> device.write.awcache
+    host.write.awprot -> device.write.awprot
+    host.write.awqos -> device.write.awqos
+    alias aw_done = and(host.write.awvalid, host.write.awready)
+
+    device.write.wvalid <- and(host.write.wvalid, up)
+    host.write.wready <- or(down, device.write.wready)
+    host.write.wdata -> device.write.wdata
+    host.write.wstrb -> device.write.wstrb
+    host.write.wlast -> device.write.wlast
+    alias w_done = and(host.write.wvalid, host.write.wready)
+
+    host.write.bvalid <- or(and(down, aw_seen.out, w_seen.out), and(up, device.write.bvalid))
+    host.write.bresp[0] <- and(up, device.write.bresp[0])
+    host.write.bresp[1] <- or(down, device.write.bresp[1])
+    bid_select.select <- down
+    bid_select.option[0] <- device.write.bid
+    bid_select.option[1] <- write_id.out
+    bid_select.selected -> host.write.bid
+    device.write.bready <- or(host.write.bready, down)
+    alias b_done = and(host.write.bvalid, host.write.bready)
+
+    aw_seen.w_en <- or(aw_done, b_done)
+    aw_seen.in <- aw_done
+    w_seen.w_en <- or(w_done, b_done)
+    w_seen.in <- w_done
+    write_id.w_en <- aw_done
+    host.write.awid -> write_id.in
+
+    // ── 시간 재기 ──
+    alias waiting = or(host.read.arvalid, read_pending.out, host.write.awvalid, host.write.wvalid, aw_seen.out, w_seen.out)
+    alias progress = or(ar_done, r_done, aw_done, w_done, b_done)
+    count.reset <- or(reset, not(waiting), progress)
+    count.w_en <- up
+    count.out -> count_next.a
+    count_next.b <- 0
+    count_next.c_in <- 1
+    count_next.sum -> count.in
+    count_next.c_out -> OPENED
+
+    alias expire = and(waiting, and(count.out[0..16]))
+    dead.w_en <- expire
+    dead.in <- 1
+    dead.out -> timed_out
+}

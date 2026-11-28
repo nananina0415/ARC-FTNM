@@ -53,6 +53,6 @@ ARVALID를 낸 클록부터 RLAST 응답까지 같은 쪽을 유지한다. 여�
 장치는 octa(MMIX 값)를 돌려주고, load는 그 octa를 바이트 순서로 펴서 캐시 라인과 같은 `LoadLane`으로
 크기·부호 확장을 고른다. 이 구간의 octa가 아닌 store와 라인 요청, RAM [0, 2^30)과 장치 구간 밖의 주소는 오류다.
 `MmioSelect`는 명령어 페치와 데이터 접근의 MMIO 요청을 중재한다. 데이터 쪽이 우선이고 req부터 ack까지 같은 쪽을 유지한다.
-MMU와 타임아웃은 미구현이다.
+MMU는 미구현이다. 응답이 오지 않는 접근의 타임아웃은 CPU 밖 System의 `AxiTimeout`(RAM)과 `MmioTimeout`(장치)이 맡고, 오류 응답으로 돌려준다.
 
 현재 폭 확장 경로는 Verilog를 생성했으며 시뮬레이션은 실행하지 않았다.

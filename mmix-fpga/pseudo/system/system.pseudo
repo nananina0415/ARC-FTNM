@@ -1,5 +1,6 @@
 // CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
 // 지금은 CPU, Dma, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
+// CPU의 AXI는 AxiTimeout을, MMIO는 MmioTimeout을 거친다.
 // PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을, UsbClock(200 MHz에서 PLL)이 USB 클럭을 만든다.
 //
 // 리셋: MIG 리셋(memory.reset)은 전원 회로, USB HID, 클럭 생성기만 받는다. CPU와 나머지 장치, Dma의 AXI 쪽은
@@ -44,6 +45,7 @@ seq System {
     when seven_segment {
         mut fault_display: FaultDisplay
     }
+    mut axi_timeout: AxiTimeout
     mut mmio_timeout: MmioTimeout
     mmio_map: MmioDecoder
     mut sd: SdSpi
@@ -68,11 +70,12 @@ wire System {
     // 전원과 폴트
     memory.clock -> power.clock
     memory.reset -> power.reset
-    power.run_reset => { core.reset, memory.bus_reset, sd.reset, display.reset, boot_rom.reset, sys.reset, mmio_timeout.reset }
+    power.run_reset => { core.reset, memory.bus_reset, sd.reset, display.reset, boot_rom.reset, sys.reset, mmio_timeout.reset, axi_timeout.reset }
     power.audio_reset => { opl.reset, mixer.reset }
     core.fault -> power.cpu_fault
     core.fault_reason -> power.cpu_fault_reason
     mmio_timeout.timed_out -> power.mmio_timeout
+    axi_timeout.timed_out -> power.axi_timeout
     sys.fault -> power.sw_fault
     sys.fault_code -> power.sw_fault_code
     sys.off -> power.sw_off
@@ -92,43 +95,80 @@ wire System {
         power.code -> OPENED
     }
 
-    core.axi.read.arid -> memory.cpu.read.arid
-    core.axi.read.araddr -> memory.cpu.read.araddr
-    core.axi.read.arlen -> memory.cpu.read.arlen
-    core.axi.read.arsize -> memory.cpu.read.arsize
-    core.axi.read.arburst -> memory.cpu.read.arburst
-    core.axi.read.arlock -> memory.cpu.read.arlock
-    core.axi.read.arcache -> memory.cpu.read.arcache
-    core.axi.read.arprot -> memory.cpu.read.arprot
-    core.axi.read.arqos -> memory.cpu.read.arqos
-    core.axi.read.arvalid -> memory.cpu.read.arvalid
-    memory.cpu.read.arready -> core.axi.read.arready
-    memory.cpu.read.rid -> core.axi.read.rid
-    memory.cpu.read.rdata -> core.axi.read.rdata
-    memory.cpu.read.rresp -> core.axi.read.rresp
-    memory.cpu.read.rlast -> core.axi.read.rlast
-    memory.cpu.read.rvalid -> core.axi.read.rvalid
-    core.axi.read.rready -> memory.cpu.read.rready
-    core.axi.write.awid -> memory.cpu.write.awid
-    core.axi.write.awaddr -> memory.cpu.write.awaddr
-    core.axi.write.awlen -> memory.cpu.write.awlen
-    core.axi.write.awsize -> memory.cpu.write.awsize
-    core.axi.write.awburst -> memory.cpu.write.awburst
-    core.axi.write.awlock -> memory.cpu.write.awlock
-    core.axi.write.awcache -> memory.cpu.write.awcache
-    core.axi.write.awprot -> memory.cpu.write.awprot
-    core.axi.write.awqos -> memory.cpu.write.awqos
-    core.axi.write.awvalid -> memory.cpu.write.awvalid
-    memory.cpu.write.awready -> core.axi.write.awready
-    core.axi.write.wdata -> memory.cpu.write.wdata
-    core.axi.write.wstrb -> memory.cpu.write.wstrb
-    core.axi.write.wlast -> memory.cpu.write.wlast
-    core.axi.write.wvalid -> memory.cpu.write.wvalid
-    memory.cpu.write.wready -> core.axi.write.wready
-    memory.cpu.write.bid -> core.axi.write.bid
-    memory.cpu.write.bresp -> core.axi.write.bresp
-    memory.cpu.write.bvalid -> core.axi.write.bvalid
-    core.axi.write.bready -> memory.cpu.write.bready
+    core.axi.read.arid -> axi_timeout.host.read.arid
+    axi_timeout.device.read.arid -> memory.cpu.read.arid
+    core.axi.read.araddr -> axi_timeout.host.read.araddr
+    axi_timeout.device.read.araddr -> memory.cpu.read.araddr
+    core.axi.read.arlen -> axi_timeout.host.read.arlen
+    axi_timeout.device.read.arlen -> memory.cpu.read.arlen
+    core.axi.read.arsize -> axi_timeout.host.read.arsize
+    axi_timeout.device.read.arsize -> memory.cpu.read.arsize
+    core.axi.read.arburst -> axi_timeout.host.read.arburst
+    axi_timeout.device.read.arburst -> memory.cpu.read.arburst
+    core.axi.read.arlock -> axi_timeout.host.read.arlock
+    axi_timeout.device.read.arlock -> memory.cpu.read.arlock
+    core.axi.read.arcache -> axi_timeout.host.read.arcache
+    axi_timeout.device.read.arcache -> memory.cpu.read.arcache
+    core.axi.read.arprot -> axi_timeout.host.read.arprot
+    axi_timeout.device.read.arprot -> memory.cpu.read.arprot
+    core.axi.read.arqos -> axi_timeout.host.read.arqos
+    axi_timeout.device.read.arqos -> memory.cpu.read.arqos
+    core.axi.read.arvalid -> axi_timeout.host.read.arvalid
+    axi_timeout.device.read.arvalid -> memory.cpu.read.arvalid
+    memory.cpu.read.arready -> axi_timeout.device.read.arready
+    axi_timeout.host.read.arready -> core.axi.read.arready
+    memory.cpu.read.rid -> axi_timeout.device.read.rid
+    axi_timeout.host.read.rid -> core.axi.read.rid
+    memory.cpu.read.rdata -> axi_timeout.device.read.rdata
+    axi_timeout.host.read.rdata -> core.axi.read.rdata
+    memory.cpu.read.rresp -> axi_timeout.device.read.rresp
+    axi_timeout.host.read.rresp -> core.axi.read.rresp
+    memory.cpu.read.rlast -> axi_timeout.device.read.rlast
+    axi_timeout.host.read.rlast -> core.axi.read.rlast
+    memory.cpu.read.rvalid -> axi_timeout.device.read.rvalid
+    axi_timeout.host.read.rvalid -> core.axi.read.rvalid
+    core.axi.read.rready -> axi_timeout.host.read.rready
+    axi_timeout.device.read.rready -> memory.cpu.read.rready
+    core.axi.write.awid -> axi_timeout.host.write.awid
+    axi_timeout.device.write.awid -> memory.cpu.write.awid
+    core.axi.write.awaddr -> axi_timeout.host.write.awaddr
+    axi_timeout.device.write.awaddr -> memory.cpu.write.awaddr
+    core.axi.write.awlen -> axi_timeout.host.write.awlen
+    axi_timeout.device.write.awlen -> memory.cpu.write.awlen
+    core.axi.write.awsize -> axi_timeout.host.write.awsize
+    axi_timeout.device.write.awsize -> memory.cpu.write.awsize
+    core.axi.write.awburst -> axi_timeout.host.write.awburst
+    axi_timeout.device.write.awburst -> memory.cpu.write.awburst
+    core.axi.write.awlock -> axi_timeout.host.write.awlock
+    axi_timeout.device.write.awlock -> memory.cpu.write.awlock
+    core.axi.write.awcache -> axi_timeout.host.write.awcache
+    axi_timeout.device.write.awcache -> memory.cpu.write.awcache
+    core.axi.write.awprot -> axi_timeout.host.write.awprot
+    axi_timeout.device.write.awprot -> memory.cpu.write.awprot
+    core.axi.write.awqos -> axi_timeout.host.write.awqos
+    axi_timeout.device.write.awqos -> memory.cpu.write.awqos
+    core.axi.write.awvalid -> axi_timeout.host.write.awvalid
+    axi_timeout.device.write.awvalid -> memory.cpu.write.awvalid
+    memory.cpu.write.awready -> axi_timeout.device.write.awready
+    axi_timeout.host.write.awready -> core.axi.write.awready
+    core.axi.write.wdata -> axi_timeout.host.write.wdata
+    axi_timeout.device.write.wdata -> memory.cpu.write.wdata
+    core.axi.write.wstrb -> axi_timeout.host.write.wstrb
+    axi_timeout.device.write.wstrb -> memory.cpu.write.wstrb
+    core.axi.write.wlast -> axi_timeout.host.write.wlast
+    axi_timeout.device.write.wlast -> memory.cpu.write.wlast
+    core.axi.write.wvalid -> axi_timeout.host.write.wvalid
+    axi_timeout.device.write.wvalid -> memory.cpu.write.wvalid
+    memory.cpu.write.wready -> axi_timeout.device.write.wready
+    axi_timeout.host.write.wready -> core.axi.write.wready
+    memory.cpu.write.bid -> axi_timeout.device.write.bid
+    axi_timeout.host.write.bid -> core.axi.write.bid
+    memory.cpu.write.bresp -> axi_timeout.device.write.bresp
+    axi_timeout.host.write.bresp -> core.axi.write.bresp
+    memory.cpu.write.bvalid -> axi_timeout.device.write.bvalid
+    axi_timeout.host.write.bvalid -> core.axi.write.bvalid
+    core.axi.write.bready -> axi_timeout.host.write.bready
+    axi_timeout.device.write.bready -> memory.cpu.write.bready
 
     // HALT 정지와 해독 결과는 받을 장치가 없다
     core.done -> OPENED
@@ -191,7 +231,7 @@ wire System {
     mmio_map.cpu.ack -> mmio_timeout.device.ack
     mmio_map.cpu.read_data -> mmio_timeout.device.read_data
     mmio_map.cpu.error -> mmio_timeout.device.error
-    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock }
+    memory.clock => { sd.clock, display.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock, axi_timeout.clock }
     memory.reset => { clocks.reset, usb.reset }
     // USB HID: 12 MHz 코어, MMIO 블록 35, J11 D+/D−
     usb_clock.out -> usb.usb_clock

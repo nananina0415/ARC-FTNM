@@ -28,7 +28,7 @@ __attribute__((noreturn)) void sys_exit(int status);    // nnix.os를 다시 실
 #define CRASH_NONE          0
 #define CRASH_MEMORY_LAYOUT 1  // 로더가 넘긴 RAM 크기·rS가 배치 규약에 맞지 않음 (mem.c)
 
-// 커널이 FPGA 하드웨어 폴트로 넘기는 에러 코드. FPGA는 0x3000 | 값을 표시한다(mmix-fpga/pseudo/power/power.pseudo).
+// 커널이 FPGA 하드웨어 폴트로 넘기는 에러 코드. 커널은 0x4000 | 값을 SysControl FAULT에 쓴다(mmix-fpga/pseudo/power/power.pseudo).
 #define KERNEL_FAULT_NO_OS  1  // nnix.os를 찾지 못함
 
 // 소프트웨어가 발견한 치명적 오류. 직전 실행이 크래시가 아니면 원인과 함께 nnix.os를 다시 실행하고,

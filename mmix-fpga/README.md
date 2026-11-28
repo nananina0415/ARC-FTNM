@@ -6,7 +6,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
+지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 전원 회로를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
@@ -14,7 +14,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 
 CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)로 낸다.
 장치 주소는 `(1<<48) | (블록<<12)`이다(nnix-os `kernel/device/types.h`의 `mmio_base`).
-`MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다. CPU와 디코더 사이의 `MmioTimeout`(`pseudo/system/mmio_timeout.pseudo`)은 2^16 - 1 클록 안에 ack가 없으면 오류로 응답하고 타임아웃을 표시한다(아래 "전원과 폴트").
+`MmioDecoder`(`pseudo/system/mmio_decoder.pseudo`)가 블록 번호로 나누고, 장치가 없는 블록은 오류로 응답한다. CPU와 디코더 사이의 `MmioTimeout`(`pseudo/system/mmio_timeout.pseudo`)은 2^16 - 1 클록 안에 ack가 없으면 오류로 응답하고 타임아웃을 표시한다. RAM 쪽도 CPU AXI와 Dma 사이의 `AxiTimeout`(`pseudo/system/axi_timeout.pseudo`)이 2^16 - 1 클록 동안 어느 채널에서도 핸드셰이크가 없으면 SLVERR로 응답하고 타임아웃을 표시한다. 두 회로 모두 타임아웃 뒤에는 리셋까지 모든 요청에 바로 오류로 응답한다(아래 "전원과 폴트").
 
 | 블록 | 장치 | 모듈 |
 |---|---|---|
@@ -77,9 +77,13 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 
 | 코드 | 원인 |
 |---|---|
-| `1xxx` | CPU 하드웨어 폴트. 하위 4비트: [0] 접근 오류, [1] 미지원·무효 명령, [2] 산술 trip, [3] MMIO 타임아웃 |
-| `2xxx` | BIOS 실패. 하위 값은 `nnix-os/rom/rom.inc` `ERR_*`(1 SD, 2 마운트, 3 OS 없음, 4 실행파일 없음, 5 읽기, 6 이미지 형식, 7 메모리) |
-| `3xxx` | 커널. 하위 값은 `nnix-os/kernel/sys.h` `KERNEL_FAULT_*`(1 nnix.os 없음) |
+| `1xxx` | CPU. `1001` 접근 오류, `1002` 미지원·무효 명령, `1003` 산술 trip |
+| `2xxx` | 보드(버스·장치). `2001` MMIO 타임아웃, `2002` DDR(AXI) 타임아웃 |
+| `3xxx` | BIOS. 하위 값은 `nnix-os/rom/rom.inc` `ERR_*`(1 SD, 2 마운트, 3 OS 없음, 4 실행파일 없음, 5 읽기, 6 이미지 형식, 7 메모리) |
+| `4xxx` | 커널. 하위 값은 `nnix-os/kernel/sys.h` `KERNEL_FAULT_*`(1 nnix.os 없음) |
+| `5xxx` | 분류가 애매하거나 알 수 없는 오류. `5000`은 원인 없이 난 CPU fault |
+
+CPU fault는 타임아웃(`2xxx`)을 CPU 원인보다 먼저 고른다. 타임아웃은 CPU에 접근 오류로도 보이기 때문이다. CPU 원인이 여럿이면 접근 오류, 미지원, trip 순서다.
 
 BIOS와 커널은 시스템 제어 FAULT(0x08)에 코드를 쓴 뒤 멈춘다. 커널은 소프트웨어 크래시가 연속으로 다시 나면 OFF(0x10)에 써서 꺼짐으로 간다. 소프트웨어 크래시의 원인은 nnix 메인 화면에만 표시한다.
 
