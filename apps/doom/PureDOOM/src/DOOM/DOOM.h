@@ -49,11 +49,22 @@
 #define DOOM_FRAMEBUFFER_HEIGHT DOOM_RENDER_HEIGHT
 #endif
 
-// 게임 화면이 프레임버퍼에서 차지하는 줄 수. 세로 가운데에 놓고 남는 위아래 줄은 검게 채운다.
-#ifndef DOOM_PICTURE_HEIGHT
-#define DOOM_PICTURE_HEIGHT DOOM_FRAMEBUFFER_HEIGHT
+// 레터박스: 프레임버퍼 가장자리에서 게임 화면을 그리지 않고 검게 채우는 화소 수.
+// 게임 화면은 왼쪽·위에서 시작해 오른쪽·아래에서 멈춘다. 세로는 남은 줄 수에 맞춰 늘리고, 가로 배율은 그대로 둔다.
+#ifndef DOOM_LETTERBOX_LEFT
+#define DOOM_LETTERBOX_LEFT 0
 #endif
-#define DOOM_PICTURE_TOP ((DOOM_FRAMEBUFFER_HEIGHT - DOOM_PICTURE_HEIGHT) / 2)
+#ifndef DOOM_LETTERBOX_TOP
+#define DOOM_LETTERBOX_TOP 0
+#endif
+#ifndef DOOM_LETTERBOX_RIGHT
+#define DOOM_LETTERBOX_RIGHT 0
+#endif
+#ifndef DOOM_LETTERBOX_BOTTOM
+#define DOOM_LETTERBOX_BOTTOM 0
+#endif
+#define DOOM_PICTURE_HEIGHT (DOOM_FRAMEBUFFER_HEIGHT - DOOM_LETTERBOX_TOP - DOOM_LETTERBOX_BOTTOM)
+#define DOOM_PICTURE_RIGHT (DOOM_FRAMEBUFFER_WIDTH - DOOM_LETTERBOX_RIGHT)
 
 // Hide menu options. If for say your platform doesn't support mouse or
 // MIDI playback, you can hide these settings from the menu.

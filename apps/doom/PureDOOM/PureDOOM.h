@@ -49,11 +49,22 @@
 #define DOOM_FRAMEBUFFER_HEIGHT DOOM_RENDER_HEIGHT
 #endif
 
-// 게임 화면이 프레임버퍼에서 차지하는 줄 수. 세로 가운데에 놓고 남는 위아래 줄은 검게 채운다.
-#ifndef DOOM_PICTURE_HEIGHT
-#define DOOM_PICTURE_HEIGHT DOOM_FRAMEBUFFER_HEIGHT
+// 레터박스: 프레임버퍼 가장자리에서 게임 화면을 그리지 않고 검게 채우는 화소 수.
+// 게임 화면은 왼쪽·위에서 시작해 오른쪽·아래에서 멈춘다. 세로는 남은 줄 수에 맞춰 늘리고, 가로 배율은 그대로 둔다.
+#ifndef DOOM_LETTERBOX_LEFT
+#define DOOM_LETTERBOX_LEFT 0
 #endif
-#define DOOM_PICTURE_TOP ((DOOM_FRAMEBUFFER_HEIGHT - DOOM_PICTURE_HEIGHT) / 2)
+#ifndef DOOM_LETTERBOX_TOP
+#define DOOM_LETTERBOX_TOP 0
+#endif
+#ifndef DOOM_LETTERBOX_RIGHT
+#define DOOM_LETTERBOX_RIGHT 0
+#endif
+#ifndef DOOM_LETTERBOX_BOTTOM
+#define DOOM_LETTERBOX_BOTTOM 0
+#endif
+#define DOOM_PICTURE_HEIGHT (DOOM_FRAMEBUFFER_HEIGHT - DOOM_LETTERBOX_TOP - DOOM_LETTERBOX_BOTTOM)
+#define DOOM_PICTURE_RIGHT (DOOM_FRAMEBUFFER_WIDTH - DOOM_LETTERBOX_RIGHT)
 
 // Hide menu options. If for say your platform doesn't support mouse or
 // MIDI playback, you can hide these settings from the menu.
@@ -979,8 +990,9 @@ typedef struct thinker_s
 
 // 선택 기능. 컴파일할 때 정의하면 켜지고, 정의하지 않으면 원본과 같게 동작한다.
 //   DOOM_USE_VGA_SIZE      320×200 게임 화면을 640×480 프레임버퍼로 확대해 반환한다.
-//   DOOM_PICTURE_HEIGHT=n  게임 화면을 프레임버퍼 세로 가운데 n줄에 그리고 위아래 남는 줄은 검게 채운다.
-//                          정의하지 않으면 프레임버퍼 높이 전체를 쓴다.
+//   DOOM_LETTERBOX_LEFT/TOP/RIGHT/BOTTOM=n
+//                          프레임버퍼 가장자리 n화소를 검게 채운다. 게임 화면은 왼쪽·위에서 시작해 오른쪽·아래에서 멈추며,
+//                          세로는 남은 줄 수에 맞춰 늘리고 가로 배율은 그대로 둔다. 정의하지 않은 값은 0이다.
 //   DOOM_DOUBLE_BUFFER     doom_get_framebuffer()가 버퍼 두 개를 번갈아 반환한다.
 //   DOOM_AUTOMAP_PAUSE     싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춘다.
 //   DOOM_AUTOMAP_NO_FOLLOW 자동 지도 따라가기 모드를 쓰지 않는다(f 키 무시). 지도는 직접 이동한다.
@@ -6836,8 +6848,8 @@ extern const char v_full_glyphs[][33];
 #ifdef DOOM_USE_VGA_SIZE
 #define TEXT_COLUMNS (DOOM_FRAMEBUFFER_WIDTH / DOOM_TEXT_CELL_WIDTH)
 #define TEXT_ROWS (DOOM_FRAMEBUFFER_HEIGHT / DOOM_TEXT_CELL_HEIGHT)
-#define TEXT_X(x) ((x) * DOOM_FRAMEBUFFER_WIDTH / DOOM_RENDER_WIDTH)
-#define TEXT_Y(y) (DOOM_PICTURE_TOP + (y) * DOOM_PICTURE_HEIGHT / DOOM_RENDER_HEIGHT)
+#define TEXT_X(x) (DOOM_LETTERBOX_LEFT + (x) * DOOM_FRAMEBUFFER_WIDTH / DOOM_RENDER_WIDTH)
+#define TEXT_Y(y) (DOOM_LETTERBOX_TOP + (y) * DOOM_PICTURE_HEIGHT / DOOM_RENDER_HEIGHT)
 
 void V_ClearTextBoxes(void);
 void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette);
@@ -7092,8 +7104,8 @@ extern signed short mixbuffer[2048];
 
 
 static unsigned char* screen_buffer = 0;
-#if DOOM_PICTURE_HEIGHT > DOOM_FRAMEBUFFER_HEIGHT
-#error "DOOM_PICTURE_HEIGHT는 DOOM_FRAMEBUFFER_HEIGHT 이하여야 한다"
+#if DOOM_PICTURE_HEIGHT <= 0 || DOOM_LETTERBOX_LEFT + DOOM_LETTERBOX_RIGHT >= DOOM_FRAMEBUFFER_WIDTH
+#error "DOOM_LETTERBOX_*가 프레임버퍼를 모두 덮는다"
 #endif
 
 // DOOM_DOUBLE_BUFFER: 호출마다 다른 버퍼를 돌려줘 직전 프레임을 읽는 동안 덮어쓰지 않는다
@@ -7712,7 +7724,8 @@ const unsigned char* doom_get_framebuffer(int channels)
         }
     }
 
-    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_PICTURE_HEIGHT == SCREENHEIGHT)
+    if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT &&
+        DOOM_LETTERBOX_LEFT == 0 && DOOM_LETTERBOX_TOP == 0 && DOOM_LETTERBOX_RIGHT == 0 && DOOM_LETTERBOX_BOTTOM == 0)
         return screen_buffer;
     if (channels != 1 && channels != 3 && channels != 4)
         return 0;
@@ -7725,26 +7738,31 @@ const unsigned char* doom_get_framebuffer(int channels)
     for (int y = 0; y < DOOM_FRAMEBUFFER_HEIGHT; ++y)
     {
         unsigned char* output = final_screen_buffer + y * row_bytes;
-        if (y < DOOM_PICTURE_TOP || y >= DOOM_PICTURE_TOP + DOOM_PICTURE_HEIGHT)
-        {
-            doom_memset(output, 0, row_bytes);
-            if (channels == 4)
-                for (int x = 0; x < DOOM_FRAMEBUFFER_WIDTH; ++x)
-                    output[x * 4 + 3] = 255;
-            previous_source_y = -1;
-            continue;
-        }
-        int source_y = (y - DOOM_PICTURE_TOP) * SCREENHEIGHT / DOOM_PICTURE_HEIGHT;
-        if (source_y == previous_source_y)
+        int picture_row = y >= DOOM_LETTERBOX_TOP && y < DOOM_LETTERBOX_TOP + DOOM_PICTURE_HEIGHT;
+        int source_y = (y - DOOM_LETTERBOX_TOP) * SCREENHEIGHT / DOOM_PICTURE_HEIGHT;
+        if (picture_row && source_y == previous_source_y)
         {
             doom_memcpy(output, output - row_bytes, row_bytes);
             continue;
         }
-        previous_source_y = source_y;
-        const unsigned char* source = screen_buffer + source_y * SCREENWIDTH;
+        previous_source_y = picture_row ? source_y : -1;
+        const unsigned char* source = screen_buffer + (picture_row ? source_y : 0) * SCREENWIDTH;
         for (int x = 0; x < DOOM_FRAMEBUFFER_WIDTH; ++x)
         {
-            unsigned char index = source[x / (DOOM_FRAMEBUFFER_WIDTH / SCREENWIDTH)];
+            if (!picture_row || x < DOOM_LETTERBOX_LEFT || x >= DOOM_PICTURE_RIGHT)
+            {
+                // 레터박스: 검정 (1채널은 팔레트 0)
+                *output++ = 0;
+                if (channels != 1)
+                {
+                    *output++ = 0;
+                    *output++ = 0;
+                    if (channels == 4)
+                        *output++ = 255;
+                }
+                continue;
+            }
+            unsigned char index = source[(x - DOOM_LETTERBOX_LEFT) / (DOOM_FRAMEBUFFER_WIDTH / SCREENWIDTH)];
             if (channels == 1)
             {
                 *output++ = index;
