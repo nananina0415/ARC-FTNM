@@ -1,3 +1,6 @@
+[submodule "apps/doom/PureDOOM/thirdparty/SDL"]
+	path = apps/doom/PureDOOM/thirdparty/SDL
+	url = https://github.com/libsdl-org/SDL.git
 [submodule "mmix-fpga/third_party/hdl-util_hdmi"]
 	path = mmix-fpga/third_party/hdl-util_hdmi
 	url = https://github.com/hdl-util/hdmi

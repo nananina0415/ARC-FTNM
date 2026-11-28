@@ -58,6 +58,8 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
 cmake --build build
 ```
 
+640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `-DMONITOR=<이름>`으로 정한다(`drivers/monitor-<이름>/spec.h`, 예: `dell-1708fp`). 비워 두면 4:3 화면 기준으로 빌드한다.
+
 자세한 빌드방법은 각 앱 폴더의 리드미 참고.
 
 nnix-os는 파일명을 nnix.os로 하여 SD카드 루트에 두어야 부트로더가 인식한다.
@@ -107,7 +109,6 @@ ARC-FTNM/
 │   └── doom/                      — DOOM 포팅 (GPL v2)
 │       ├── src/
 │       │   ├── main.c             — FPGA 빌드 진입점 (입력·오디오·음악·비디오 루프)
-│       │   ├── DOOM.c             — PureDOOM 오버라이드 (게임 루프 진입 변경)
 │       │   ├── patch_puredoom.h   — MMIX 빅엔디언 버그 패치
 │       │   ├── test_on_sim.c      — 시뮬레이터 빌드 진입점
 │       │   └── test_stdio.c       — libc stdio 검증 테스트
@@ -116,8 +117,10 @@ ARC-FTNM/
 │       ├── check-fp.sh            — 부동소수점 명령어 검출 스크립트
 │       ├── notice-map.json        — 라이선스 고지 매핑
 │       ├── link.ld                — ELF 링커 스크립트 (tools/mkexe.py로 실행파일 변환)
-│       ├── PureDOOM_kr.md         — PureDOOM 리드미 한국어 번역
-│       └── PureDOOM/              — 외부 라이브러리 (GPL v2)
+│       ├── PureDOOM_kr.md         — 원본 PureDOOM 리드미 한국어 번역
+│       └── PureDOOM/              — PureDOOM-NoFloat (원본 Daivuk/PureDOOM, Git subtree, GPL v2)
+│           ├── res/unifont-17.0.05.bdf — VGA 텍스트 박스용 GNU Unifont (SIL OFL v1.1)
+│           └── thirdparty/SDL/    — 데스크톱 예제용 SDL3 (Git 서브모듈)
 ├── drivers/
 │   ├── fpga/                      — FPGA 공통 드라이버 (보드 독립)
 │   │   ├── audio.c                — OPL3·오디오 믹서 MMIO
@@ -129,7 +132,9 @@ ARC-FTNM/
 │   │   ├── sd_card.h/c            — SD 카드 SPI 인터페이스
 │   │   ├── usb.c                  — USB HID 조이스틱
 │   │   └── timer.c                — 하드웨어 타이머 (미구현, 항상 0)
-│   └── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
+│   ├── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
+│   ├── monitor.cmake              — 모니터 선택 (-DMONITOR=<이름>)
+│   └── monitor-dell-1708fp/       — Dell 1708FP 스펙 (640×480을 5:4 패널에 늘림, 4:3 그림 높이)
 ├── mmix-fpga/                     — FPGA 컴퓨터 (회로 의사코드 → Verilog)
 │   ├── README.md                  — 시스템 구성, MMIO 맵, 부트, DMA, 오디오
 │   ├── build.sh                   — 빌드 자동화 (crosscompiler → 부트 ROM → Vivado)
@@ -241,8 +246,11 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   ```
   ARC-FTNM/
   ├── apps/
-  │   └── doom/                         — GPL v2  (PureDOOM과 결합으로 전염)
-  │       ├── PureDOOM/                 — GPL v2  (외부 라이브러리)
+  │   └── doom/                         — GPL v2  (PureDOOM-NoFloat와 결합)
+  │       ├── PureDOOM/                 — GPL v2  (Daivuk/PureDOOM의 PureDOOM-NoFloat 포크)
+  │       │   ├── res/unifont-17.0.05.bdf — SIL OFL v1.1  (VGA 텍스트 박스 글꼴)
+  │       │   ├── src/DOOM/v_font_data.c  — SIL OFL v1.1  (Unifont 비트맵 데이터)
+  │       │   └── thirdparty/SDL/        — Zlib  (데스크톱 예제용 SDL3)
   │       └── freedoom-0.13.0/          — BSD 3-Clause  (외부 리소스)
   ├── mmix-fpga/
   │   └── third_party/
