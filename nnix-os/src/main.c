@@ -39,7 +39,7 @@
 #define TITLE_GAP     16
 #define BOX_GAP       16
 #define TOTAL_H       (TITLE_CH + TITLE_GAP + BOX_H + BOX_GAP + CHAR_H)
-#define LAYOUT_TOP    (HDMI_PICTURE_TOP + (HDMI_PICTURE_HEIGHT - TOTAL_H) / 2)
+#define LAYOUT_TOP    ((HDMI_HEIGHT - TOTAL_H) / 2)
 #define TITLE_Y       LAYOUT_TOP
 #define BOX_Y         (TITLE_Y + TITLE_CH + TITLE_GAP)
 #define BOX_INNER_X   (BOX_X + 1)
@@ -111,14 +111,34 @@ static void scan_apps(void)
 }
 
 /* ── 렌더링 ─────────────────────────────────────────────────── */
+// 메뉴는 HDMI_WIDTH×HDMI_HEIGHT 논리 좌표로 그리고 레터박스 안 영역에 옮긴다(device/hdmi.h HDMI_LETTERBOX_*).
+// 가로는 왼쪽 레터박스만큼 밀고 오른쪽 레터박스에서 멈춘다. 세로는 남은 줄 수에 맞춰 줄이며,
+// 같은 화면 줄에 모이는 논리 줄은 겹쳐 그린다.
+#define PICTURE_RIGHT (HDMI_WIDTH - HDMI_LETTERBOX_RIGHT)
+#define PICTURE_H     (HDMI_HEIGHT - HDMI_LETTERBOX_TOP - HDMI_LETTERBOX_BOTTOM)
+#define SCREEN_X(x)   (HDMI_LETTERBOX_LEFT + (x))
+#define SCREEN_Y(y)   (HDMI_LETTERBOX_TOP + (y) * PICTURE_H / HDMI_HEIGHT)
+
+static void fb_plot(int x, int y, uint8_t r, uint8_t g, uint8_t b)
+{
+    int px = SCREEN_X(x);
+    if (x < 0 || px >= PICTURE_RIGHT || (unsigned)y >= HDMI_HEIGHT) return;
+    int i = (SCREEN_Y(y) * HDMI_WIDTH + px) * 3;
+    fb[i] = r; fb[i+1] = g; fb[i+2] = b;
+}
+
 static void fb_fill_rect(int x, int y, int w, int h,
                           uint8_t r, uint8_t g, uint8_t b)
 {
-    for (int py = y; py < y + h && (unsigned)py < HDMI_HEIGHT; py++)
-        for (int px = x; px < x + w && (unsigned)px < HDMI_WIDTH; px++) {
-            int i = (py * HDMI_WIDTH + px) * 3;
-            fb[i] = r; fb[i+1] = g; fb[i+2] = b;
+    int left  = SCREEN_X(x < 0 ? 0 : x);
+    int right = SCREEN_X(x + w) < PICTURE_RIGHT ? SCREEN_X(x + w) : PICTURE_RIGHT;
+    for (int ly = y; ly < y + h; ly++) {
+        if ((unsigned)ly >= HDMI_HEIGHT) continue;
+        uint8_t* row = fb + SCREEN_Y(ly) * HDMI_WIDTH * 3;
+        for (int px = left; px < right; px++) {
+            row[px * 3] = r; row[px * 3 + 1] = g; row[px * 3 + 2] = b;
         }
+    }
 }
 
 static void fb_putchar_s(int x, int y, char c, int scale,
@@ -130,13 +150,8 @@ static void fb_putchar_s(int x, int y, char c, int scale,
         for (int gx = 0; gx < FONT_W; gx++) {
             if (!(glyph[gy] & (0x80u >> gx))) continue;
             for (int sy = 0; sy < scale; sy++)
-                for (int sx = 0; sx < scale; sx++) {
-                    int px = x + gx * scale + sx;
-                    int py = y + gy * scale + sy;
-                    if ((unsigned)px >= HDMI_WIDTH || (unsigned)py >= HDMI_HEIGHT) continue;
-                    int i = (py * HDMI_WIDTH + px) * 3;
-                    fb[i] = r; fb[i+1] = g; fb[i+2] = b;
-                }
+                for (int sx = 0; sx < scale; sx++)
+                    fb_plot(x + gx * scale + sx, y + gy * scale + sy, r, g, b);
         }
 }
 
@@ -177,14 +192,14 @@ static void render_crash(void)
     const char* s = crash_text(_crash_cause);
     if (!s) return;
     int x = HDMI_WIDTH - (int)strlen(s) * CHAR_W - CRASH_MARGIN;
-    fb_puts_s(x, HDMI_PICTURE_TOP + CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
+    fb_puts_s(x, CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
 }
 
 static void render_menu(void)
 {
-    /* 그림 영역은 배경색, 위아래 남는 줄은 검게 */
+    /* 논리 화면 전체는 배경색, 레터박스는 검게 */
     memset(fb, 0, sizeof(fb));
-    memset(fb + HDMI_PICTURE_TOP * HDMI_WIDTH * 3, 0x10, HDMI_PICTURE_HEIGHT * HDMI_WIDTH * 3);
+    fb_fill_rect(0, 0, HDMI_WIDTH, HDMI_HEIGHT, 0x10, 0x10, 0x10);
     render_crash();
 
     /* 타이틀 */
@@ -229,7 +244,7 @@ static void render_menu(void)
     }
 
     /* 힌트 */
-    fb_puts_center(HINT_Y, "Joy U/D: Move   Btn 1: Run", ITEM_SCALE, 0x60, 0x60, 0x60);
+    fb_puts_center(HINT_Y, "Stick Up/Down: Move   A: Run", ITEM_SCALE, 0x60, 0x60, 0x60);
 
     hdmi_present(fb, HDMI_WIDTH, HDMI_HEIGHT);
 }
@@ -309,7 +324,7 @@ int main(void)
 
         int up   = (js.axis_y < -64) && !(prev.axis_y < -64);
         int down = (js.axis_y >  64) && !(prev.axis_y >  64);
-        int ok   = (js.buttons & 1)  && !(prev.buttons & 1);
+        int ok   = (js.buttons & JOY_BTN_A) && !(prev.buttons & JOY_BTN_A);
         prev = js;
 
         if (up   && sel > 0)             { sel--; adjust_scroll(); render_menu(); }

@@ -58,7 +58,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
 cmake --build build
 ```
 
-640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `-DMONITOR=<이름>`으로 정한다(`drivers/monitor-<이름>/spec.h`, 예: `dell-1708fp`). 비워 두면 4:3 화면 기준으로 빌드한다. 커널은 스펙을 C 소스에 강제 포함하고, nnix 메뉴는 `nnix-os/kernel/device/hdmi.h`의 `HDMI_PICTURE_HEIGHT`/`HDMI_PICTURE_TOP` 영역에 그린다.
+640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `-DMONITOR=<이름>`으로 정한다(`drivers/monitor-<이름>/spec.h`, 예: `dell-1708fp`). 비워 두면 4:3 화면 기준으로 빌드한다. 커널은 스펙을 C 소스에 강제 포함하고, nnix 메뉴는 `nnix-os/kernel/device/hdmi.h`의 `HDMI_LETTERBOX_*`(스펙의 `MONITOR_LETTERBOX_*`)를 뺀 영역에 그린다.
 
 자세한 빌드방법은 각 앱 폴더의 리드미 참고.
 
@@ -134,7 +134,7 @@ ARC-FTNM/
 │   │   └── timer.c                — 하드웨어 타이머 (미구현, 항상 0)
 │   ├── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
 │   ├── monitor.cmake              — 모니터 선택 (-DMONITOR=<이름>)
-│   └── monitor-dell-1708fp/       — Dell 1708FP 스펙 (640×480을 5:4 패널에 늘림, 4:3 그림 높이)
+│   └── monitor-dell-1708fp/       — Dell 1708FP 스펙 (640×480을 5:4 패널에 늘림, 4:3 레터박스 네 값)
 ├── mmix-fpga/                     — FPGA 컴퓨터 (회로 의사코드 → Verilog)
 │   ├── README.md                  — 시스템 구성, MMIO 맵, 부트, DMA, 오디오
 │   ├── build.sh                   — 빌드 자동화 (crosscompiler → 부트 ROM → Vivado)

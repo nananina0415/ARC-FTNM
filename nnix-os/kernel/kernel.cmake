@@ -46,7 +46,7 @@ target_compile_options(nnix_kernel PRIVATE
     -ffreestanding -nostdlib -fomit-frame-pointer -fno-jump-tables
 )
 
-# 모니터 스펙: 커널과 이 라이브러리를 링크하는 OS·앱의 C 소스에 강제 포함한다 (device/hdmi.h HDMI_PICTURE_*)
+# 모니터 스펙: 커널과 이 라이브러리를 링크하는 OS·앱의 C 소스에 강제 포함한다 (device/hdmi.h HDMI_LETTERBOX_*)
 include(${NNIX_DRIVERS}/monitor.cmake)
 if(MONITOR_SPEC)
     target_compile_options(nnix_kernel PUBLIC $<$<COMPILE_LANGUAGE:C>:-include ${MONITOR_SPEC}>)
