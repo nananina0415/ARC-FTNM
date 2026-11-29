@@ -55,13 +55,13 @@ static void do_music(void)
  *
  *          게임                 자동 지도          메뉴
  *  스틱↑↓  전진/후진(↑↓)        지도 이동(↑↓)      항목 이동(↑↓)
- *  스틱←→  옆걸음(a/d 키)       지도 이동(←→)      슬라이더(←→)
- *          x를 누르면 회전(←→)
- *  c / d   좌/우회전(←→)        c: 전체(0)
+ *  스틱←→  좌/우회전(←→)        지도 이동(←→)      슬라이더(←→)
+ *          x를 누르면 옆걸음(a/d 키)
+ *  c / d   옆걸음(a/d 키)       c: 전체(0)
  *  a       발사(Ctrl)           확대(=)            y 다음 Enter (질문엔 예, 메뉴엔 선택)
  *  b       달리기(Shift)        축소(-)            Backspace 다음 Space (메뉴엔 뒤로, 질문엔 아니오)
  *  w       상호작용(Space)      격자(g)
- *  x       회전 모드            표시(m)
+ *  x       옆걸음 모드          표시(m)
  *  y / z   이전/다음 무기([ ])  y: 지우기(c)
  *  m       지도(Tab)            지도 닫기(Tab)
  *  p       메뉴(Esc)            메뉴(Esc)          메뉴 닫기 / 아니오(Esc)
@@ -139,13 +139,13 @@ static void doom_input(void)
     }
     else
     {
-        uint32_t turn_mode = input & JOY_BTN_X;
-        want(turn_mode ? 0 : input, STICK_LEFT,  DOOM_KEY_A);  // key_strafeleft
-        want(turn_mode ? 0 : input, STICK_RIGHT, DOOM_KEY_D);  // key_straferight
-        want(turn_mode ? input : 0, STICK_LEFT,  DOOM_KEY_LEFT_ARROW);
-        want(turn_mode ? input : 0, STICK_RIGHT, DOOM_KEY_RIGHT_ARROW);
-        want(input, JOY_BTN_C,   DOOM_KEY_LEFT_ARROW);
-        want(input, JOY_BTN_D,   DOOM_KEY_RIGHT_ARROW);
+        uint32_t strafe_mode = input & JOY_BTN_X;
+        want(strafe_mode ? 0 : input, STICK_LEFT,  DOOM_KEY_LEFT_ARROW);
+        want(strafe_mode ? 0 : input, STICK_RIGHT, DOOM_KEY_RIGHT_ARROW);
+        want(strafe_mode ? input : 0, STICK_LEFT,  DOOM_KEY_A);  // key_strafeleft
+        want(strafe_mode ? input : 0, STICK_RIGHT, DOOM_KEY_D);  // key_straferight
+        want(input, JOY_BTN_C,   DOOM_KEY_A);
+        want(input, JOY_BTN_D,   DOOM_KEY_D);
         want(input, JOY_BTN_A,   DOOM_KEY_CTRL);
         want(input, JOY_BTN_B,   DOOM_KEY_SHIFT);
         want(input, JOY_BTN_W,   DOOM_KEY_SPACE);
