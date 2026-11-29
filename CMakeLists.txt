@@ -9,5 +9,6 @@ option(MMIX_SIM "mmixware 시뮬레이터용 빌드" OFF)
 
 if(NOT MMIX_SIM)
     add_subdirectory(nnix-os)
+    add_subdirectory(apps/2048)
 endif()
 add_subdirectory(apps/doom)
