@@ -417,10 +417,10 @@ void D_PageTicker(void)
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#if defined(DOOM_USE_VGA_SIZE) && defined(DOOM_TITLE_PROMPT)
+#ifdef DOOM_USE_VGA_SIZE
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
-        const doom_char_t* text = DOOM_TITLE_PROMPT;
+        const doom_char_t* text = D_Text(TXT_DOOM_TITLE_PROMPT);
         int columns = V_TextColumns(text, D_TextUnits(text));
         doom_textbox_t prompt = {
             text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
@@ -1123,6 +1123,7 @@ void D_DoomMain(void)
 
     doom_print("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults();              // load before initing other systems
+    D_LoadLanguage();
 
     doom_print("Z_Init: Init zone memory allocation daemon. \n");
     Z_Init();

@@ -376,13 +376,13 @@ P_TouchSpecialThing
       case SPR_ARM1:
         if (!P_GiveArmor (player, 1))
             return;
-        player->message = GOTARMOR;
+        player->message = D_Text(TXT_GOTARMOR);
         break;
                 
       case SPR_ARM2:
         if (!P_GiveArmor (player, 2))
             return;
-        player->message = GOTMEGA;
+        player->message = D_Text(TXT_GOTMEGA);
         break;
         
         // bonus items
@@ -391,7 +391,7 @@ P_TouchSpecialThing
         if (player->health > 200)
             player->health = 200;
         player->mo->health = player->health;
-        player->message = GOTHTHBONUS;
+        player->message = D_Text(TXT_GOTHTHBONUS);
         break;
         
       case SPR_BON2:
@@ -400,7 +400,7 @@ P_TouchSpecialThing
             player->armorpoints = 200;
         if (!player->armortype)
             player->armortype = 1;
-        player->message = GOTARMBONUS;
+        player->message = D_Text(TXT_GOTARMBONUS);
         break;
         
       case SPR_SOUL:
@@ -408,7 +408,7 @@ P_TouchSpecialThing
         if (player->health > 200)
             player->health = 200;
         player->mo->health = player->health;
-        player->message = GOTSUPER;
+        player->message = D_Text(TXT_GOTSUPER);
         sound = sfx_getpow;
         break;
         
@@ -418,7 +418,7 @@ P_TouchSpecialThing
         player->health = 200;
         player->mo->health = player->health;
         P_GiveArmor (player,2);
-        player->message = GOTMSPHERE;
+        player->message = D_Text(TXT_GOTMSPHERE);
         sound = sfx_getpow;
         break;
         
@@ -426,7 +426,7 @@ P_TouchSpecialThing
         // leave cards for everyone
       case SPR_BKEY:
         if (!player->cards[it_bluecard])
-            player->message = GOTBLUECARD;
+            player->message = D_Text(TXT_GOTBLUECARD);
         P_GiveCard (player, it_bluecard);
         if (!netgame)
             break;
@@ -434,7 +434,7 @@ P_TouchSpecialThing
         
       case SPR_YKEY:
         if (!player->cards[it_yellowcard])
-            player->message = GOTYELWCARD;
+            player->message = D_Text(TXT_GOTYELWCARD);
         P_GiveCard (player, it_yellowcard);
         if (!netgame)
             break;
@@ -442,7 +442,7 @@ P_TouchSpecialThing
         
       case SPR_RKEY:
         if (!player->cards[it_redcard])
-            player->message = GOTREDCARD;
+            player->message = D_Text(TXT_GOTREDCARD);
         P_GiveCard (player, it_redcard);
         if (!netgame)
             break;
@@ -450,7 +450,7 @@ P_TouchSpecialThing
         
       case SPR_BSKU:
         if (!player->cards[it_blueskull])
-            player->message = GOTBLUESKUL;
+            player->message = D_Text(TXT_GOTBLUESKUL);
         P_GiveCard (player, it_blueskull);
         if (!netgame)
             break;
@@ -458,7 +458,7 @@ P_TouchSpecialThing
         
       case SPR_YSKU:
         if (!player->cards[it_yellowskull])
-            player->message = GOTYELWSKUL;
+            player->message = D_Text(TXT_GOTYELWSKUL);
         P_GiveCard (player, it_yellowskull);
         if (!netgame)
             break;
@@ -466,7 +466,7 @@ P_TouchSpecialThing
         
       case SPR_RSKU:
         if (!player->cards[it_redskull])
-            player->message = GOTREDSKULL;
+            player->message = D_Text(TXT_GOTREDSKULL);
         P_GiveCard (player, it_redskull);
         if (!netgame)
             break;
@@ -476,7 +476,7 @@ P_TouchSpecialThing
       case SPR_STIM:
         if (!P_GiveBody (player, 10))
             return;
-        player->message = GOTSTIM;
+        player->message = D_Text(TXT_GOTSTIM);
         break;
         
       case SPR_MEDI:
@@ -484,9 +484,9 @@ P_TouchSpecialThing
             return;
 
         if (player->health < 25)
-            player->message = GOTMEDINEED;
+            player->message = D_Text(TXT_GOTMEDINEED);
         else
-            player->message = GOTMEDIKIT;
+            player->message = D_Text(TXT_GOTMEDIKIT);
         break;
 
         
@@ -494,14 +494,14 @@ P_TouchSpecialThing
       case SPR_PINV:
         if (!P_GivePower (player, pw_invulnerability))
             return;
-        player->message = GOTINVUL;
+        player->message = D_Text(TXT_GOTINVUL);
         sound = sfx_getpow;
         break;
         
       case SPR_PSTR:
         if (!P_GivePower (player, pw_strength))
             return;
-        player->message = GOTBERSERK;
+        player->message = D_Text(TXT_GOTBERSERK);
         if (player->readyweapon != wp_fist)
             player->pendingweapon = wp_fist;
         sound = sfx_getpow;
@@ -510,28 +510,28 @@ P_TouchSpecialThing
       case SPR_PINS:
         if (!P_GivePower (player, pw_invisibility))
             return;
-        player->message = GOTINVIS;
+        player->message = D_Text(TXT_GOTINVIS);
         sound = sfx_getpow;
         break;
         
       case SPR_SUIT:
         if (!P_GivePower (player, pw_ironfeet))
             return;
-        player->message = GOTSUIT;
+        player->message = D_Text(TXT_GOTSUIT);
         sound = sfx_getpow;
         break;
         
       case SPR_PMAP:
         if (!P_GivePower (player, pw_allmap))
             return;
-        player->message = GOTMAP;
+        player->message = D_Text(TXT_GOTMAP);
         sound = sfx_getpow;
         break;
         
       case SPR_PVIS:
         if (!P_GivePower (player, pw_infrared))
             return;
-        player->message = GOTVISOR;
+        player->message = D_Text(TXT_GOTVISOR);
         sound = sfx_getpow;
         break;
         
@@ -547,49 +547,49 @@ P_TouchSpecialThing
             if (!P_GiveAmmo (player,am_clip,1))
                 return;
         }
-        player->message = GOTCLIP;
+        player->message = D_Text(TXT_GOTCLIP);
         break;
         
       case SPR_AMMO:
         if (!P_GiveAmmo (player, am_clip,5))
             return;
-        player->message = GOTCLIPBOX;
+        player->message = D_Text(TXT_GOTCLIPBOX);
         break;
         
       case SPR_ROCK:
         if (!P_GiveAmmo (player, am_misl,1))
             return;
-        player->message = GOTROCKET;
+        player->message = D_Text(TXT_GOTROCKET);
         break;
         
       case SPR_BROK:
         if (!P_GiveAmmo (player, am_misl,5))
             return;
-        player->message = GOTROCKBOX;
+        player->message = D_Text(TXT_GOTROCKBOX);
         break;
         
       case SPR_CELL:
         if (!P_GiveAmmo (player, am_cell,1))
             return;
-        player->message = GOTCELL;
+        player->message = D_Text(TXT_GOTCELL);
         break;
         
       case SPR_CELP:
         if (!P_GiveAmmo (player, am_cell,5))
             return;
-        player->message = GOTCELLBOX;
+        player->message = D_Text(TXT_GOTCELLBOX);
         break;
         
       case SPR_SHEL:
         if (!P_GiveAmmo (player, am_shell,1))
             return;
-        player->message = GOTSHELLS;
+        player->message = D_Text(TXT_GOTSHELLS);
         break;
         
       case SPR_SBOX:
         if (!P_GiveAmmo (player, am_shell,5))
             return;
-        player->message = GOTSHELLBOX;
+        player->message = D_Text(TXT_GOTSHELLBOX);
         break;
         
       case SPR_BPAK:
@@ -601,56 +601,56 @@ P_TouchSpecialThing
         }
         for (i=0 ; i<NUMAMMO ; i++)
             P_GiveAmmo (player, i, 1);
-        player->message = GOTBACKPACK;
+        player->message = D_Text(TXT_GOTBACKPACK);
         break;
         
         // weapons
       case SPR_BFUG:
         if (!P_GiveWeapon (player, wp_bfg, false) )
             return;
-        player->message = GOTBFG9000;
+        player->message = D_Text(TXT_GOTBFG9000);
         sound = sfx_wpnup;        
         break;
         
       case SPR_MGUN:
         if (!P_GiveWeapon (player, wp_chaingun, special->flags&MF_DROPPED) )
             return;
-        player->message = GOTCHAINGUN;
+        player->message = D_Text(TXT_GOTCHAINGUN);
         sound = sfx_wpnup;        
         break;
         
       case SPR_CSAW:
         if (!P_GiveWeapon (player, wp_chainsaw, false) )
             return;
-        player->message = GOTCHAINSAW;
+        player->message = D_Text(TXT_GOTCHAINSAW);
         sound = sfx_wpnup;        
         break;
         
       case SPR_LAUN:
         if (!P_GiveWeapon (player, wp_missile, false) )
             return;
-        player->message = GOTLAUNCHER;
+        player->message = D_Text(TXT_GOTLAUNCHER);
         sound = sfx_wpnup;        
         break;
         
       case SPR_PLAS:
         if (!P_GiveWeapon (player, wp_plasma, false) )
             return;
-        player->message = GOTPLASMA;
+        player->message = D_Text(TXT_GOTPLASMA);
         sound = sfx_wpnup;        
         break;
         
       case SPR_SHOT:
         if (!P_GiveWeapon (player, wp_shotgun, special->flags&MF_DROPPED ) )
             return;
-        player->message = GOTSHOTGUN;
+        player->message = D_Text(TXT_GOTSHOTGUN);
         sound = sfx_wpnup;        
         break;
                 
       case SPR_SGN2:
         if (!P_GiveWeapon (player, wp_supershotgun, special->flags&MF_DROPPED ) )
             return;
-        player->message = GOTSHOTGUN2;
+        player->message = D_Text(TXT_GOTSHOTGUN2);
         sound = sfx_wpnup;        
         break;
                 

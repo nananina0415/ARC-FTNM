@@ -673,15 +673,15 @@ doom_boolean AM_Responder(event_t* ev)
             case AM_FOLLOWKEY:
                 followplayer = !followplayer;
                 f_oldloc.x = DOOM_MAXINT;
-                plr->message = followplayer ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF;
+                plr->message = followplayer ? D_Text(TXT_AMSTR_FOLLOWON) : D_Text(TXT_AMSTR_FOLLOWOFF);
                 break;
 #endif
             case AM_GRIDKEY:
                 grid = !grid;
-                plr->message = grid ? AMSTR_GRIDON : AMSTR_GRIDOFF;
+                plr->message = grid ? D_Text(TXT_AMSTR_GRIDON) : D_Text(TXT_AMSTR_GRIDOFF);
                 break;
             case AM_MARKKEY:
-                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), AMSTR_MARKEDSPOT);
+                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), D_Text(TXT_AMSTR_MARKEDSPOT));
                 D_AppendText(buffer, DOOM_TEXT_CAPACITY(buffer), DOOM_TEXT(" "));
                 D_AppendAscii(buffer, DOOM_TEXT_CAPACITY(buffer), doom_itoa(markpointnum, 10));
                 //doom_sprintf(buffer, "%s %d", AMSTR_MARKEDSPOT, markpointnum);
@@ -690,7 +690,7 @@ doom_boolean AM_Responder(event_t* ev)
                 break;
             case AM_CLEARMARKKEY:
                 AM_clearMarks();
-                plr->message = AMSTR_MARKSCLEARED;
+                plr->message = D_Text(TXT_AMSTR_MARKSCLEARED);
                 break;
             default:
                 cheatstate = 0;

@@ -84,12 +84,12 @@ char* chat_macros[] =
     HUSTR_CHATMACRO9
 };
 
-const doom_char_t* player_names[] =
+const doom_text_id_t player_names[] =
 {
-    HUSTR_PLRGREEN,
-    HUSTR_PLRINDIGO,
-    HUSTR_PLRBROWN,
-    HUSTR_PLRRED
+    TXT_HUSTR_PLRGREEN,
+    TXT_HUSTR_PLRINDIGO,
+    TXT_HUSTR_PLRBROWN,
+    TXT_HUSTR_PLRRED
 };
 
 const char* shiftxform;
@@ -206,174 +206,174 @@ extern doom_boolean automapactive;
 // The actual names can be found in DStrings.h.
 //
 
-const doom_char_t* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
+const doom_text_id_t mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
 {
 
-    HUSTR_E1M1,
-    HUSTR_E1M2,
-    HUSTR_E1M3,
-    HUSTR_E1M4,
-    HUSTR_E1M5,
-    HUSTR_E1M6,
-    HUSTR_E1M7,
-    HUSTR_E1M8,
-    HUSTR_E1M9,
+    TXT_HUSTR_E1M1,
+    TXT_HUSTR_E1M2,
+    TXT_HUSTR_E1M3,
+    TXT_HUSTR_E1M4,
+    TXT_HUSTR_E1M5,
+    TXT_HUSTR_E1M6,
+    TXT_HUSTR_E1M7,
+    TXT_HUSTR_E1M8,
+    TXT_HUSTR_E1M9,
 
-    HUSTR_E2M1,
-    HUSTR_E2M2,
-    HUSTR_E2M3,
-    HUSTR_E2M4,
-    HUSTR_E2M5,
-    HUSTR_E2M6,
-    HUSTR_E2M7,
-    HUSTR_E2M8,
-    HUSTR_E2M9,
+    TXT_HUSTR_E2M1,
+    TXT_HUSTR_E2M2,
+    TXT_HUSTR_E2M3,
+    TXT_HUSTR_E2M4,
+    TXT_HUSTR_E2M5,
+    TXT_HUSTR_E2M6,
+    TXT_HUSTR_E2M7,
+    TXT_HUSTR_E2M8,
+    TXT_HUSTR_E2M9,
 
-    HUSTR_E3M1,
-    HUSTR_E3M2,
-    HUSTR_E3M3,
-    HUSTR_E3M4,
-    HUSTR_E3M5,
-    HUSTR_E3M6,
-    HUSTR_E3M7,
-    HUSTR_E3M8,
-    HUSTR_E3M9,
+    TXT_HUSTR_E3M1,
+    TXT_HUSTR_E3M2,
+    TXT_HUSTR_E3M3,
+    TXT_HUSTR_E3M4,
+    TXT_HUSTR_E3M5,
+    TXT_HUSTR_E3M6,
+    TXT_HUSTR_E3M7,
+    TXT_HUSTR_E3M8,
+    TXT_HUSTR_E3M9,
 
-    HUSTR_E4M1,
-    HUSTR_E4M2,
-    HUSTR_E4M3,
-    HUSTR_E4M4,
-    HUSTR_E4M5,
-    HUSTR_E4M6,
-    HUSTR_E4M7,
-    HUSTR_E4M8,
-    HUSTR_E4M9,
+    TXT_HUSTR_E4M1,
+    TXT_HUSTR_E4M2,
+    TXT_HUSTR_E4M3,
+    TXT_HUSTR_E4M4,
+    TXT_HUSTR_E4M5,
+    TXT_HUSTR_E4M6,
+    TXT_HUSTR_E4M7,
+    TXT_HUSTR_E4M8,
+    TXT_HUSTR_E4M9,
 
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL
 };
 
-const doom_char_t* mapnames2[] = // DOOM 2 map names.
+const doom_text_id_t mapnames2[] = // DOOM 2 map names.
 {
-    HUSTR_1,
-    HUSTR_2,
-    HUSTR_3,
-    HUSTR_4,
-    HUSTR_5,
-    HUSTR_6,
-    HUSTR_7,
-    HUSTR_8,
-    HUSTR_9,
-    HUSTR_10,
-    HUSTR_11,
+    TXT_HUSTR_1,
+    TXT_HUSTR_2,
+    TXT_HUSTR_3,
+    TXT_HUSTR_4,
+    TXT_HUSTR_5,
+    TXT_HUSTR_6,
+    TXT_HUSTR_7,
+    TXT_HUSTR_8,
+    TXT_HUSTR_9,
+    TXT_HUSTR_10,
+    TXT_HUSTR_11,
 
-    HUSTR_12,
-    HUSTR_13,
-    HUSTR_14,
-    HUSTR_15,
-    HUSTR_16,
-    HUSTR_17,
-    HUSTR_18,
-    HUSTR_19,
-    HUSTR_20,
+    TXT_HUSTR_12,
+    TXT_HUSTR_13,
+    TXT_HUSTR_14,
+    TXT_HUSTR_15,
+    TXT_HUSTR_16,
+    TXT_HUSTR_17,
+    TXT_HUSTR_18,
+    TXT_HUSTR_19,
+    TXT_HUSTR_20,
 
-    HUSTR_21,
-    HUSTR_22,
-    HUSTR_23,
-    HUSTR_24,
-    HUSTR_25,
-    HUSTR_26,
-    HUSTR_27,
-    HUSTR_28,
-    HUSTR_29,
-    HUSTR_30,
-    HUSTR_31,
-    HUSTR_32
-};
-
-
-const doom_char_t* mapnamesp[] = // Plutonia WAD map names.
-{
-    PHUSTR_1,
-    PHUSTR_2,
-    PHUSTR_3,
-    PHUSTR_4,
-    PHUSTR_5,
-    PHUSTR_6,
-    PHUSTR_7,
-    PHUSTR_8,
-    PHUSTR_9,
-    PHUSTR_10,
-    PHUSTR_11,
-
-    PHUSTR_12,
-    PHUSTR_13,
-    PHUSTR_14,
-    PHUSTR_15,
-    PHUSTR_16,
-    PHUSTR_17,
-    PHUSTR_18,
-    PHUSTR_19,
-    PHUSTR_20,
-
-    PHUSTR_21,
-    PHUSTR_22,
-    PHUSTR_23,
-    PHUSTR_24,
-    PHUSTR_25,
-    PHUSTR_26,
-    PHUSTR_27,
-    PHUSTR_28,
-    PHUSTR_29,
-    PHUSTR_30,
-    PHUSTR_31,
-    PHUSTR_32
+    TXT_HUSTR_21,
+    TXT_HUSTR_22,
+    TXT_HUSTR_23,
+    TXT_HUSTR_24,
+    TXT_HUSTR_25,
+    TXT_HUSTR_26,
+    TXT_HUSTR_27,
+    TXT_HUSTR_28,
+    TXT_HUSTR_29,
+    TXT_HUSTR_30,
+    TXT_HUSTR_31,
+    TXT_HUSTR_32
 };
 
 
-const doom_char_t* mapnamest[] = // TNT WAD map names.
+const doom_text_id_t mapnamesp[] = // Plutonia WAD map names.
 {
-    THUSTR_1,
-    THUSTR_2,
-    THUSTR_3,
-    THUSTR_4,
-    THUSTR_5,
-    THUSTR_6,
-    THUSTR_7,
-    THUSTR_8,
-    THUSTR_9,
-    THUSTR_10,
-    THUSTR_11,
+    TXT_PHUSTR_1,
+    TXT_PHUSTR_2,
+    TXT_PHUSTR_3,
+    TXT_PHUSTR_4,
+    TXT_PHUSTR_5,
+    TXT_PHUSTR_6,
+    TXT_PHUSTR_7,
+    TXT_PHUSTR_8,
+    TXT_PHUSTR_9,
+    TXT_PHUSTR_10,
+    TXT_PHUSTR_11,
 
-    THUSTR_12,
-    THUSTR_13,
-    THUSTR_14,
-    THUSTR_15,
-    THUSTR_16,
-    THUSTR_17,
-    THUSTR_18,
-    THUSTR_19,
-    THUSTR_20,
+    TXT_PHUSTR_12,
+    TXT_PHUSTR_13,
+    TXT_PHUSTR_14,
+    TXT_PHUSTR_15,
+    TXT_PHUSTR_16,
+    TXT_PHUSTR_17,
+    TXT_PHUSTR_18,
+    TXT_PHUSTR_19,
+    TXT_PHUSTR_20,
 
-    THUSTR_21,
-    THUSTR_22,
-    THUSTR_23,
-    THUSTR_24,
-    THUSTR_25,
-    THUSTR_26,
-    THUSTR_27,
-    THUSTR_28,
-    THUSTR_29,
-    THUSTR_30,
-    THUSTR_31,
-    THUSTR_32
+    TXT_PHUSTR_21,
+    TXT_PHUSTR_22,
+    TXT_PHUSTR_23,
+    TXT_PHUSTR_24,
+    TXT_PHUSTR_25,
+    TXT_PHUSTR_26,
+    TXT_PHUSTR_27,
+    TXT_PHUSTR_28,
+    TXT_PHUSTR_29,
+    TXT_PHUSTR_30,
+    TXT_PHUSTR_31,
+    TXT_PHUSTR_32
+};
+
+
+const doom_text_id_t mapnamest[] = // TNT WAD map names.
+{
+    TXT_THUSTR_1,
+    TXT_THUSTR_2,
+    TXT_THUSTR_3,
+    TXT_THUSTR_4,
+    TXT_THUSTR_5,
+    TXT_THUSTR_6,
+    TXT_THUSTR_7,
+    TXT_THUSTR_8,
+    TXT_THUSTR_9,
+    TXT_THUSTR_10,
+    TXT_THUSTR_11,
+
+    TXT_THUSTR_12,
+    TXT_THUSTR_13,
+    TXT_THUSTR_14,
+    TXT_THUSTR_15,
+    TXT_THUSTR_16,
+    TXT_THUSTR_17,
+    TXT_THUSTR_18,
+    TXT_THUSTR_19,
+    TXT_THUSTR_20,
+
+    TXT_THUSTR_21,
+    TXT_THUSTR_22,
+    TXT_THUSTR_23,
+    TXT_THUSTR_24,
+    TXT_THUSTR_25,
+    TXT_THUSTR_26,
+    TXT_THUSTR_27,
+    TXT_THUSTR_28,
+    TXT_THUSTR_29,
+    TXT_THUSTR_30,
+    TXT_THUSTR_31,
+    TXT_THUSTR_32
 };
 
 char ForeignTranslation(unsigned char ch)
@@ -412,10 +412,44 @@ void HU_Stop(void)
     headsupactive = false;
 }
 
+void HU_RefreshLanguage(void)
+{
+    const doom_char_t* s;
+    HUlib_clearTextLine(&w_title);
+    message_on = false;
+    message_counter = 0;
+    message_nottobefuckedwith = false;
+
+    switch (gamemode)
+    {
+        case shareware:
+        case registered:
+        case retail:
+            s = D_Text(HU_TITLE);
+            break;
+
+            /* FIXME
+                  case pack_plut:
+                    s = HU_TITLEP;
+                    break;
+                  case pack_tnt:
+                    s = HU_TITLET;
+                    break;
+            */
+
+        case commercial:
+        default:
+            s = D_Text(HU_TITLE2);
+            break;
+    }
+
+    while (*s)
+        HUlib_addCharToTextLine(&w_title, *(s++));
+}
+
 void HU_Start(void)
 {
     int i;
-    const doom_char_t* s;
 
     if (headsupactive)
         HU_Stop();
@@ -438,31 +472,7 @@ void HU_Start(void)
                        hu_font,
                        HU_FONTSTART);
 
-    switch (gamemode)
-    {
-        case shareware:
-        case registered:
-        case retail:
-            s = HU_TITLE;
-            break;
-
-            /* FIXME
-                  case pack_plut:
-                    s = HU_TITLEP;
-                    break;
-                  case pack_tnt:
-                    s = HU_TITLET;
-                    break;
-            */
-
-        case commercial:
-        default:
-            s = HU_TITLE2;
-            break;
-    }
-
-    while (*s)
-        HUlib_addCharToTextLine(&w_title, *(s++));
+    HU_RefreshLanguage();
 
     // create the chat widget
     HUlib_initIText(&w_chat,
@@ -545,7 +555,7 @@ void HU_Ticker(void)
                                 || chat_dest[i] == HU_BROADCAST))
                         {
                             HUlib_addMessageToSText(&w_message,
-                                                    player_names[i],
+                                                    D_Text(player_names[i]),
                                                     w_inputbuffer[i].l.l);
 
                             message_nottobefuckedwith = true;
@@ -569,7 +579,7 @@ void HU_queueChatChar(char c)
 {
     if (((head + 1) & (QUEUESIZE - 1)) == tail)
     {
-        plr->message = HUSTR_MSGU;
+        plr->message = D_Text(TXT_HUSTR_MSGU);
     }
     else
     {
@@ -666,15 +676,15 @@ doom_boolean HU_Responder(event_t* ev)
                     {
                         num_nobrainers++;
                         if (num_nobrainers < 3)
-                            plr->message = HUSTR_TALKTOSELF1;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF1);
                         else if (num_nobrainers < 6)
-                            plr->message = HUSTR_TALKTOSELF2;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF2);
                         else if (num_nobrainers < 9)
-                            plr->message = HUSTR_TALKTOSELF3;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF3);
                         else if (num_nobrainers < 32)
-                            plr->message = HUSTR_TALKTOSELF4;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF4);
                         else
-                            plr->message = HUSTR_TALKTOSELF5;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF5);
                     }
                 }
             }

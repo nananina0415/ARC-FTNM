@@ -46,7 +46,7 @@
 
 typedef struct
 {
-    const doom_char_t* name;
+    doom_text_id_t name;
     mobjtype_t type;
 } castinfo_t;
 
@@ -57,53 +57,28 @@ int finalestage;
 
 int finalecount;
 
-const doom_char_t* e1text = E1TEXT;
-const doom_char_t* e2text = E2TEXT;
-const doom_char_t* e3text = E3TEXT;
-const doom_char_t* e4text = E4TEXT;
-
-const doom_char_t* c1text = C1TEXT;
-const doom_char_t* c2text = C2TEXT;
-const doom_char_t* c3text = C3TEXT;
-const doom_char_t* c4text = C4TEXT;
-const doom_char_t* c5text = C5TEXT;
-const doom_char_t* c6text = C6TEXT;
-
-const doom_char_t* p1text = P1TEXT;
-const doom_char_t* p2text = P2TEXT;
-const doom_char_t* p3text = P3TEXT;
-const doom_char_t* p4text = P4TEXT;
-const doom_char_t* p5text = P5TEXT;
-const doom_char_t* p6text = P6TEXT;
-
-const doom_char_t* t1text = T1TEXT;
-const doom_char_t* t2text = T2TEXT;
-const doom_char_t* t3text = T3TEXT;
-const doom_char_t* t4text = T4TEXT;
-const doom_char_t* t5text = T5TEXT;
-const doom_char_t* t6text = T6TEXT;
-
 const doom_char_t* finaletext;
+static doom_text_id_t finale_text_id;
 char* finaleflat;
 
 castinfo_t castorder[] = {
-    {CC_ZOMBIE, MT_POSSESSED},
-    {CC_SHOTGUN, MT_SHOTGUY},
-    {CC_HEAVY, MT_CHAINGUY},
-    {CC_IMP, MT_TROOP},
-    {CC_DEMON, MT_SERGEANT},
-    {CC_LOST, MT_SKULL},
-    {CC_CACO, MT_HEAD},
-    {CC_HELL, MT_KNIGHT},
-    {CC_BARON, MT_BRUISER},
-    {CC_ARACH, MT_BABY},
-    {CC_PAIN, MT_PAIN},
-    {CC_REVEN, MT_UNDEAD},
-    {CC_MANCU, MT_FATSO},
-    {CC_ARCH, MT_VILE},
-    {CC_SPIDER, MT_SPIDER},
-    {CC_CYBER, MT_CYBORG},
-    {CC_HERO, MT_PLAYER},
+    {TXT_CC_ZOMBIE, MT_POSSESSED},
+    {TXT_CC_SHOTGUN, MT_SHOTGUY},
+    {TXT_CC_HEAVY, MT_CHAINGUY},
+    {TXT_CC_IMP, MT_TROOP},
+    {TXT_CC_DEMON, MT_SERGEANT},
+    {TXT_CC_LOST, MT_SKULL},
+    {TXT_CC_CACO, MT_HEAD},
+    {TXT_CC_HELL, MT_KNIGHT},
+    {TXT_CC_BARON, MT_BRUISER},
+    {TXT_CC_ARACH, MT_BABY},
+    {TXT_CC_PAIN, MT_PAIN},
+    {TXT_CC_REVEN, MT_UNDEAD},
+    {TXT_CC_MANCU, MT_FATSO},
+    {TXT_CC_ARCH, MT_VILE},
+    {TXT_CC_SPIDER, MT_SPIDER},
+    {TXT_CC_CYBER, MT_CYBORG},
+    {TXT_CC_HERO, MT_PLAYER},
 
     {0,0}
 };
@@ -134,6 +109,12 @@ void         V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch);
 //
 // F_StartFinale
 //
+void F_RefreshLanguage(void)
+{
+    if (finale_text_id != TXT_NONE)
+        finaletext = D_Text(finale_text_id);
+}
+
 void F_StartFinale(void)
 {
     gameaction = ga_nothing;
@@ -158,19 +139,19 @@ void F_StartFinale(void)
             {
                 case 1:
                     finaleflat = "FLOOR4_8";
-                    finaletext = e1text;
+                    finale_text_id = TXT_E1TEXT;
                     break;
                 case 2:
                     finaleflat = "SFLR6_1";
-                    finaletext = e2text;
+                    finale_text_id = TXT_E2TEXT;
                     break;
                 case 3:
                     finaleflat = "MFLR8_4";
-                    finaletext = e3text;
+                    finale_text_id = TXT_E3TEXT;
                     break;
                 case 4:
                     finaleflat = "MFLR8_3";
-                    finaletext = e4text;
+                    finale_text_id = TXT_E4TEXT;
                     break;
                 default:
                     // Ouch.
@@ -188,27 +169,27 @@ void F_StartFinale(void)
             {
                 case 6:
                     finaleflat = "SLIME16";
-                    finaletext = c1text;
+                    finale_text_id = TXT_C1TEXT;
                     break;
                 case 11:
                     finaleflat = "RROCK14";
-                    finaletext = c2text;
+                    finale_text_id = TXT_C2TEXT;
                     break;
                 case 20:
                     finaleflat = "RROCK07";
-                    finaletext = c3text;
+                    finale_text_id = TXT_C3TEXT;
                     break;
                 case 30:
                     finaleflat = "RROCK17";
-                    finaletext = c4text;
+                    finale_text_id = TXT_C4TEXT;
                     break;
                 case 15:
                     finaleflat = "RROCK13";
-                    finaletext = c5text;
+                    finale_text_id = TXT_C5TEXT;
                     break;
                 case 31:
                     finaleflat = "RROCK19";
-                    finaletext = c6text;
+                    finale_text_id = TXT_C6TEXT;
                     break;
                 default:
                     // Ouch.
@@ -222,10 +203,11 @@ void F_StartFinale(void)
         default:
             S_ChangeMusic(mus_read_m, true);
             finaleflat = "F_SKY1"; // Not used anywhere else.
-            finaletext = c1text;  // FIXME - other text, music?
+            finale_text_id = TXT_C1TEXT;  // FIXME - other text, music?
             break;
     }
 
+    F_RefreshLanguage();
     finalestage = 0;
     finalecount = 0;
 }
@@ -590,7 +572,7 @@ void F_CastDrawer(void)
     // erase the entire screen to a background
     V_DrawPatch(0, 0, 0, W_CacheLumpName("BOSSBACK", PU_CACHE));
 
-    F_CastPrint(castorder[castnum].name);
+    F_CastPrint(D_Text(castorder[castnum].name));
 
     // draw the current frame in the middle of the screen
     sprdef = &sprites[caststate->sprite];

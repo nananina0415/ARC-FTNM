@@ -199,7 +199,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
                 return 0;
             if (!p->cards[it_bluecard] && !p->cards[it_blueskull])
             {
-                p->message = PD_BLUEO;
+                p->message = D_Text(TXT_PD_BLUEO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -211,7 +211,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
                 return 0;
             if (!p->cards[it_redcard] && !p->cards[it_redskull])
             {
-                p->message = PD_REDO;
+                p->message = D_Text(TXT_PD_REDO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -224,7 +224,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
             if (!p->cards[it_yellowcard] &&
                 !p->cards[it_yellowskull])
             {
-                p->message = PD_YELLOWO;
+                p->message = D_Text(TXT_PD_YELLOWO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -344,7 +344,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
 
             if (!player->cards[it_bluecard] && !player->cards[it_blueskull])
             {
-                player->message = PD_BLUEK;
+                player->message = D_Text(TXT_PD_BLUEK);
                 S_StartSound(0, sfx_oof);
                 return;
             }
@@ -358,7 +358,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
             if (!player->cards[it_yellowcard] &&
                 !player->cards[it_yellowskull])
             {
-                player->message = PD_YELLOWK;
+                player->message = D_Text(TXT_PD_YELLOWK);
                 S_StartSound(0, sfx_oof);
                 return;
             }
@@ -371,7 +371,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
 
             if (!player->cards[it_redcard] && !player->cards[it_redskull])
             {
-                player->message = PD_REDK;
+                player->message = D_Text(TXT_PD_REDK);
                 S_StartSound(0, sfx_oof);
                 return;
             }

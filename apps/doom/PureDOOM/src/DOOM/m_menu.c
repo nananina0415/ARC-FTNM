@@ -28,6 +28,7 @@
 
 #include "doomdef.h"
 #include "dstrings.h"
+#include "m_misc.h"
 #include "d_main.h"
 #include "i_system.h"
 #include "i_video.h"
@@ -36,6 +37,7 @@
 #include "w_wad.h"
 #include "r_local.h"
 #include "hu_stuff.h"
+#include "f_finale.h"
 #include "g_game.h"
 #include "m_argv.h"
 #include "m_swap.h"
@@ -142,13 +144,13 @@ doom_boolean messageNeedsInput;
 
 void (*messageRoutine)(int response);
 
-doom_char_t gammamsg[5][26] =
+static const doom_text_id_t gammamsg[] =
 {
-    GAMMALVL0,
-    GAMMALVL1,
-    GAMMALVL2,
-    GAMMALVL3,
-    GAMMALVL4
+    TXT_GAMMALVL0,
+    TXT_GAMMALVL1,
+    TXT_GAMMALVL2,
+    TXT_GAMMALVL3,
+    TXT_GAMMALVL4
 };
 
 // we are going to be entering a savegame string
@@ -221,7 +223,7 @@ menu_custom_text_t menu_custom_texts[] =
 
 const int custom_texts_count = sizeof(menu_custom_texts) / sizeof(menu_custom_text_t);
 
-doom_char_t tempstring[80];
+doom_char_t tempstring[160];
 int epi;
 char detailNames[2][9] = { "M_GDHIGH","M_GDLOW" };
 char msgNames[2][9] = { "M_MSGOFF","M_MSGON" };
@@ -410,10 +412,28 @@ menu_t  NewDef =
 //
 // OPTIONS MENU
 //
+#if DOOM_LANGUAGE_COUNT > 1
+static void M_ChangeLanguage(int choice)
+{
+    int step = choice ? 1 : -1;
+    D_SetLanguage((D_LanguageIndex() + step + DOOM_LANGUAGE_COUNT) % DOOM_LANGUAGE_COUNT);
+    if (gamestate == GS_LEVEL)
+    {
+        players[consoleplayer].message = 0;
+        HU_RefreshLanguage();
+    }
+    F_RefreshLanguage();
+    M_SaveDefaults();
+}
+#endif
+
 menuitem_t* OptionsMenu;
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_opt,
+#endif
     messages,
     crosshair_opt,
     always_run_opt,
@@ -427,6 +447,9 @@ enum
 
 menuitem_t OptionsMenuFull[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -450,6 +473,9 @@ menu_t  OptionsDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_mouse,
+#endif
     messages_no_mouse,
     crosshair_opt_no_mouse,
     always_run_opt_no_mouse,
@@ -462,6 +488,9 @@ enum
 
 menuitem_t OptionsMenuNoMouse[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -484,6 +513,9 @@ menu_t  OptionsNoMouseDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_sound,
+#endif
     messages_no_sound,
     crosshair_opt_no_sound,
     always_run_opt_no_sound,
@@ -496,6 +528,9 @@ enum
 
 menuitem_t OptionsMenuNoSound[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -518,6 +553,9 @@ menu_t OptionsNoSoundDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_sound_no_mouse,
+#endif
     messages_no_sound_no_mouse,
     crosshair_opt_no_sound_no_mouse,
     always_run_top_no_sound_no_mouse,
@@ -529,6 +567,9 @@ enum
 
 menuitem_t OptionsMenuNoSoundNoMouse[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -758,29 +799,73 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 //
 static void M_DrawMenuLabel(char* name, int x, int y)
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    if (doom_strcmp(name, "TXT_LANG") == 0)
+    {
+        M_WriteText(x, y, D_Text(TXT_MENU_LANGUAGE));
+        M_WriteText(x + 112, y, D_LanguageName());
+        return;
+    }
+#endif
     if (doom_strcmp(name, "TXT_TITL") == 0)
     {
-        M_WriteText(x, y, DOOM_RETURN_TO_TITLE);
+        M_WriteText(x, y, D_Text(TXT_DOOM_RETURN_TO_TITLE));
         return;
     }
     if (doom_strcmp(name, "M_RDTHIS") == 0)
     {
-        M_WriteText(x, y, DOOM_CONTROLS_TITLE);
+        M_WriteText(x, y, D_Text(TXT_DOOM_CONTROLS_TITLE));
         return;
     }
-#ifdef DOOM_LANGUAGE_KOREAN
+#ifdef DOOM_USE_VGA_SIZE
     static const struct
     {
         const char* name;
-        const doom_char_t* label;
-    } labels[] = { KOREAN_MENU_LABELS };
+        doom_text_id_t label;
+    } labels[] = {
+        {"M_NGAME", TXT_MENU_M_NGAME},
+        {"M_OPTION", TXT_MENU_M_OPTION},
+        {"M_LOADG", TXT_MENU_M_LOADG},
+        {"M_SAVEG", TXT_MENU_M_SAVEG},
+        {"M_QUITG", TXT_MENU_M_QUITG},
+        {"M_EPI1", TXT_MENU_M_EPI1},
+        {"M_EPI2", TXT_MENU_M_EPI2},
+        {"M_EPI3", TXT_MENU_M_EPI3},
+        {"M_EPI4", TXT_MENU_M_EPI4},
+        {"M_JKILL", TXT_MENU_M_JKILL},
+        {"M_ROUGH", TXT_MENU_M_ROUGH},
+        {"M_HURT", TXT_MENU_M_HURT},
+        {"M_ULTRA", TXT_MENU_M_ULTRA},
+        {"M_NMARE", TXT_MENU_M_NMARE},
+        {"M_MESSG", TXT_MENU_M_MESSG},
+        {"TXT_CROS", TXT_MENU_TXT_CROS},
+        {"TXT_ARUN", TXT_MENU_TXT_ARUN},
+        {"M_SCRNSZ", TXT_MENU_M_SCRNSZ},
+        {"TXT_MOPT", TXT_MENU_TXT_MOPT},
+        {"TXT_MMOV", TXT_MENU_TXT_MMOV},
+        {"M_MSENS", TXT_MENU_M_MSENS},
+        {"M_SVOL", TXT_MENU_M_SVOL},
+        {"M_SFXVOL", TXT_MENU_M_SFXVOL},
+        {"M_MUSVOL", TXT_MENU_M_MUSVOL},
+        {"M_NEWG", TXT_MENU_M_NEWG},
+        {"M_SKILL", TXT_MENU_M_SKILL},
+        {"M_EPISOD", TXT_MENU_M_EPISOD},
+        {"M_OPTTTL", TXT_MENU_M_OPTTTL},
+        {"M_MSGON", TXT_MENU_M_MSGON},
+        {"M_MSGOFF", TXT_MENU_M_MSGOFF},
+    };
 
     for (unsigned i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
     {
         if (doom_strcmp(name, labels[i].name) == 0)
         {
-            M_WriteText(x, y, labels[i].label);
-            return;
+            const doom_char_t* label = D_Text(labels[i].label);
+            if (*label)
+            {
+                M_WriteText(x, y, label);
+                return;
+            }
+            break;
         }
     }
 #endif
@@ -818,7 +903,7 @@ void M_ReadSaveStrings(void)
         handle = doom_open(name, "r");
         if (handle == 0)
         {
-            D_CopyText(&savegamestrings[i][0], SAVESTRINGSIZE, EMPTYSTRING);
+            savegamestrings[i][0] = 0;
             DOOM_LoadMenu[i].status = 0;
             continue;
         }
@@ -842,7 +927,8 @@ void M_DrawLoad(void)
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
-        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i, savegamestrings[i]);
+        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i,
+                    DOOM_LoadMenu[i].status ? savegamestrings[i] : D_Text(TXT_EMPTYSTRING));
     }
 }
 
@@ -896,7 +982,7 @@ void M_LoadGame(int choice)
 {
     if (netgame)
     {
-        M_StartMessage(LOADNET, 0, false);
+        M_StartMessage(D_Text(TXT_LOADNET), 0, false);
         return;
     }
 
@@ -916,7 +1002,9 @@ void M_DrawSave(void)
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
-        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i, savegamestrings[i]);
+        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i,
+                    DOOM_LoadMenu[i].status || (saveStringEnter && i == saveSlot)
+                        ? savegamestrings[i] : D_Text(TXT_EMPTYSTRING));
     }
 
     if (saveStringEnter)
@@ -947,17 +1035,6 @@ void M_DoSave(int slot)
 //
 // User wants to save. Start string input for M_Responder
 //
-static int M_IsEmptySlot(const doom_char_t* text)
-{
-    const doom_char_t* label = EMPTYSTRING;
-    while (*text && *text == *label)
-    {
-        ++text;
-        ++label;
-    }
-    return *text == *label;
-}
-
 void M_SaveSelect(int choice)
 {
     // we are going to be intercepting all chars
@@ -965,8 +1042,6 @@ void M_SaveSelect(int choice)
 
     saveSlot = choice;
     D_CopyText(saveOldString, SAVESTRINGSIZE, savegamestrings[choice]);
-    if (M_IsEmptySlot(savegamestrings[choice]))
-        savegamestrings[choice][0] = 0;
     saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);
 }
 
@@ -978,7 +1053,7 @@ void M_SaveGame(int choice)
 {
     if (!usergame)
     {
-        M_StartMessage(SAVEDEAD, 0, false);
+        M_StartMessage(D_Text(TXT_SAVEDEAD), 0, false);
         return;
     }
 
@@ -1022,10 +1097,9 @@ void M_QuickSave(void)
         quickSaveSlot = -2;        // means to pick a slot now
         return;
     }
-    //doom_sprintf(tempstring, QSPROMPT, savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_1);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QSPROMPT_1));
     D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_2);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QSPROMPT_2));
     M_StartMessage(tempstring, M_QuickSaveResponse, true);
 }
 
@@ -1047,19 +1121,18 @@ void M_QuickLoad(void)
 {
     if (netgame)
     {
-        M_StartMessage(QLOADNET, 0, false);
+        M_StartMessage(D_Text(TXT_QLOADNET), 0, false);
         return;
     }
 
     if (quickSaveSlot < 0)
     {
-        M_StartMessage(QSAVESPOT, 0, false);
+        M_StartMessage(D_Text(TXT_QSAVESPOT), 0, false);
         return;
     }
-    //doom_sprintf(tempstring, QLPROMPT, savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_1);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QLPROMPT_1));
     D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_2);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QLPROMPT_2));
     M_StartMessage(tempstring, M_QuickLoadResponse, true);
 }
 
@@ -1111,7 +1184,7 @@ void M_DrawReadThis1(void)
     V_ClearTextBoxes();
 #endif
     doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
-    M_WriteText(24, 10, DOOM_CONTROLS_TITLE);
+    M_WriteText(24, 10, D_Text(TXT_DOOM_CONTROLS_TITLE));
 
     int y = 29;
 #ifdef DOOM_PC_CONTROL_BINDINGS
@@ -1126,14 +1199,14 @@ void M_DrawReadThis1(void)
         int key;
         int second_key;
     } bindings[] = {
-        {DOOM_CONTROL_MOVE, key_up, key_down},
-        {DOOM_CONTROL_TURN, key_left, key_right},
-        {DOOM_CONTROL_STRAFE, key_strafeleft, key_straferight},
-        {DOOM_CONTROL_FIRE, key_fire, 0},
-        {DOOM_CONTROL_USE, key_use, 0},
-        {DOOM_CONTROL_RUN, key_speed, 0},
+        {D_Text(TXT_DOOM_CONTROL_MOVE), key_up, key_down},
+        {D_Text(TXT_DOOM_CONTROL_TURN), key_left, key_right},
+        {D_Text(TXT_DOOM_CONTROL_STRAFE), key_strafeleft, key_straferight},
+        {D_Text(TXT_DOOM_CONTROL_FIRE), key_fire, 0},
+        {D_Text(TXT_DOOM_CONTROL_USE), key_use, 0},
+        {D_Text(TXT_DOOM_CONTROL_RUN), key_speed, 0},
 #ifdef DOOM_WEAPON_CYCLE
-        {DOOM_CONTROL_WEAPON, key_prevweapon, key_nextweapon},
+        {D_Text(TXT_DOOM_CONTROL_WEAPON), key_prevweapon, key_nextweapon},
 #endif
     };
     for (unsigned i = 0; i < sizeof(bindings) / sizeof(bindings[0]); ++i, y += 12)
@@ -1249,7 +1322,7 @@ void M_NewGame(int choice)
 {
     if (netgame && !demoplayback)
     {
-        M_StartMessage(NEWGAME, 0, false);
+        M_StartMessage(D_Text(TXT_NEWGAME), 0, false);
         return;
     }
 
@@ -1281,7 +1354,7 @@ void M_ChooseSkill(int choice)
 {
     if (choice == nightmare)
     {
-        M_StartMessage(NIGHTMARE, M_VerifyNightmare, true);
+        M_StartMessage(D_Text(TXT_NIGHTMARE), M_VerifyNightmare, true);
         return;
     }
 
@@ -1294,7 +1367,7 @@ void M_Episode(int choice)
     if ((gamemode == shareware)
         && choice)
     {
-        M_StartMessage(SWSTRING, 0, false);
+        M_StartMessage(D_Text(TXT_SWSTRING), 0, false);
         M_SetupNextMenu(&ReadDef);
         return;
     }
@@ -1363,9 +1436,9 @@ void M_ChangeMessages(int choice)
     showMessages = 1 - showMessages;
 
     if (!showMessages)
-        players[consoleplayer].message = MSGOFF;
+        players[consoleplayer].message = D_Text(TXT_MSGOFF);
     else
-        players[consoleplayer].message = MSGON;
+        players[consoleplayer].message = D_Text(TXT_MSGON);
 
     message_dontfuckwithme = true;
 }
@@ -1383,9 +1456,9 @@ void M_ChangeCrosshair(int choice)
     crosshair = 1 - crosshair;
 
     if (!crosshair)
-        players[consoleplayer].message = CROSSOFF;
+        players[consoleplayer].message = D_Text(TXT_CROSSOFF);
     else
-        players[consoleplayer].message = CROSSON;
+        players[consoleplayer].message = D_Text(TXT_CROSSON);
 
     message_dontfuckwithme = true;
 }
@@ -1403,9 +1476,9 @@ void M_ChangeAlwaysRun(int choice)
     always_run = 1 - always_run;
 
     if (!always_run)
-        players[consoleplayer].message = ALWAYSRUNOFF;
+        players[consoleplayer].message = D_Text(TXT_ALWAYSRUNOFF);
     else
-        players[consoleplayer].message = ALWAYSRUNON;
+        players[consoleplayer].message = D_Text(TXT_ALWAYSRUNON);
 
     message_dontfuckwithme = true;
 }
@@ -1436,11 +1509,11 @@ void M_EndGame(int choice)
 
     if (netgame)
     {
-        M_StartMessage(NETEND, 0, false);
+        M_StartMessage(D_Text(TXT_NETEND), 0, false);
         return;
     }
 
-    M_StartMessage(ENDGAME, M_EndGameResponse, true);
+    M_StartMessage(D_Text(TXT_ENDGAME), M_EndGameResponse, true);
 }
 
 
@@ -1482,21 +1555,10 @@ void M_QuitResponse(int ch)
 
 void M_QuitDOOM(int choice)
 {
-    // We pick index 0 which is language sensitive,
-    //  or one at random, between 1 and maximum number.
-    if (language != english)
-    {
-        //doom_sprintf(endstring, "%s\n\n"DOSY, endmsg[0]);
-        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[0]);
-        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
-    }
-    else
-    {
-        //doom_sprintf(endstring, "%s\n\n" DOSY, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
-    }
-
+    int message = language != english ? 0 : gametic % (NUM_QUITMESSAGES - 2) + 1;
+    D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), D_Text(endmsg[message]));
+    D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), DOOM_TEXT("\n\n"));
+    D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), D_Text(TXT_DOSY));
     M_StartMessage(endstring, M_QuitResponse, true);
 }
 
@@ -1969,7 +2031,7 @@ doom_boolean M_Responder(event_t* ev)
                 usegamma++;
                 if (usegamma > 4)
                     usegamma = 0;
-                players[consoleplayer].message = gammamsg[usegamma];
+                players[consoleplayer].message = D_Text(gammamsg[usegamma]);
                 I_SetPalette(W_CacheLumpName("PLAYPAL", PU_CACHE));
                 return true;
 

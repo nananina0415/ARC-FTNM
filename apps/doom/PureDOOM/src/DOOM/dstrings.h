@@ -27,18 +27,39 @@
 #include "DOOM.h"
 
 
-// All important printed strings.
-// Language selection (message strings).
-// Use -DFRENCH etc.
-
-#if defined(FRENCH) && !defined(DOOM_LANGUAGE_KOREAN)
-// 단일 헤더 생성기는 아래 공백 두 칸으로 프랑스어 헤더를 의존성 목록에서 제외한다.
-#include  "d_french.h"
+#ifdef DOOM_CONFIGURED_LANGUAGES
+#include <doom_language_data.h>
+#else
+#include "doom_language_data.h"
 #endif
-#include "l_english.h"
-#include "l_korean.h"
-#include "l_controls.h"
+#include "control_text.h"
 
+const doom_char_t* D_Text(doom_text_id_t id);
+int D_LanguageIndex(void);
+const doom_char_t* D_LanguageName(void);
+void D_SetLanguage(int index);
+void D_LoadLanguage(void);
+
+extern char* doom_language_config;
+
+/* 콘솔, 채팅 전송, 저장 파일의 바이트 문자열은 표시 문구에서 분리한다. */
+#define D_DEVSTR "Development mode ON.\n"
+#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
+#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
+#define HUSTR_CHATMACRO2 "I'm OK."
+#define HUSTR_CHATMACRO3 "I'm not looking too good!"
+#define HUSTR_CHATMACRO4 "Help!"
+#define HUSTR_CHATMACRO5 "You suck!"
+#define HUSTR_CHATMACRO6 "Next time, scumbag..."
+#define HUSTR_CHATMACRO7 "Come here!"
+#define HUSTR_CHATMACRO8 "I'll take care of it."
+#define HUSTR_CHATMACRO9 "Yes"
+#define HUSTR_CHATMACRO0 "No"
+#define HUSTR_KEYGREEN  'g'
+#define HUSTR_KEYINDIGO 'i'
+#define HUSTR_KEYBROWN  'b'
+#define HUSTR_KEYRED    'r'
+#define NET_SAVE_DESCRIPTION "NET GAME"
 
 // Misc. other strings.
 #define SAVEGAMENAME "doomsav"
@@ -57,7 +78,7 @@
 #define NUM_QUITMESSAGES   22
 
 
-extern const doom_char_t* endmsg[];
+extern const doom_text_id_t endmsg[];
 
 
 #endif

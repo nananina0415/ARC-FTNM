@@ -765,10 +765,10 @@ void G_Ticker(void)
                 && !(gametic & 31) && ((gametic >> 5) & 3) == i)
             {
                 static doom_char_t turbomessage[80];
-                extern const doom_char_t* player_names[4];
+                extern const doom_text_id_t player_names[4];
                 //doom_sprintf(turbomessage, "%s is turbo!", player_names[i]);
-                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), player_names[i]);
-                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), HUSTR_PLAYER_TURBO_SUFFIX);
+                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), D_Text(player_names[i]));
+                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), D_Text(TXT_HUSTR_PLAYER_TURBO_SUFFIX));
                 players[consoleplayer].message = turbomessage;
             }
 
@@ -1391,7 +1391,7 @@ void G_DoSaveGame(void)
     gameaction = ga_nothing;
     savedescription[0] = 0;
 
-    players[consoleplayer].message = GGSAVED;
+    players[consoleplayer].message = D_Text(TXT_GGSAVED);
 
     // draw the pattern into the back screen
     R_FillBackScreen();

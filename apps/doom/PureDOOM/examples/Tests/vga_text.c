@@ -1,6 +1,6 @@
 #if defined(DOOM_EXAMPLE_USE_SINGLE_HEADER)
 #define DOOM_IMPLEMENTATION
-#include "../../PureDOOM.h"
+#include "PureDOOM.h"
 #else
 #include "DOOM/DOOM.h"
 #include "DOOM/doomdef.h"
@@ -42,7 +42,7 @@ int main(int argc, char** argv)
     doom_init(argc, argv, 0);
     gameepisode = gamemap = 1;
     HU_Start();
-    players[consoleplayer].message = GOTARMOR;
+    players[consoleplayer].message = D_Text(TXT_GOTARMOR);
     HU_Ticker();
     HU_Drawer();
     snapshot("hud.raw");
@@ -66,12 +66,12 @@ int main(int argc, char** argv)
     if (strcmp(savedescription, "ASCII SAVE") != 0)
         return EXIT_FAILURE;
 
-    M_StartMessage(LOADNET, 0, false);
+    M_StartMessage(D_Text(TXT_LOADNET), 0, false);
     M_Drawer();
     snapshot("menu.raw");
 
     finaleflat = "FLOOR4_8";
-    finaletext = E1TEXT;
+    finaletext = D_Text(TXT_E1TEXT);
     finalecount = 100;
     F_TextWrite();
     snapshot("ending.raw");

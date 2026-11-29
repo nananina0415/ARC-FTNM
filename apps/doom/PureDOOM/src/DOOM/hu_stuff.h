@@ -50,6 +50,7 @@
 //
 
 void HU_Init(void);
+void HU_RefreshLanguage(void);
 void HU_Start(void);
 doom_boolean HU_Responder(event_t* ev);
 void HU_Ticker(void);

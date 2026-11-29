@@ -1,9 +1,21 @@
 # This scripts generates single header doom.
 
 
+import argparse
 import glob
 import re
 import os
+from pathlib import Path
+
+from gen_languages import generate_language_data
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--languages", default="english")
+parser.add_argument("--output", type=Path, default=Path("../PureDOOM.h"))
+args = parser.parse_args()
+source = Path("../src/DOOM")
+language_data = generate_language_data(source, source / "control_text.h", args.languages)
 
 
 files = []
@@ -14,8 +26,11 @@ final:str = ""
 
 class File:
     def __init__(self, filename) -> None:
-        with open(filename, "r", encoding="utf-8") as file:
-            self.content = file.read()
+        if Path(filename).name == "doom_language_data.h":
+            self.content = language_data
+        else:
+            with open(filename, "r", encoding="utf-8") as file:
+                self.content = file.read()
         
         # Find headers
         self.headers = re.findall(r'#include \"(\w+\.h)\"', self.content)
@@ -49,11 +64,10 @@ class File:
 
 # Collect headers
 headers = glob.glob(r'../src/DOOM/*.h')
-# 언어 매크로를 게임 헤더보다 먼저 배치한다.
-headers.sort(key=lambda path: (os.path.basename(path) != "l_english.h", path))
+headers.sort()
 for header in headers:
-    if header.endswith("DOOM.h") or header.endswith("d_french.h"):
-        continue # We'll do that one manually later, and first
+    if Path(header).name in {"DOOM.h", "d_french.h"} or Path(header).name.startswith("l_"):
+        continue
     files.append(File(header))
 
 # Collect code files
@@ -100,5 +114,6 @@ for file in code_files:
 final += "\n#endif // DOOM_IMPLEMENTATION\n"
 
 # Output single header
-with open("../PureDOOM.h", "w", encoding="utf-8") as file:
+args.output.parent.mkdir(parents=True, exist_ok=True)
+with args.output.open("w", encoding="utf-8") as file:
     file.write(final)

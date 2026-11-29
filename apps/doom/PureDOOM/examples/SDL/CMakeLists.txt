@@ -43,6 +43,7 @@ source_group("DOOM" FILES ${dpsdl_doom_src_files})
 
 # Executable
 add_executable(${PROJECT_NAME} ${dpsdl_src_files} ${dpsdl_doom_src_files})
+set_target_properties(${PROJECT_NAME} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
 
 # Work dir
 set_property(TARGET ${PROJECT_NAME} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../")

@@ -342,7 +342,7 @@ void GetPackets(void)
                 continue;
             nodeingame[netnode] = false;
             playeringame[netconsole] = false;
-            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), NETMSG_PLAYER_LEFT);
+            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), D_Text(TXT_NETMSG_PLAYER_LEFT));
             exitmsg[7] += netconsole;
             players[consoleplayer].message = exitmsg;
             if (demorecording)

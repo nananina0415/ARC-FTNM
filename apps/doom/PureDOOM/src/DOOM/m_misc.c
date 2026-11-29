@@ -185,6 +185,7 @@ default_t defaults[] =
     {"snd_channels",&numChannels, 3},
 
     {"usegamma",&usegamma, 0},
+    {"language", 0, STRING_VALUE, 0, 0, &doom_language_config, ""},
 
     {"chatmacro0", 0, STRING_VALUE, 0, 0, &chat_macros[0], HUSTR_CHATMACRO0 },
     {"chatmacro1", 0, STRING_VALUE, 0, 0, &chat_macros[1], HUSTR_CHATMACRO1 },
@@ -453,10 +454,10 @@ void M_LoadDefaults(void)
                 for (i = 0; i < numdefaults; i++)
                     if (!doom_strcmp(def, defaults[i].name))
                     {
-                        if (!isstring)
-                            *defaults[i].location = parm;
-                        else
+                        if (isstring && defaults[i].text_location)
                             *defaults[i].text_location = newstring;
+                        else if (!isstring && defaults[i].location)
+                            *defaults[i].location = parm;
                         break;
                     }
             }
@@ -555,5 +556,5 @@ void M_ScreenShot(void)
                  SCREENWIDTH, SCREENHEIGHT,
                  W_CacheLumpName("PLAYPAL", PU_CACHE));
 
-    players[consoleplayer].message = HUSTR_SCREENSHOT_TAKEN;
+    players[consoleplayer].message = D_Text(TXT_HUSTR_SCREENSHOT_TAKEN);
 }

@@ -234,7 +234,7 @@
  // Height, in lines. 
 #define ST_OUTHEIGHT 1
 
-#define ST_MAPWIDTH (D_TextUnits(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
+#define ST_MAPWIDTH (D_TextUnits(D_Text(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)])))
 
 #define ST_MAPTITLEX (SCREENWIDTH - ST_MAPWIDTH * ST_CHATFONTWIDTH)
 
@@ -374,7 +374,7 @@ cheatseq_t cheat_clev = { cheat_clev_seq, 0 };
 cheatseq_t cheat_mypos = { cheat_mypos_seq, 0 };
 
 
-extern const doom_char_t* mapnames[];
+extern const doom_text_id_t mapnames[];
 extern int doom_flags;
 
 
@@ -441,10 +441,10 @@ doom_boolean ST_Responder(event_t* ev)
                         plyr->mo->health = 100;
 
                     plyr->health = 100;
-                    plyr->message = STSTR_DQDON;
+                    plyr->message = D_Text(TXT_STSTR_DQDON);
                 }
                 else
-                    plyr->message = STSTR_DQDOFF;
+                    plyr->message = D_Text(TXT_STSTR_DQDOFF);
             }
             // 'fa' cheat for killer fucking arsenal
             else if (cht_CheckCheat(&cheat_ammonokey, ev->data1))
@@ -458,7 +458,7 @@ doom_boolean ST_Responder(event_t* ev)
                 for (i = 0; i < NUMAMMO; i++)
                     plyr->ammo[i] = plyr->maxammo[i];
 
-                plyr->message = STSTR_FAADDED;
+                plyr->message = D_Text(TXT_STSTR_FAADDED);
             }
             // 'kfa' cheat for key full ammo
             else if (cht_CheckCheat(&cheat_ammo, ev->data1))
@@ -475,7 +475,7 @@ doom_boolean ST_Responder(event_t* ev)
                 for (i = 0; i < NUMCARDS; i++)
                     plyr->cards[i] = true;
 
-                plyr->message = STSTR_KFAADDED;
+                plyr->message = D_Text(TXT_STSTR_KFAADDED);
             }
             // 'mus' cheat for changing music
             else if (cht_CheckCheat(&cheat_mus, ev->data1))
@@ -483,7 +483,7 @@ doom_boolean ST_Responder(event_t* ev)
                 char buf[3];
                 int musnum;
 
-                plyr->message = STSTR_MUS;
+                plyr->message = D_Text(TXT_STSTR_MUS);
                 cht_GetParam(&cheat_mus, buf);
 
                 if (gamemode == commercial)
@@ -491,7 +491,7 @@ doom_boolean ST_Responder(event_t* ev)
                     musnum = mus_runnin + (buf[0] - '0') * 10 + buf[1] - '0' - 1;
 
                     if (((buf[0] - '0') * 10 + buf[1] - '0') > 35)
-                        plyr->message = STSTR_NOMUS;
+                        plyr->message = D_Text(TXT_STSTR_NOMUS);
                     else
                         S_ChangeMusic(musnum, 1);
                 }
@@ -500,7 +500,7 @@ doom_boolean ST_Responder(event_t* ev)
                     musnum = mus_e1m1 + (buf[0] - '1') * 9 + (buf[1] - '1');
 
                     if (((buf[0] - '1') * 9 + buf[1] - '1') > 31)
-                        plyr->message = STSTR_NOMUS;
+                        plyr->message = D_Text(TXT_STSTR_NOMUS);
                     else
                         S_ChangeMusic(musnum, 1);
                 }
@@ -513,9 +513,9 @@ doom_boolean ST_Responder(event_t* ev)
                 plyr->cheats ^= CF_NOCLIP;
 
                 if (plyr->cheats & CF_NOCLIP)
-                    plyr->message = STSTR_NCON;
+                    plyr->message = D_Text(TXT_STSTR_NCON);
                 else
-                    plyr->message = STSTR_NCOFF;
+                    plyr->message = D_Text(TXT_STSTR_NCOFF);
             }
             // 'behold?' power-up cheats
             for (i = 0; i < 6; i++)
@@ -529,21 +529,21 @@ doom_boolean ST_Responder(event_t* ev)
                     else
                         plyr->powers[i] = 0;
 
-                    plyr->message = STSTR_BEHOLDX;
+                    plyr->message = D_Text(TXT_STSTR_BEHOLDX);
                 }
             }
 
             // 'behold' power-up menu
             if (cht_CheckCheat(&cheat_powerup[6], ev->data1))
             {
-                plyr->message = STSTR_BEHOLD;
+                plyr->message = D_Text(TXT_STSTR_BEHOLD);
             }
             // 'choppers' invulnerability & chainsaw
             else if (cht_CheckCheat(&cheat_choppers, ev->data1))
             {
                 plyr->weaponowned[wp_chainsaw] = true;
                 plyr->powers[pw_invulnerability] = true;
-                plyr->message = STSTR_CHOPPERS;
+                plyr->message = D_Text(TXT_STSTR_CHOPPERS);
             }
             // 'mypos' for player position
             else if (cht_CheckCheat(&cheat_mypos, ev->data1))
@@ -609,7 +609,7 @@ doom_boolean ST_Responder(event_t* ev)
                 return false;
 
             // So be it.
-            plyr->message = STSTR_CLEV;
+            plyr->message = D_Text(TXT_STSTR_CLEV);
             G_DeferedInitNew(gameskill, epsd, map);
         }
     }

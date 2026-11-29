@@ -20,21 +20,51 @@
 //
 //-----------------------------------------------------------------------------
 
-#if !defined(L_ENGLISH_H) && !defined(DOOM_LANGUAGE_KOREAN)
+#ifndef L_ENGLISH_H
 #define L_ENGLISH_H
 
-#ifndef __D_FRENCH__
+#define LANGUAGE_NAME DOOM_TEXT("English")
+
 
 
 //
 // Printed strings for translation
 //
 
+#define MENU_M_NGAME DOOM_TEXT("New Game")
+#define MENU_M_OPTION DOOM_TEXT("Settings")
+#define MENU_M_LOADG DOOM_TEXT("Load Game")
+#define MENU_M_SAVEG DOOM_TEXT("Save Game")
+#define MENU_M_QUITG DOOM_TEXT("Quit Game")
+#define MENU_M_EPI1 DOOM_TEXT("Knee-Deep in the Dead")
+#define MENU_M_EPI2 DOOM_TEXT("The Shores of Hell")
+#define MENU_M_EPI3 DOOM_TEXT("Inferno")
+#define MENU_M_EPI4 DOOM_TEXT("Thy Flesh Consumed")
+#define MENU_M_JKILL DOOM_TEXT("I'm Too Young to Die")
+#define MENU_M_ROUGH DOOM_TEXT("Hey, Not Too Rough")
+#define MENU_M_HURT DOOM_TEXT("Hurt Me Plenty")
+#define MENU_M_ULTRA DOOM_TEXT("Ultra-Violence")
+#define MENU_M_NMARE DOOM_TEXT("Nightmare!")
+#define MENU_M_MESSG DOOM_TEXT("Messages")
+#define MENU_TXT_CROS DOOM_TEXT("Crosshair")
+#define MENU_TXT_ARUN DOOM_TEXT("Always Run")
+#define MENU_M_SCRNSZ DOOM_TEXT("Screen Size")
+#define MENU_TXT_MOPT DOOM_TEXT("Mouse Settings")
+#define MENU_TXT_MMOV DOOM_TEXT("Mouse Move")
+#define MENU_M_MSENS DOOM_TEXT("Mouse Sensitivity")
+#define MENU_M_SVOL DOOM_TEXT("Sound Volume")
+#define MENU_M_SFXVOL DOOM_TEXT("Sound Effects Volume")
+#define MENU_M_MUSVOL DOOM_TEXT("Music Volume")
+#define MENU_M_NEWG DOOM_TEXT("New Game")
+#define MENU_M_SKILL DOOM_TEXT("Choose Difficulty")
+#define MENU_M_EPISOD DOOM_TEXT("Choose Episode")
+#define MENU_M_OPTTTL DOOM_TEXT("Settings")
+#define MENU_M_MSGON DOOM_TEXT("On")
+#define MENU_M_MSGOFF DOOM_TEXT("Off")
+
 //
 // D_Main.C
 //
-#define D_DEVSTR "Development mode ON.\n"
-#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
 
 //
 //        M_Menu.C
@@ -49,7 +79,7 @@
 
 #define QSPROMPT_1 DOOM_TEXT("quicksave over your game named\n\n'")
 #define QSPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
-#define QLPROMPT_1 DOOM_TEXT("do you want to quickload the game named\n\n'%s")
+#define QLPROMPT_1 DOOM_TEXT("do you want to quickload the game named\n\n'")
 #define QLPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
 
 #define NEWGAME \
@@ -296,16 +326,6 @@ DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
 #define THUSTR_31 DOOM_TEXT("level 31: pharaoh")
 #define THUSTR_32 DOOM_TEXT("level 32: caribbean")
 
-#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
-#define HUSTR_CHATMACRO2 "I'm OK."
-#define HUSTR_CHATMACRO3 "I'm not looking too good!"
-#define HUSTR_CHATMACRO4 "Help!"
-#define HUSTR_CHATMACRO5 "You suck!"
-#define HUSTR_CHATMACRO6 "Next time, scumbag..."
-#define HUSTR_CHATMACRO7 "Come here!"
-#define HUSTR_CHATMACRO8 "I'll take care of it."
-#define HUSTR_CHATMACRO9 "Yes"
-#define HUSTR_CHATMACRO0 "No"
 
 #define HUSTR_TALKTOSELF1 DOOM_TEXT("You mumble to yourself")
 #define HUSTR_TALKTOSELF2 DOOM_TEXT("Who's there?")
@@ -323,10 +343,6 @@ DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
 #define HUSTR_PLRBROWN  DOOM_TEXT("Brown: ")
 #define HUSTR_PLRRED    DOOM_TEXT("Red: ")
 
-#define HUSTR_KEYGREEN  'g'
-#define HUSTR_KEYINDIGO 'i'
-#define HUSTR_KEYBROWN  'b'
-#define HUSTR_KEYRED    'r'
 
 //
 // AM_map.C
@@ -688,8 +704,6 @@ DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 #define CC_CYBER    DOOM_TEXT("THE CYBERDEMON")
 #define CC_HERO     DOOM_TEXT("OUR HERO")
 
-#endif
-
 /* 원격 플레이어가 접속을 종료했을 때 표시하는 HUD 알림입니다. 플레이어 번호는 바이트 오프셋 7에 있습니다. */
 #define NETMSG_PLAYER_LEFT DOOM_TEXT("Player 1 left the game")
 
@@ -697,7 +711,6 @@ DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 #define HUSTR_PLAYER_TURBO_SUFFIX DOOM_TEXT(" is turbo!")
 
 /* 이름이 지정되지 않은 네트워크 게임 저장에 쓰는 기본 설명입니다. */
-#define NET_SAVE_DESCRIPTION "NET GAME"
 
 /* 기본 레벨 이름 목록의 추가 에피소드 슬롯에 쓰는 자동 지도 임시 제목입니다. */
 #define HUSTR_NEWLEVEL DOOM_TEXT("NEWLEVEL")
@@ -767,6 +780,10 @@ DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 
 /* 떠나는 플레이어를 겁쟁이라고 욕하는 종료 확인 문구입니다. */
 #define QUITMSG_VULGAR_CHALLENGE DOOM_TEXT("suck it down, asshole!\nyou're a fucking wimp!")
+
+#define QUITMSG_STILL_SPENDING DOOM_TEXT("don't quit now! we're \nstill spending your money!")
+#define QUITMSG_INTERNAL DOOM_TEXT("THIS IS NO MESSAGE!\nPage intentionally left blank.")
+#define MENU_LANGUAGE DOOM_TEXT("Language")
 
 #endif
 

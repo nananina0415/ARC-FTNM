@@ -1,0 +1,70 @@
+#ifndef DOOM_CONTROL_TEXT_H
+#define DOOM_CONTROL_TEXT_H
+
+#define DOOM_PC_CONTROL_BINDINGS
+
+#define DOOM_CONTROLS_ROWS \
+    {D_Text(TXT_CONTROL_ROW_1), 0}, \
+    {D_Text(TXT_CONTROL_ROW_2), 0}, \
+    {D_Text(TXT_CONTROL_ROW_3), 0}, \
+    {D_Text(TXT_CONTROL_ROW_4), 0}, \
+    {D_Text(TXT_CONTROL_ROW_5), 0}
+
+#endif
+
+#ifdef DOOM_CONTROL
+DOOM_CONTROL(korean, PRESSKEY, "아무 키나 누르세요.")
+DOOM_CONTROL(korean, PRESSYN, "Y: 확인  N: 취소")
+DOOM_CONTROL(korean, DOSY, "Y: 종료  N: 취소")
+DOOM_CONTROL(korean, DOOM_TITLE_PROMPT, "메뉴를 열려면 Esc를 누르세요.")
+DOOM_CONTROL(korean, DOOM_RETURN_TO_TITLE, "타이틀로 돌아가기")
+DOOM_CONTROL(korean, DOOM_CONTROLS_TITLE, "조작법")
+DOOM_CONTROL(korean, DOOM_CONTROL_MOVE, "전진 / 후진")
+DOOM_CONTROL(korean, DOOM_CONTROL_TURN, "좌회전 / 우회전")
+DOOM_CONTROL(korean, DOOM_CONTROL_STRAFE, "좌우 이동")
+DOOM_CONTROL(korean, DOOM_CONTROL_FIRE, "발사")
+DOOM_CONTROL(korean, DOOM_CONTROL_USE, "문 열기 / 스위치 사용")
+DOOM_CONTROL(korean, DOOM_CONTROL_RUN, "달리기")
+DOOM_CONTROL(korean, DOOM_CONTROL_WEAPON, "이전 / 다음 무기")
+DOOM_CONTROL(korean, CONTROL_ROW_1, "마우스: 조준 및 발사")
+DOOM_CONTROL(korean, CONTROL_ROW_2, "1~7: 무기 선택  Tab: 지도")
+DOOM_CONTROL(korean, CONTROL_ROW_3, "Esc: 메뉴 열기 / 닫기")
+DOOM_CONTROL(korean, CONTROL_ROW_4, "Enter: 선택  Backspace: 뒤로")
+DOOM_CONTROL(korean, CONTROL_ROW_5, "Y: 확인  N: 취소")
+DOOM_CONTROL(french, PRESSKEY, "APPUYEZ SUR UNE TOUCHE.")
+DOOM_CONTROL(french, PRESSYN, "Y : OUI  N : NON")
+DOOM_CONTROL(french, DOSY, "Y : QUITTER  N : ANNULER")
+DOOM_CONTROL(french, DOOM_RETURN_TO_TITLE, "RETOUR AU TITRE")
+DOOM_CONTROL(french, DOOM_CONTROLS_TITLE, "COMMANDES")
+DOOM_CONTROL(french, DOOM_CONTROL_MOVE, "AVANCER / RECULER")
+DOOM_CONTROL(french, DOOM_CONTROL_TURN, "TOURNER")
+DOOM_CONTROL(french, DOOM_CONTROL_STRAFE, "PAS DE COTE")
+DOOM_CONTROL(french, DOOM_CONTROL_FIRE, "TIRER")
+DOOM_CONTROL(french, DOOM_CONTROL_USE, "OUVRIR / ACTIVER")
+DOOM_CONTROL(french, DOOM_CONTROL_RUN, "COURIR")
+DOOM_CONTROL(french, DOOM_CONTROL_WEAPON, "ARME PRECEDENTE / SUIVANTE")
+DOOM_CONTROL(french, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(french, CONTROL_ROW_1, "SOURIS : VISER ET TIRER")
+DOOM_CONTROL(french, CONTROL_ROW_2, "1-7 : ARMES  TAB : CARTE")
+DOOM_CONTROL(french, CONTROL_ROW_3, "ESC : OUVRIR / FERMER LE MENU")
+DOOM_CONTROL(french, CONTROL_ROW_4, "ENTER : CHOISIR  BACKSPACE : RETOUR")
+DOOM_CONTROL(french, CONTROL_ROW_5, "Y : OUI  N : NON")
+DOOM_CONTROL(english, PRESSKEY, "press a key.")
+DOOM_CONTROL(english, PRESSYN, "press y or n.")
+DOOM_CONTROL(english, DOSY, "(press y to quit)")
+DOOM_CONTROL(english, DOOM_RETURN_TO_TITLE, "RETURN TO TITLE")
+DOOM_CONTROL(english, DOOM_CONTROLS_TITLE, "CONTROLS")
+DOOM_CONTROL(english, DOOM_CONTROL_MOVE, "Move forward / back")
+DOOM_CONTROL(english, DOOM_CONTROL_TURN, "Turn left / right")
+DOOM_CONTROL(english, DOOM_CONTROL_STRAFE, "Strafe left / right")
+DOOM_CONTROL(english, DOOM_CONTROL_FIRE, "Fire")
+DOOM_CONTROL(english, DOOM_CONTROL_USE, "Open doors / use switches")
+DOOM_CONTROL(english, DOOM_CONTROL_RUN, "Run")
+DOOM_CONTROL(english, DOOM_CONTROL_WEAPON, "Previous / next weapon")
+DOOM_CONTROL(english, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(english, CONTROL_ROW_1, "Mouse: aim and fire")
+DOOM_CONTROL(english, CONTROL_ROW_2, "1-7: weapons  Tab: map")
+DOOM_CONTROL(english, CONTROL_ROW_3, "Esc: open / close menu")
+DOOM_CONTROL(english, CONTROL_ROW_4, "Enter: select  Backspace: back")
+DOOM_CONTROL(english, CONTROL_ROW_5, "Y: confirm  N: cancel")
+#endif

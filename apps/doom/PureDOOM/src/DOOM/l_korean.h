@@ -19,46 +19,43 @@
 //
 //-----------------------------------------------------------------------------
 
-#if !defined(L_KOREAN_H) && defined(DOOM_LANGUAGE_KOREAN)
+#ifndef L_KOREAN_H
 #define L_KOREAN_H
 
-#ifndef DOOM_USE_VGA_SIZE
-#error "DOOM_LANGUAGE_KOREAN requires DOOM_USE_VGA_SIZE"
-#endif
+#define LANGUAGE_NAME DOOM_TEXT("한국어")
+
 
 //
-#define KOREAN_MENU_LABELS \
-    {"M_NGAME", DOOM_TEXT("새 게임")}, \
-    {"M_OPTION", DOOM_TEXT("설정")}, \
-    {"M_LOADG", DOOM_TEXT("불러오기")}, \
-    {"M_SAVEG", DOOM_TEXT("저장하기")}, \
-    {"M_QUITG", DOOM_TEXT("게임 종료")}, \
-    {"M_EPI1", DOOM_TEXT("죽은 자들의 무릎까지")}, \
-    {"M_EPI2", DOOM_TEXT("지옥의 해안")}, \
-    {"M_EPI3", DOOM_TEXT("불지옥")}, \
-    {"M_EPI4", DOOM_TEXT("그대의 육체를 삼키리라")}, \
-    {"M_JKILL", DOOM_TEXT("살살 해 주세요")}, \
-    {"M_ROUGH", DOOM_TEXT("봐주지 마세요")}, \
-    {"M_HURT", DOOM_TEXT("아프게 해 주세요")}, \
-    {"M_ULTRA", DOOM_TEXT("극한의 폭력")}, \
-    {"M_NMARE", DOOM_TEXT("악몽")}, \
-    {"M_MESSG", DOOM_TEXT("메시지")}, \
-    {"TXT_CROS", DOOM_TEXT("조준점")}, \
-    {"TXT_ARUN", DOOM_TEXT("항상 달리기")}, \
-    {"M_SCRNSZ", DOOM_TEXT("화면 크기")}, \
-    {"TXT_MOPT", DOOM_TEXT("마우스 설정")}, \
-    {"TXT_MMOV", DOOM_TEXT("마우스로 이동")}, \
-    {"M_MSENS", DOOM_TEXT("마우스 감도")}, \
-    {"M_SVOL", DOOM_TEXT("음량 설정")}, \
-    {"M_SFXVOL", DOOM_TEXT("효과음 음량")}, \
-    {"M_MUSVOL", DOOM_TEXT("음악 음량")}, \
-    {"M_NEWG", DOOM_TEXT("새 게임")}, \
-    {"M_SKILL", DOOM_TEXT("난이도 선택")}, \
-    {"M_EPISOD", DOOM_TEXT("에피소드 선택")}, \
-    {"M_OPTTTL", DOOM_TEXT("설정")}, \
-    {"M_MSGON", DOOM_TEXT("켬")}, \
-    {"M_MSGOFF", DOOM_TEXT("끔")},
-
+#define MENU_M_NGAME DOOM_TEXT("새 게임")
+#define MENU_M_OPTION DOOM_TEXT("설정")
+#define MENU_M_LOADG DOOM_TEXT("불러오기")
+#define MENU_M_SAVEG DOOM_TEXT("저장하기")
+#define MENU_M_QUITG DOOM_TEXT("게임 종료")
+#define MENU_M_EPI1 DOOM_TEXT("죽은 자들의 무릎까지")
+#define MENU_M_EPI2 DOOM_TEXT("지옥의 해안")
+#define MENU_M_EPI3 DOOM_TEXT("불지옥")
+#define MENU_M_EPI4 DOOM_TEXT("그대의 육체를 삼키리라")
+#define MENU_M_JKILL DOOM_TEXT("살살 해 주세요")
+#define MENU_M_ROUGH DOOM_TEXT("봐주지 마세요")
+#define MENU_M_HURT DOOM_TEXT("아프게 해 주세요")
+#define MENU_M_ULTRA DOOM_TEXT("극한의 폭력")
+#define MENU_M_NMARE DOOM_TEXT("악몽")
+#define MENU_M_MESSG DOOM_TEXT("메시지")
+#define MENU_TXT_CROS DOOM_TEXT("조준점")
+#define MENU_TXT_ARUN DOOM_TEXT("항상 달리기")
+#define MENU_M_SCRNSZ DOOM_TEXT("화면 크기")
+#define MENU_TXT_MOPT DOOM_TEXT("마우스 설정")
+#define MENU_TXT_MMOV DOOM_TEXT("마우스로 이동")
+#define MENU_M_MSENS DOOM_TEXT("마우스 감도")
+#define MENU_M_SVOL DOOM_TEXT("음량 설정")
+#define MENU_M_SFXVOL DOOM_TEXT("효과음 음량")
+#define MENU_M_MUSVOL DOOM_TEXT("음악 음량")
+#define MENU_M_NEWG DOOM_TEXT("새 게임")
+#define MENU_M_SKILL DOOM_TEXT("난이도 선택")
+#define MENU_M_EPISOD DOOM_TEXT("에피소드 선택")
+#define MENU_M_OPTTTL DOOM_TEXT("설정")
+#define MENU_M_MSGON DOOM_TEXT("켬")
+#define MENU_M_MSGOFF DOOM_TEXT("끔")
 
 // 화면 표시 및 게임 메시지
 //
@@ -66,9 +63,6 @@
 //
 // D_Main.C
 //
-// 시작 메시지는 플랫폼의 바이트 문자열 출력 함수로 전달된다.
-#define D_DEVSTR "Development mode ON.\n"
-#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
 
 //
 //        M_Menu.C
@@ -82,9 +76,9 @@
 #define QLPROMPT DOOM_TEXT("다음 저장을 불러오시겠습니까?\n\n'%s'\n\n") PRESSYN
 
 #define QSPROMPT_1 DOOM_TEXT("다음 저장을 덮어쓰시겠습니까?\n\n'")
-#define QSPROMPT_2 DOOM_TEXT("'을 덮어쓰시겠습니까?\n\n") PRESSYN
-#define QLPROMPT_1 DOOM_TEXT("다음 저장을 불러오시겠습니까?\n\n'%s")
-#define QLPROMPT_2 DOOM_TEXT("'을 불러오시겠습니까?\n\n") PRESSYN
+#define QSPROMPT_2 DOOM_TEXT("'\n\n") PRESSYN
+#define QLPROMPT_1 DOOM_TEXT("다음 저장을 불러오시겠습니까?\n\n'")
+#define QLPROMPT_2 DOOM_TEXT("'\n\n") PRESSYN
 
 #define NEWGAME DOOM_TEXT("네트워크 게임 중에는\n새 게임을 시작할 수 없습니다.\n\n") PRESSKEY
 
@@ -324,17 +318,6 @@
 #define THUSTR_31 DOOM_TEXT("레벨 31: 파라오")
 #define THUSTR_32 DOOM_TEXT("레벨 32: 카리브해")
 
-// 채팅 매크로는 기존 1바이트 문자 전송 형식을 사용한다.
-#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
-#define HUSTR_CHATMACRO2 "I'm OK."
-#define HUSTR_CHATMACRO3 "I'm not looking too good!"
-#define HUSTR_CHATMACRO4 "Help!"
-#define HUSTR_CHATMACRO5 "You suck!"
-#define HUSTR_CHATMACRO6 "Next time, scumbag..."
-#define HUSTR_CHATMACRO7 "Come here!"
-#define HUSTR_CHATMACRO8 "I'll take care of it."
-#define HUSTR_CHATMACRO9 "Yes"
-#define HUSTR_CHATMACRO0 "No"
 
 #define HUSTR_TALKTOSELF1 DOOM_TEXT("혼잣말을 중얼거린다.")
 #define HUSTR_TALKTOSELF2 DOOM_TEXT("거기 누구야?")
@@ -344,17 +327,12 @@
 
 #define HUSTR_MESSAGESENT DOOM_TEXT("[메시지 전송 완료]")
 
-// 채팅 대상 선택 키는 네트워크 채팅에 사용한다.
 
 #define HUSTR_PLRGREEN  DOOM_TEXT("초록: ")
 #define HUSTR_PLRINDIGO DOOM_TEXT("남색: ")
 #define HUSTR_PLRBROWN  DOOM_TEXT("갈색: ")
 #define HUSTR_PLRRED    DOOM_TEXT("빨강: ")
 
-#define HUSTR_KEYGREEN  'g'
-#define HUSTR_KEYINDIGO 'i'
-#define HUSTR_KEYBROWN  'b'
-#define HUSTR_KEYRED    'r'
 
 //
 // AM_map.C
@@ -677,8 +655,6 @@ DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
 /* 플레이어의 전진 이동량이 터보 기준을 넘으면 HUD의 플레이어 이름 뒤에 붙는 문구입니다. */
 #define HUSTR_PLAYER_TURBO_SUFFIX DOOM_TEXT(" 터보 발동!")
 
-/* 네트워크 저장 기본 이름은 저장 파일의 ASCII 이름 필드에 기록된다. */
-#define NET_SAVE_DESCRIPTION "NET GAME"
 
 /* 기본 레벨 이름 목록의 추가 에피소드 슬롯에 쓰는 자동 지도 임시 제목입니다. */
 #define HUSTR_NEWLEVEL DOOM_TEXT("새 레벨")
@@ -748,6 +724,10 @@ DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
 
 /* 떠나는 플레이어를 겁쟁이라고 욕하는 종료 확인 문구입니다. */
 #define QUITMSG_VULGAR_CHALLENGE DOOM_TEXT("엿이나 먹어, 멍청아!\n너 완전 쫄보잖아!")
+
+#define QUITMSG_STILL_SPENDING DOOM_TEXT("아직 나가지 마! 네 돈을 쓰는 중이야!")
+#define QUITMSG_INTERNAL DOOM_TEXT("표시할 메시지가 없습니다.\n이 페이지는 비어 있습니다.")
+#define MENU_LANGUAGE DOOM_TEXT("언어")
 
 #endif
 

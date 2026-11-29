@@ -1009,7 +1009,7 @@ void P_PlayerInSpecialSector(player_t* player)
         case 9:
             // SECRET SECTOR
             player->secretcount++;
-            player->message = HUSTR_SECRET_FOUND;
+            player->message = D_Text(TXT_HUSTR_SECRET_FOUND);
             S_StartSound(0, sfx_getpow);
             sector->special = 0;
             break;

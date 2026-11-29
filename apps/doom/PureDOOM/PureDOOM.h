@@ -273,757 +273,76 @@ void doom_mouse_move(int delta_x, int delta_y);
 #endif
 
 #endif
-#if !defined(L_ENGLISH_H) && !defined(DOOM_LANGUAGE_KOREAN)
-#define L_ENGLISH_H
-
-#ifndef __D_FRENCH__
-
-
-//
-// Printed strings for translation
-//
-
-//
-// D_Main.C
-//
-#define D_DEVSTR "Development mode ON.\n"
-#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
-
-//
-//        M_Menu.C
-//
-#define QUITMSG DOOM_TEXT("are you sure you want to\nquit this great game?")
-#define LOADNET DOOM_TEXT("you can't do load while in a net game!\n\n") PRESSKEY
-#define QLOADNET DOOM_TEXT("you can't quickload during a netgame!\n\n") PRESSKEY
-#define QSAVESPOT DOOM_TEXT("you haven't picked a quicksave slot yet!\n\n") PRESSKEY
-#define SAVEDEAD DOOM_TEXT("you can't save if you aren't playing!\n\n") PRESSKEY
-#define QSPROMPT DOOM_TEXT("quicksave over your game named\n\n'%s'?\n\n") PRESSYN
-#define QLPROMPT DOOM_TEXT("do you want to quickload the game named\n\n'%s'?\n\n") PRESSYN
-
-#define QSPROMPT_1 DOOM_TEXT("quicksave over your game named\n\n'")
-#define QSPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
-#define QLPROMPT_1 DOOM_TEXT("do you want to quickload the game named\n\n'%s")
-#define QLPROMPT_2 DOOM_TEXT("'?\n\n") PRESSYN
-
-#define NEWGAME \
-DOOM_TEXT("you can't start a new game\n")\
-DOOM_TEXT("while in a network game.\n\n") PRESSKEY
-
-#define NIGHTMARE \
-DOOM_TEXT("are you sure? this skill level\n")\
-DOOM_TEXT("isn't even remotely fair.\n\n") PRESSYN
-
-#define SWSTRING \
-DOOM_TEXT("this is the shareware version of doom.\n\n")\
-DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
-
-#define MSGOFF DOOM_TEXT("Messages OFF")
-#define MSGON DOOM_TEXT("Messages ON")
-#define CROSSOFF DOOM_TEXT("Crosshair OFF")
-#define CROSSON DOOM_TEXT("Crosshair ON")
-#define ALWAYSRUNOFF DOOM_TEXT("Always run OFF")
-#define ALWAYSRUNON DOOM_TEXT("Always run ON")
-#define NETEND DOOM_TEXT("you can't end a netgame!\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("Return to the title screen?\n\n") PRESSYN
-
-
-#define DETAILHI DOOM_TEXT("High detail")
-#define DETAILLO DOOM_TEXT("Low detail")
-#define GAMMALVL0 DOOM_TEXT("Gamma correction OFF")
-#define GAMMALVL1 DOOM_TEXT("Gamma correction level 1")
-#define GAMMALVL2 DOOM_TEXT("Gamma correction level 2")
-#define GAMMALVL3 DOOM_TEXT("Gamma correction level 3")
-#define GAMMALVL4 DOOM_TEXT("Gamma correction level 4")
-#define EMPTYSTRING DOOM_TEXT("empty slot")
-
-//
-// P_inter.C
-//
-#define GOTARMOR    DOOM_TEXT("Picked up the armor.")
-#define GOTMEGA     DOOM_TEXT("Picked up the MegaArmor!")
-#define GOTHTHBONUS DOOM_TEXT("Picked up a health bonus.")
-#define GOTARMBONUS DOOM_TEXT("Picked up an armor bonus.")
-#define GOTSTIM     DOOM_TEXT("Picked up a stimpack.")
-#define GOTMEDINEED DOOM_TEXT("Picked up a medikit that you REALLY need!")
-#define GOTMEDIKIT  DOOM_TEXT("Picked up a medikit.")
-#define GOTSUPER    DOOM_TEXT("Supercharge!")
-
-#define GOTBLUECARD DOOM_TEXT("Picked up a blue keycard.")
-#define GOTYELWCARD DOOM_TEXT("Picked up a yellow keycard.")
-#define GOTREDCARD  DOOM_TEXT("Picked up a red keycard.")
-#define GOTBLUESKUL DOOM_TEXT("Picked up a blue skull key.")
-#define GOTYELWSKUL DOOM_TEXT("Picked up a yellow skull key.")
-#define GOTREDSKULL DOOM_TEXT("Picked up a red skull key.")
-
-#define GOTINVUL    DOOM_TEXT("Invulnerability!")
-#define GOTBERSERK  DOOM_TEXT("Berserk!")
-#define GOTINVIS    DOOM_TEXT("Partial Invisibility")
-#define GOTSUIT     DOOM_TEXT("Radiation Shielding Suit")
-#define GOTMAP      DOOM_TEXT("Computer Area Map")
-#define GOTVISOR    DOOM_TEXT("Light Amplification Visor")
-#define GOTMSPHERE  DOOM_TEXT("MegaSphere!")
-
-#define GOTCLIP     DOOM_TEXT("Picked up a clip.")
-#define GOTCLIPBOX  DOOM_TEXT("Picked up a box of bullets.")
-#define GOTROCKET   DOOM_TEXT("Picked up a rocket.")
-#define GOTROCKBOX  DOOM_TEXT("Picked up a box of rockets.")
-#define GOTCELL     DOOM_TEXT("Picked up an energy cell.")
-#define GOTCELLBOX  DOOM_TEXT("Picked up an energy cell pack.")
-#define GOTSHELLS   DOOM_TEXT("Picked up 4 shotgun shells.")
-#define GOTSHELLBOX DOOM_TEXT("Picked up a box of shotgun shells.")
-#define GOTBACKPACK DOOM_TEXT("Picked up a backpack full of ammo!")
-
-#define GOTBFG9000  DOOM_TEXT("You got the BFG9000!  Oh, yes.")
-#define GOTCHAINGUN DOOM_TEXT("You got the chaingun!")
-#define GOTCHAINSAW DOOM_TEXT("A chainsaw!  Find some meat!")
-#define GOTLAUNCHER DOOM_TEXT("You got the rocket launcher!")
-#define GOTPLASMA   DOOM_TEXT("You got the plasma gun!")
-#define GOTSHOTGUN  DOOM_TEXT("You got the shotgun!")
-#define GOTSHOTGUN2 DOOM_TEXT("You got the super shotgun!")
-
-//
-// P_Doors.C
-//
-#define PD_BLUEO    DOOM_TEXT("You need a blue key to activate this object")
-#define PD_REDO     DOOM_TEXT("You need a red key to activate this object")
-#define PD_YELLOWO  DOOM_TEXT("You need a yellow key to activate this object")
-#define PD_BLUEK    DOOM_TEXT("You need a blue key to open this door")
-#define PD_REDK     DOOM_TEXT("You need a red key to open this door")
-#define PD_YELLOWK  DOOM_TEXT("You need a yellow key to open this door")
-
-//
-// G_game.C
-//
-#define GGSAVED     DOOM_TEXT("game saved.")
-
-//
-// HU_stuff.C
-//
-#define HUSTR_MSGU DOOM_TEXT("[Message unsent]")
-
-#define HUSTR_E1M1 DOOM_TEXT("E1M1: Hangar")
-#define HUSTR_E1M2 DOOM_TEXT("E1M2: Nuclear Plant")
-#define HUSTR_E1M3 DOOM_TEXT("E1M3: Toxin Refinery")
-#define HUSTR_E1M4 DOOM_TEXT("E1M4: Command Control")
-#define HUSTR_E1M5 DOOM_TEXT("E1M5: Phobos Lab")
-#define HUSTR_E1M6 DOOM_TEXT("E1M6: Central Processing")
-#define HUSTR_E1M7 DOOM_TEXT("E1M7: Computer Station")
-#define HUSTR_E1M8 DOOM_TEXT("E1M8: Phobos Anomaly")
-#define HUSTR_E1M9 DOOM_TEXT("E1M9: Military Base")
-
-#define HUSTR_E2M1 DOOM_TEXT("E2M1: Deimos Anomaly")
-#define HUSTR_E2M2 DOOM_TEXT("E2M2: Containment Area")
-#define HUSTR_E2M3 DOOM_TEXT("E2M3: Refinery")
-#define HUSTR_E2M4 DOOM_TEXT("E2M4: Deimos Lab")
-#define HUSTR_E2M5 DOOM_TEXT("E2M5: Command Center")
-#define HUSTR_E2M6 DOOM_TEXT("E2M6: Halls of the Damned")
-#define HUSTR_E2M7 DOOM_TEXT("E2M7: Spawning Vats")
-#define HUSTR_E2M8 DOOM_TEXT("E2M8: Tower of Babel")
-#define HUSTR_E2M9 DOOM_TEXT("E2M9: Fortress of Mystery")
-
-#define HUSTR_E3M1 DOOM_TEXT("E3M1: Hell Keep")
-#define HUSTR_E3M2 DOOM_TEXT("E3M2: Slough of Despair")
-#define HUSTR_E3M3 DOOM_TEXT("E3M3: Pandemonium")
-#define HUSTR_E3M4 DOOM_TEXT("E3M4: House of Pain")
-#define HUSTR_E3M5 DOOM_TEXT("E3M5: Unholy Cathedral")
-#define HUSTR_E3M6 DOOM_TEXT("E3M6: Mt. Erebus")
-#define HUSTR_E3M7 DOOM_TEXT("E3M7: Limbo")
-#define HUSTR_E3M8 DOOM_TEXT("E3M8: Dis")
-#define HUSTR_E3M9 DOOM_TEXT("E3M9: Warrens")
-
-#define HUSTR_E4M1 DOOM_TEXT("E4M1: Hell Beneath")
-#define HUSTR_E4M2 DOOM_TEXT("E4M2: Perfect Hatred")
-#define HUSTR_E4M3 DOOM_TEXT("E4M3: Sever The Wicked")
-#define HUSTR_E4M4 DOOM_TEXT("E4M4: Unruly Evil")
-#define HUSTR_E4M5 DOOM_TEXT("E4M5: They Will Repent")
-#define HUSTR_E4M6 DOOM_TEXT("E4M6: Against Thee Wickedly")
-#define HUSTR_E4M7 DOOM_TEXT("E4M7: And Hell Followed")
-#define HUSTR_E4M8 DOOM_TEXT("E4M8: Unto The Cruel")
-#define HUSTR_E4M9 DOOM_TEXT("E4M9: Fear")
-
-#define HUSTR_1 DOOM_TEXT("level 1: entryway")
-#define HUSTR_2 DOOM_TEXT("level 2: underhalls")
-#define HUSTR_3 DOOM_TEXT("level 3: the gantlet")
-#define HUSTR_4 DOOM_TEXT("level 4: the focus")
-#define HUSTR_5 DOOM_TEXT("level 5: the waste tunnels")
-#define HUSTR_6 DOOM_TEXT("level 6: the crusher")
-#define HUSTR_7 DOOM_TEXT("level 7: dead simple")
-#define HUSTR_8 DOOM_TEXT("level 8: tricks and traps")
-#define HUSTR_9 DOOM_TEXT("level 9: the pit")
-#define HUSTR_10 DOOM_TEXT("level 10: refueling base")
-#define HUSTR_11 DOOM_TEXT("level 11: 'o' of destruction!")
-
-#define HUSTR_12 DOOM_TEXT("level 12: the factory")
-#define HUSTR_13 DOOM_TEXT("level 13: downtown")
-#define HUSTR_14 DOOM_TEXT("level 14: the inmost dens")
-#define HUSTR_15 DOOM_TEXT("level 15: industrial zone")
-#define HUSTR_16 DOOM_TEXT("level 16: suburbs")
-#define HUSTR_17 DOOM_TEXT("level 17: tenements")
-#define HUSTR_18 DOOM_TEXT("level 18: the courtyard")
-#define HUSTR_19 DOOM_TEXT("level 19: the citadel")
-#define HUSTR_20 DOOM_TEXT("level 20: gotcha!")
-
-#define HUSTR_21 DOOM_TEXT("level 21: nirvana")
-#define HUSTR_22 DOOM_TEXT("level 22: the catacombs")
-#define HUSTR_23 DOOM_TEXT("level 23: barrels o' fun")
-#define HUSTR_24 DOOM_TEXT("level 24: the chasm")
-#define HUSTR_25 DOOM_TEXT("level 25: bloodfalls")
-#define HUSTR_26 DOOM_TEXT("level 26: the abandoned mines")
-#define HUSTR_27 DOOM_TEXT("level 27: monster condo")
-#define HUSTR_28 DOOM_TEXT("level 28: the spirit world")
-#define HUSTR_29 DOOM_TEXT("level 29: the living end")
-#define HUSTR_30 DOOM_TEXT("level 30: icon of sin")
-
-#define HUSTR_31 DOOM_TEXT("level 31: wolfenstein")
-#define HUSTR_32 DOOM_TEXT("level 32: grosse")
-
-#define PHUSTR_1 DOOM_TEXT("level 1: congo")
-#define PHUSTR_2 DOOM_TEXT("level 2: well of souls")
-#define PHUSTR_3 DOOM_TEXT("level 3: aztec")
-#define PHUSTR_4 DOOM_TEXT("level 4: caged")
-#define PHUSTR_5 DOOM_TEXT("level 5: ghost town")
-#define PHUSTR_6 DOOM_TEXT("level 6: baron's lair")
-#define PHUSTR_7 DOOM_TEXT("level 7: caughtyard")
-#define PHUSTR_8 DOOM_TEXT("level 8: realm")
-#define PHUSTR_9 DOOM_TEXT("level 9: abattoire")
-#define PHUSTR_10 DOOM_TEXT("level 10: onslaught")
-#define PHUSTR_11 DOOM_TEXT("level 11: hunted")
-
-#define PHUSTR_12 DOOM_TEXT("level 12: speed")
-#define PHUSTR_13 DOOM_TEXT("level 13: the crypt")
-#define PHUSTR_14 DOOM_TEXT("level 14: genesis")
-#define PHUSTR_15 DOOM_TEXT("level 15: the twilight")
-#define PHUSTR_16 DOOM_TEXT("level 16: the omen")
-#define PHUSTR_17 DOOM_TEXT("level 17: compound")
-#define PHUSTR_18 DOOM_TEXT("level 18: neurosphere")
-#define PHUSTR_19 DOOM_TEXT("level 19: nme")
-#define PHUSTR_20 DOOM_TEXT("level 20: the death domain")
-
-#define PHUSTR_21 DOOM_TEXT("level 21: slayer")
-#define PHUSTR_22 DOOM_TEXT("level 22: impossible mission")
-#define PHUSTR_23 DOOM_TEXT("level 23: tombstone")
-#define PHUSTR_24 DOOM_TEXT("level 24: the final frontier")
-#define PHUSTR_25 DOOM_TEXT("level 25: the temple of darkness")
-#define PHUSTR_26 DOOM_TEXT("level 26: bunker")
-#define PHUSTR_27 DOOM_TEXT("level 27: anti-christ")
-#define PHUSTR_28 DOOM_TEXT("level 28: the sewers")
-#define PHUSTR_29 DOOM_TEXT("level 29: odyssey of noises")
-#define PHUSTR_30 DOOM_TEXT("level 30: the gateway of hell")
-
-#define PHUSTR_31 DOOM_TEXT("level 31: cyberden")
-#define PHUSTR_32 DOOM_TEXT("level 32: go 2 it")
-
-#define THUSTR_1 DOOM_TEXT("level 1: system control")
-#define THUSTR_2 DOOM_TEXT("level 2: human bbq")
-#define THUSTR_3 DOOM_TEXT("level 3: power control")
-#define THUSTR_4 DOOM_TEXT("level 4: wormhole")
-#define THUSTR_5 DOOM_TEXT("level 5: hanger")
-#define THUSTR_6 DOOM_TEXT("level 6: open season")
-#define THUSTR_7 DOOM_TEXT("level 7: prison")
-#define THUSTR_8 DOOM_TEXT("level 8: metal")
-#define THUSTR_9 DOOM_TEXT("level 9: stronghold")
-#define THUSTR_10 DOOM_TEXT("level 10: redemption")
-#define THUSTR_11 DOOM_TEXT("level 11: storage facility")
-
-#define THUSTR_12 DOOM_TEXT("level 12: crater")
-#define THUSTR_13 DOOM_TEXT("level 13: nukage processing")
-#define THUSTR_14 DOOM_TEXT("level 14: steel works")
-#define THUSTR_15 DOOM_TEXT("level 15: dead zone")
-#define THUSTR_16 DOOM_TEXT("level 16: deepest reaches")
-#define THUSTR_17 DOOM_TEXT("level 17: processing area")
-#define THUSTR_18 DOOM_TEXT("level 18: mill")
-#define THUSTR_19 DOOM_TEXT("level 19: shipping/respawning")
-#define THUSTR_20 DOOM_TEXT("level 20: central processing")
-
-#define THUSTR_21 DOOM_TEXT("level 21: administration center")
-#define THUSTR_22 DOOM_TEXT("level 22: habitat")
-#define THUSTR_23 DOOM_TEXT("level 23: lunar mining project")
-#define THUSTR_24 DOOM_TEXT("level 24: quarry")
-#define THUSTR_25 DOOM_TEXT("level 25: baron's den")
-#define THUSTR_26 DOOM_TEXT("level 26: ballistyx")
-#define THUSTR_27 DOOM_TEXT("level 27: mount pain")
-#define THUSTR_28 DOOM_TEXT("level 28: heck")
-#define THUSTR_29 DOOM_TEXT("level 29: river styx")
-#define THUSTR_30 DOOM_TEXT("level 30: last call")
-
-#define THUSTR_31 DOOM_TEXT("level 31: pharaoh")
-#define THUSTR_32 DOOM_TEXT("level 32: caribbean")
-
-#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
-#define HUSTR_CHATMACRO2 "I'm OK."
-#define HUSTR_CHATMACRO3 "I'm not looking too good!"
-#define HUSTR_CHATMACRO4 "Help!"
-#define HUSTR_CHATMACRO5 "You suck!"
-#define HUSTR_CHATMACRO6 "Next time, scumbag..."
-#define HUSTR_CHATMACRO7 "Come here!"
-#define HUSTR_CHATMACRO8 "I'll take care of it."
-#define HUSTR_CHATMACRO9 "Yes"
-#define HUSTR_CHATMACRO0 "No"
-
-#define HUSTR_TALKTOSELF1 DOOM_TEXT("You mumble to yourself")
-#define HUSTR_TALKTOSELF2 DOOM_TEXT("Who's there?")
-#define HUSTR_TALKTOSELF3 DOOM_TEXT("You scare yourself")
-#define HUSTR_TALKTOSELF4 DOOM_TEXT("You start to rave")
-#define HUSTR_TALKTOSELF5 DOOM_TEXT("You've lost it...")
-
-#define HUSTR_MESSAGESENT DOOM_TEXT("[Message Sent]")
-
-// The following should NOT be changed unless it seems
-// just AWFULLY necessary
-
-#define HUSTR_PLRGREEN  DOOM_TEXT("Green: ")
-#define HUSTR_PLRINDIGO DOOM_TEXT("Indigo: ")
-#define HUSTR_PLRBROWN  DOOM_TEXT("Brown: ")
-#define HUSTR_PLRRED    DOOM_TEXT("Red: ")
-
-#define HUSTR_KEYGREEN  'g'
-#define HUSTR_KEYINDIGO 'i'
-#define HUSTR_KEYBROWN  'b'
-#define HUSTR_KEYRED    'r'
-
-//
-// AM_map.C
-//
-
-#define AMSTR_FOLLOWON  DOOM_TEXT("Follow Mode ON")
-#define AMSTR_FOLLOWOFF DOOM_TEXT("Follow Mode OFF")
-
-#define AMSTR_GRIDON    DOOM_TEXT("Grid ON")
-#define AMSTR_GRIDOFF   DOOM_TEXT("Grid OFF")
-
-#define AMSTR_MARKEDSPOT    DOOM_TEXT("Marked Spot")
-#define AMSTR_MARKSCLEARED  DOOM_TEXT("All Marks Cleared")
-
-//
-// ST_stuff.C
-//
-
-#define STSTR_MUS       DOOM_TEXT("Music Change")
-#define STSTR_NOMUS     DOOM_TEXT("IMPOSSIBLE SELECTION")
-#define STSTR_DQDON     DOOM_TEXT("Degreelessness Mode On")
-#define STSTR_DQDOFF    DOOM_TEXT("Degreelessness Mode Off")
-
-#define STSTR_KFAADDED  DOOM_TEXT("Very Happy Ammo Added")
-#define STSTR_FAADDED   DOOM_TEXT("Ammo (no keys) Added")
-
-#define STSTR_NCON      DOOM_TEXT("No Clipping Mode ON")
-#define STSTR_NCOFF     DOOM_TEXT("No Clipping Mode OFF")
-
-#define STSTR_BEHOLD    DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp")
-#define STSTR_BEHOLDX   DOOM_TEXT("Power-up Toggled")
-
-#define STSTR_CHOPPERS  DOOM_TEXT("... doesn't suck - GM")
-#define STSTR_CLEV      DOOM_TEXT("Changing Level...")
-
-//
-// F_Finale.C
-//
-#define E1TEXT \
-DOOM_TEXT("Once you beat the big badasses and\n")\
-DOOM_TEXT("clean out the moon base you're supposed\n")\
-DOOM_TEXT("to win, aren't you? Aren't you? Where's\n")\
-DOOM_TEXT("your fat reward and ticket home? What\n")\
-DOOM_TEXT("the hell is this? It's not supposed to\n")\
-DOOM_TEXT("end this way!\n")\
-DOOM_TEXT("\n") \
-DOOM_TEXT("It stinks like rotten meat, but looks\n")\
-DOOM_TEXT("like the lost Deimos base.  Looks like\n")\
-DOOM_TEXT("you're stuck on The Shores of Hell.\n")\
-DOOM_TEXT("The only way out is through.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("To continue the DOOM experience, play\n")\
-DOOM_TEXT("The Shores of Hell and its amazing\n")\
-DOOM_TEXT("sequel, Inferno!\n")
-
-
-#define E2TEXT \
-DOOM_TEXT("You've done it! The hideous cyber-\n")\
-DOOM_TEXT("demon lord that ruled the lost Deimos\n")\
-DOOM_TEXT("moon base has been slain and you\n")\
-DOOM_TEXT("are triumphant! But ... where are\n")\
-DOOM_TEXT("you? You clamber to the edge of the\n")\
-DOOM_TEXT("moon and look down to see the awful\n")\
-DOOM_TEXT("truth.\n") \
-DOOM_TEXT("\n")\
-DOOM_TEXT("Deimos floats above Hell itself!\n")\
-DOOM_TEXT("You've never heard of anyone escaping\n")\
-DOOM_TEXT("from Hell, but you'll make the bastards\n")\
-DOOM_TEXT("sorry they ever heard of you! Quickly,\n")\
-DOOM_TEXT("you rappel down to  the surface of\n")\
-DOOM_TEXT("Hell.\n")\
-DOOM_TEXT("\n") \
-DOOM_TEXT("Now, it's on to the final chapter of\n")\
-DOOM_TEXT("DOOM! -- Inferno.")
-
-
-#define E3TEXT \
-DOOM_TEXT("The loathsome spiderdemon that\n")\
-DOOM_TEXT("masterminded the invasion of the moon\n")\
-DOOM_TEXT("bases and caused so much death has had\n")\
-DOOM_TEXT("its ass kicked for all time.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("A hidden doorway opens and you enter.\n")\
-DOOM_TEXT("You've proven too tough for Hell to\n")\
-DOOM_TEXT("contain, and now Hell at last plays\n")\
-DOOM_TEXT("fair -- for you emerge from the door\n")\
-DOOM_TEXT("to see the green fields of Earth!\n")\
-DOOM_TEXT("Home at last.\n") \
-DOOM_TEXT("\n")\
-DOOM_TEXT("You wonder what's been happening on\n")\
-DOOM_TEXT("Earth while you were battling evil\n")\
-DOOM_TEXT("unleashed. It's good that no Hell-\n")\
-DOOM_TEXT("spawn could have come through that\n")\
-DOOM_TEXT("door with you ...")
-
-
-#define E4TEXT \
-DOOM_TEXT("the spider mastermind must have sent forth\n")\
-DOOM_TEXT("its legions of hellspawn before your\n")\
-DOOM_TEXT("final confrontation with that terrible\n")\
-DOOM_TEXT("beast from hell.  but you stepped forward\n")\
-DOOM_TEXT("and brought forth eternal damnation and\n")\
-DOOM_TEXT("suffering upon the horde as a true hero\n")\
-DOOM_TEXT("would in the face of something so evil.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("besides, someone was gonna pay for what\n")\
-DOOM_TEXT("happened to daisy, your pet rabbit.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("but now, you see spread before you more\n")\
-DOOM_TEXT("potential pain and gibbitude as a nation\n")\
-DOOM_TEXT("of demons run amok among our cities.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("next stop, hell on earth!")
-
-
-// after level 6, put this:
-#define C1TEXT \
-DOOM_TEXT("YOU HAVE ENTERED DEEPLY INTO THE INFESTED\n") \
-DOOM_TEXT("STARPORT. BUT SOMETHING IS WRONG. THE\n") \
-DOOM_TEXT("MONSTERS HAVE BROUGHT THEIR OWN REALITY\n") \
-DOOM_TEXT("WITH THEM, AND THE STARPORT'S TECHNOLOGY\n") \
-DOOM_TEXT("IS BEING SUBVERTED BY THEIR PRESENCE.\n") \
-DOOM_TEXT("\n")\
-DOOM_TEXT("AHEAD, YOU SEE AN OUTPOST OF HELL, A\n") \
-DOOM_TEXT("FORTIFIED ZONE. IF YOU CAN GET PAST IT,\n") \
-DOOM_TEXT("YOU CAN PENETRATE INTO THE HAUNTED HEART\n") \
-DOOM_TEXT("OF THE STARBASE AND FIND THE CONTROLLING\n") \
-DOOM_TEXT("SWITCH WHICH HOLDS EARTH'S POPULATION\n") \
-DOOM_TEXT("HOSTAGE.")
-
-// After level 11, put this:
-#define C2TEXT \
-DOOM_TEXT("YOU HAVE WON! YOUR VICTORY HAS ENABLED\n") \
-DOOM_TEXT("HUMANKIND TO EVACUATE EARTH AND ESCAPE\n")\
-DOOM_TEXT("THE NIGHTMARE.  NOW YOU ARE THE ONLY\n")\
-DOOM_TEXT("HUMAN LEFT ON THE FACE OF THE PLANET.\n")\
-DOOM_TEXT("CANNIBAL MUTATIONS, CARNIVOROUS ALIENS,\n")\
-DOOM_TEXT("AND EVIL SPIRITS ARE YOUR ONLY NEIGHBORS.\n")\
-DOOM_TEXT("YOU SIT BACK AND WAIT FOR DEATH, CONTENT\n")\
-DOOM_TEXT("THAT YOU HAVE SAVED YOUR SPECIES.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("BUT THEN, EARTH CONTROL BEAMS DOWN A\n")\
-DOOM_TEXT("MESSAGE FROM SPACE: \"SENSORS HAVE LOCATED\n")\
-DOOM_TEXT("THE SOURCE OF THE ALIEN INVASION. IF YOU\n")\
-DOOM_TEXT("GO THERE, YOU MAY BE ABLE TO BLOCK THEIR\n")\
-DOOM_TEXT("ENTRY.  THE ALIEN BASE IS IN THE HEART OF\n")\
-DOOM_TEXT("YOUR OWN HOME CITY, NOT FAR FROM THE\n")\
-DOOM_TEXT("STARPORT.\" SLOWLY AND PAINFULLY YOU GET\n")\
-DOOM_TEXT("UP AND RETURN TO THE FRAY.")
-
-
-// After level 20, put this:
-#define C3TEXT \
-DOOM_TEXT("YOU ARE AT THE CORRUPT HEART OF THE CITY,\n")\
-DOOM_TEXT("SURROUNDED BY THE CORPSES OF YOUR ENEMIES.\n")\
-DOOM_TEXT("YOU SEE NO WAY TO DESTROY THE CREATURES'\n")\
-DOOM_TEXT("ENTRYWAY ON THIS SIDE, SO YOU CLENCH YOUR\n")\
-DOOM_TEXT("TEETH AND PLUNGE THROUGH IT.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("THERE MUST BE A WAY TO CLOSE IT ON THE\n")\
-DOOM_TEXT("OTHER SIDE. WHAT DO YOU CARE IF YOU'VE\n")\
-DOOM_TEXT("GOT TO GO THROUGH HELL TO GET TO IT?")
-
-
-// After level 29, put this:
-#define C4TEXT \
-DOOM_TEXT("THE HORRENDOUS VISAGE OF THE BIGGEST\n")\
-DOOM_TEXT("DEMON YOU'VE EVER SEEN CRUMBLES BEFORE\n")\
-DOOM_TEXT("YOU, AFTER YOU PUMP YOUR ROCKETS INTO\n")\
-DOOM_TEXT("HIS EXPOSED BRAIN. THE MONSTER SHRIVELS\n")\
-DOOM_TEXT("UP AND DIES, ITS THRASHING LIMBS\n")\
-DOOM_TEXT("DEVASTATING UNTOLD MILES OF HELL'S\n")\
-DOOM_TEXT("SURFACE.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("YOU'VE DONE IT. THE INVASION IS OVER.\n")\
-DOOM_TEXT("EARTH IS SAVED. HELL IS A WRECK. YOU\n")\
-DOOM_TEXT("WONDER WHERE BAD FOLKS WILL GO WHEN THEY\n")\
-DOOM_TEXT("DIE, NOW. WIPING THE SWEAT FROM YOUR\n")\
-DOOM_TEXT("FOREHEAD YOU BEGIN THE LONG TREK BACK\n")\
-DOOM_TEXT("HOME. REBUILDING EARTH OUGHT TO BE A\n")\
-DOOM_TEXT("LOT MORE FUN THAN RUINING IT WAS.\n")
-
-
-
-// Before level 31, put this:
-#define C5TEXT \
-DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE SECRET\n")\
-DOOM_TEXT("LEVEL! LOOKS LIKE IT'S BEEN BUILT BY\n")\
-DOOM_TEXT("HUMANS, RATHER THAN DEMONS. YOU WONDER\n")\
-DOOM_TEXT("WHO THE INMATES OF THIS CORNER OF HELL\n")\
-DOOM_TEXT("WILL BE.")
-
-
-// Before level 32, put this:
-#define C6TEXT \
-DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE\n")\
-DOOM_TEXT("SUPER SECRET LEVEL!  YOU'D BETTER\n")\
-DOOM_TEXT("BLAZE THROUGH THIS ONE!\n")
-
-
-// after map 06        
-#define P1TEXT  \
-DOOM_TEXT("You gloat over the steaming carcass of the\n")\
-DOOM_TEXT("Guardian.  With its death, you've wrested\n")\
-DOOM_TEXT("the Accelerator from the stinking claws\n")\
-DOOM_TEXT("of Hell.  You relax and glance around the\n")\
-DOOM_TEXT("room.  Damn!  There was supposed to be at\n")\
-DOOM_TEXT("least one working prototype, but you can't\n")\
-DOOM_TEXT("see it. The demons must have taken it.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("You must find the prototype, or all your\n")\
-DOOM_TEXT("struggles will have been wasted. Keep\n")\
-DOOM_TEXT("moving, keep fighting, keep killing.\n")\
-DOOM_TEXT("Oh yes, keep living, too.")
-
-
-// after map 11
-#define P2TEXT \
-DOOM_TEXT("Even the deadly Arch-Vile labyrinth could\n")\
-DOOM_TEXT("not stop you, and you've gotten to the\n")\
-DOOM_TEXT("prototype Accelerator which is soon\n")\
-DOOM_TEXT("efficiently and permanently deactivated.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("You're good at that kind of thing.")
-
-
-// after map 20
-#define P3TEXT \
-DOOM_TEXT("You've bashed and battered your way into\n")\
-DOOM_TEXT("the heart of the devil-hive.  Time for a\n")\
-DOOM_TEXT("Search-and-Destroy mission, aimed at the\n")\
-DOOM_TEXT("Gatekeeper, whose foul offspring is\n")\
-DOOM_TEXT("cascading to Earth.  Yeah, he's bad. But\n")\
-DOOM_TEXT("you know who's worse!\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("Grinning evilly, you check your gear, and\n")\
-DOOM_TEXT("get ready to give the bastard a little Hell\n")\
-DOOM_TEXT("of your own making!")
-
-// after map 30
-#define P4TEXT \
-DOOM_TEXT("The Gatekeeper's evil face is splattered\n")\
-DOOM_TEXT("all over the place.  As its tattered corpse\n")\
-DOOM_TEXT("collapses, an inverted Gate forms and\n")\
-DOOM_TEXT("sucks down the shards of the last\n")\
-DOOM_TEXT("prototype Accelerator, not to mention the\n")\
-DOOM_TEXT("few remaining demons.  You're done. Hell\n")\
-DOOM_TEXT("has gone back to pounding bad dead folks \n")\
-DOOM_TEXT("instead of good live ones.  Remember to\n")\
-DOOM_TEXT("tell your grandkids to put a rocket\n")\
-DOOM_TEXT("launcher in your coffin. If you go to Hell\n")\
-DOOM_TEXT("when you die, you'll need it for some\n")\
-DOOM_TEXT("final cleaning-up ...")
-
-// before map 31
-#define P5TEXT \
-DOOM_TEXT("You've found the second-hardest level we\n")\
-DOOM_TEXT("got. Hope you have a saved game a level or\n")\
-DOOM_TEXT("two previous.  If not, be prepared to die\n")\
-DOOM_TEXT("aplenty. For master marines only.")
-
-// before map 32
-#define P6TEXT \
-DOOM_TEXT("Betcha wondered just what WAS the hardest\n")\
-DOOM_TEXT("level we had ready for ya?  Now you know.\n")\
-DOOM_TEXT("No one gets out alive.")
-
-
-#define T1TEXT \
-DOOM_TEXT("You've fought your way out of the infested\n")\
-DOOM_TEXT("experimental labs.   It seems that UAC has\n")\
-DOOM_TEXT("once again gulped it down.  With their\n")\
-DOOM_TEXT("high turnover, it must be hard for poor\n")\
-DOOM_TEXT("old UAC to buy corporate health insurance\n")\
-DOOM_TEXT("nowadays..\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("Ahead lies the military complex, now\n")\
-DOOM_TEXT("swarming with diseased horrors hot to get\n")\
-DOOM_TEXT("their teeth into you. With luck, the\n")\
-DOOM_TEXT("complex still has some warlike ordnance\n")\
-DOOM_TEXT("laying around.")
-
-
-#define T2TEXT \
-DOOM_TEXT("You hear the grinding of heavy machinery\n")\
-DOOM_TEXT("ahead.  You sure hope they're not stamping\n")\
-DOOM_TEXT("out new hellspawn, but you're ready to\n")\
-DOOM_TEXT("ream out a whole herd if you have to.\n")\
-DOOM_TEXT("They might be planning a blood feast, but\n")\
-DOOM_TEXT("you feel about as mean as two thousand\n")\
-DOOM_TEXT("maniacs packed into one mad killer.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("You don't plan to go down easy.")
-
-
-#define T3TEXT \
-DOOM_TEXT("The vista opening ahead looks real damn\n")\
-DOOM_TEXT("familiar. Smells familiar, too -- like\n")\
-DOOM_TEXT("fried excrement. You didn't like this\n")\
-DOOM_TEXT("place before, and you sure as hell ain't\n")\
-DOOM_TEXT("planning to like it now. The more you\n")\
-DOOM_TEXT("brood on it, the madder you get.\n")\
-DOOM_TEXT("Hefting your gun, an evil grin trickles\n")\
-DOOM_TEXT("onto your face. Time to take some names.")
-
-#define T4TEXT \
-DOOM_TEXT("Suddenly, all is silent, from one horizon\n")\
-DOOM_TEXT("to the other. The agonizing echo of Hell\n")\
-DOOM_TEXT("fades away, the nightmare sky turns to\n")\
-DOOM_TEXT("blue, the heaps of monster corpses start \n")\
-DOOM_TEXT("to evaporate along with the evil stench \n")\
-DOOM_TEXT("that filled the air. Jeeze, maybe you've\n")\
-DOOM_TEXT("done it. Have you really won?\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("Something rumbles in the distance.\n")\
-DOOM_TEXT("A blue light begins to glow inside the\n")\
-DOOM_TEXT("ruined skull of the demon-spitter.")
-
-
-#define T5TEXT \
-DOOM_TEXT("What now? Looks totally different. Kind\n")\
-DOOM_TEXT("of like King Tut's condo. Well,\n")\
-DOOM_TEXT("whatever's here can't be any worse\n")\
-DOOM_TEXT("than usual. Can it?  Or maybe it's best\n")\
-DOOM_TEXT("to let sleeping gods lie..")
-
-
-#define T6TEXT \
-DOOM_TEXT("Time for a vacation. You've burst the\n")\
-DOOM_TEXT("bowels of hell and by golly you're ready\n")\
-DOOM_TEXT("for a break. You mutter to yourself,\n")\
-DOOM_TEXT("Maybe someone else can kick Hell's ass\n")\
-DOOM_TEXT("next time around. Ahead lies a quiet town,\n")\
-DOOM_TEXT("with peaceful flowing water, quaint\n")\
-DOOM_TEXT("buildings, and presumably no Hellspawn.\n")\
-DOOM_TEXT("\n")\
-DOOM_TEXT("As you step off the transport, you hear\n")\
-DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
-
-
-//
-// Character cast strings F_FINALE.C
-//
-#define CC_ZOMBIE   DOOM_TEXT("ZOMBIEMAN")
-#define CC_SHOTGUN  DOOM_TEXT("SHOTGUN GUY")
-#define CC_HEAVY    DOOM_TEXT("HEAVY WEAPON DUDE")
-#define CC_IMP      DOOM_TEXT("IMP")
-#define CC_DEMON    DOOM_TEXT("DEMON")
-#define CC_LOST     DOOM_TEXT("LOST SOUL")
-#define CC_CACO     DOOM_TEXT("CACODEMON")
-#define CC_HELL     DOOM_TEXT("HELL KNIGHT")
-#define CC_BARON    DOOM_TEXT("BARON OF HELL")
-#define CC_ARACH    DOOM_TEXT("ARACHNOTRON")
-#define CC_PAIN     DOOM_TEXT("PAIN ELEMENTAL")
-#define CC_REVEN    DOOM_TEXT("REVENANT")
-#define CC_MANCU    DOOM_TEXT("MANCUBUS")
-#define CC_ARCH     DOOM_TEXT("ARCH-VILE")
-#define CC_SPIDER   DOOM_TEXT("THE SPIDER MASTERMIND")
-#define CC_CYBER    DOOM_TEXT("THE CYBERDEMON")
-#define CC_HERO     DOOM_TEXT("OUR HERO")
+#ifndef DOOM_CONTROL_TEXT_H
+#define DOOM_CONTROL_TEXT_H
+
+#define DOOM_PC_CONTROL_BINDINGS
+
+#define DOOM_CONTROLS_ROWS \
+    {D_Text(TXT_CONTROL_ROW_1), 0}, \
+    {D_Text(TXT_CONTROL_ROW_2), 0}, \
+    {D_Text(TXT_CONTROL_ROW_3), 0}, \
+    {D_Text(TXT_CONTROL_ROW_4), 0}, \
+    {D_Text(TXT_CONTROL_ROW_5), 0}
 
 #endif
 
-/* 원격 플레이어가 접속을 종료했을 때 표시하는 HUD 알림입니다. 플레이어 번호는 바이트 오프셋 7에 있습니다. */
-#define NETMSG_PLAYER_LEFT DOOM_TEXT("Player 1 left the game")
-
-/* 플레이어의 전진 이동량이 터보 기준을 넘으면 HUD의 플레이어 이름 뒤에 붙는 문구입니다. */
-#define HUSTR_PLAYER_TURBO_SUFFIX DOOM_TEXT(" is turbo!")
-
-/* 이름이 지정되지 않은 네트워크 게임 저장에 쓰는 기본 설명입니다. */
-#define NET_SAVE_DESCRIPTION "NET GAME"
-
-/* 기본 레벨 이름 목록의 추가 에피소드 슬롯에 쓰는 자동 지도 임시 제목입니다. */
-#define HUSTR_NEWLEVEL DOOM_TEXT("NEWLEVEL")
-
-/* 스크린샷 루틴이 PCX 파일을 기록한 뒤 표시하는 HUD 알림입니다. */
-#define HUSTR_SCREENSHOT_TAKEN DOOM_TEXT("screen shot")
-
-/* 플레이어가 비밀 구역에 처음 들어갔을 때 표시하는 HUD 알림입니다. */
-#define HUSTR_SECRET_FOUND DOOM_TEXT("A secret is revealed!")
-
-/* 남아서 악마를 더 물리치자고 권하는 종료 확인 문구입니다. */
-#define QUITMSG_MORE_DEMONS DOOM_TEXT("please don't leave, there's more\ndemons to toast!")
-
-/* 전투가 피바다가 되니 물러나자고 제안하는 종료 확인 문구입니다. */
-#define QUITMSG_BLOODBATH DOOM_TEXT("let's beat it -- this is turning\ninto a bloodbath!")
-
-/* 게임을 계속하는 것보다 DOS로 돌아가는 게 더 나쁘다고 농담하는 종료 확인 문구입니다. */
-#define QUITMSG_DOS_WORSE DOOM_TEXT("i wouldn't leave if i were you.\ndos is much worse.")
-
-/* 플레이어가 게임보다 DOS를 더 좋아한다고 놀리는 종료 확인 문구입니다. */
-#define QUITMSG_DOS_PREFERENCE DOOM_TEXT("you're trying to say you like dos\nbetter than me, right?")
-
-/* 모퉁이 너머에 악마가 기다린다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_DEMON_AROUND_CORNER DOOM_TEXT("don't leave yet -- there's a\ndemon around that corner!")
-
-/* 다음에 돌아오면 가만두지 않겠다고 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_TOAST_ON_RETURN DOOM_TEXT("ya know, next time you come in here\ni'm gonna toast ya.")
-
-/* 떠나도 신경 쓰지 않는 척하며 플레이어를 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_FEIGNED_INDIFFERENCE DOOM_TEXT("go ahead and leave. see if i care.")
-
-/* 떠나면 8분의 1을 잃는다고 말하는 종료 확인 문구입니다. */
-#define QUITMSG_LOST_EIGHTH DOOM_TEXT("you want to quit?\nthen, thou hast lost an eighth!")
-
-/* DOS 프롬프트에 차원 샴블러가 기다린다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_SHAMBLER_AT_PROMPT DOOM_TEXT("don't go now, there's a \ndimensional shambler waiting\nat the dos prompt!")
-
-/* 플레이어가 돌아갈 프로그램이 지루하다고 비꼬는 종료 확인 문구입니다. */
-#define QUITMSG_BORING_PROGRAMS DOOM_TEXT("get outta here and go back\nto your boring programs.")
-
-/* 플레이어의 상사가 데스매치에 도전한다는 가정으로 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_BOSS_DEATHMATCH DOOM_TEXT("if i were your boss, i'd \n deathmatch ya in a minute!")
-
-/* 떠나면 처치 기록을 잃는다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_FORFEIT_BODY_COUNT DOOM_TEXT("look, bud. you leave now\nand you forfeit your body count!")
-
-/* 다시 돌아오면 방망이를 들고 기다리겠다고 위협하는 종료 확인 문구입니다. */
-#define QUITMSG_BAT_ON_RETURN DOOM_TEXT("just leave. when you come\nback, i'll be waiting with a bat.")
-
-/* 종료를 생각한 플레이어를 때리겠다고 위협하는 종료 확인 문구입니다. */
-#define QUITMSG_SMACK_FOR_QUITTING DOOM_TEXT("you're lucky i don't smack\nyou for thinking about leaving.")
-
-/* 플레이어를 모욕하며 나가라고 하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_DISMISSAL DOOM_TEXT("fuck you, pussy!\nget the fuck out!")
-
-/* 떠나는 플레이어에게 노골적인 성적 위협을 하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_THREAT DOOM_TEXT("you quit and i'll jizz\nin your cystholes!")
-
-/* 떠나는 플레이어에게 종교적 소재를 섞은 노골적인 성적 조롱을 하는 종료 확인 문구입니다. */
-#define QUITMSG_BLASPHEMOUS_TAUNT DOOM_TEXT("if you leave, i'll make\nthe lord drink my jizz.")
-
-/* 게임에서 욕설을 써도 되는지 묻는 방백 형식의 종료 확인 문구입니다. */
-#define QUITMSG_PROFANITY_ASIDE DOOM_TEXT("hey, ron! can we say\n'fuck' in the game?")
-
-/* 괴물과 레벨이 더 있을 뿐이라며 게임을 깎아내리는 종료 확인 문구입니다. */
-#define QUITMSG_MORE_MONSTERS_AND_LEVELS DOOM_TEXT("i'd leave: this is just\nmore monsters and levels.\nwhat a load.")
-
-/* 떠나는 플레이어를 겁쟁이라고 욕하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_CHALLENGE DOOM_TEXT("suck it down, asshole!\nyou're a fucking wimp!")
-
+#ifdef DOOM_CONTROL
+DOOM_CONTROL(korean, PRESSKEY, "아무 키나 누르세요.")
+DOOM_CONTROL(korean, PRESSYN, "Y: 확인  N: 취소")
+DOOM_CONTROL(korean, DOSY, "Y: 종료  N: 취소")
+DOOM_CONTROL(korean, DOOM_TITLE_PROMPT, "메뉴를 열려면 Esc를 누르세요.")
+DOOM_CONTROL(korean, DOOM_RETURN_TO_TITLE, "타이틀로 돌아가기")
+DOOM_CONTROL(korean, DOOM_CONTROLS_TITLE, "조작법")
+DOOM_CONTROL(korean, DOOM_CONTROL_MOVE, "전진 / 후진")
+DOOM_CONTROL(korean, DOOM_CONTROL_TURN, "좌회전 / 우회전")
+DOOM_CONTROL(korean, DOOM_CONTROL_STRAFE, "좌우 이동")
+DOOM_CONTROL(korean, DOOM_CONTROL_FIRE, "발사")
+DOOM_CONTROL(korean, DOOM_CONTROL_USE, "문 열기 / 스위치 사용")
+DOOM_CONTROL(korean, DOOM_CONTROL_RUN, "달리기")
+DOOM_CONTROL(korean, DOOM_CONTROL_WEAPON, "이전 / 다음 무기")
+DOOM_CONTROL(korean, CONTROL_ROW_1, "마우스: 조준 및 발사")
+DOOM_CONTROL(korean, CONTROL_ROW_2, "1~7: 무기 선택  Tab: 지도")
+DOOM_CONTROL(korean, CONTROL_ROW_3, "Esc: 메뉴 열기 / 닫기")
+DOOM_CONTROL(korean, CONTROL_ROW_4, "Enter: 선택  Backspace: 뒤로")
+DOOM_CONTROL(korean, CONTROL_ROW_5, "Y: 확인  N: 취소")
+DOOM_CONTROL(french, PRESSKEY, "APPUYEZ SUR UNE TOUCHE.")
+DOOM_CONTROL(french, PRESSYN, "Y : OUI  N : NON")
+DOOM_CONTROL(french, DOSY, "Y : QUITTER  N : ANNULER")
+DOOM_CONTROL(french, DOOM_RETURN_TO_TITLE, "RETOUR AU TITRE")
+DOOM_CONTROL(french, DOOM_CONTROLS_TITLE, "COMMANDES")
+DOOM_CONTROL(french, DOOM_CONTROL_MOVE, "AVANCER / RECULER")
+DOOM_CONTROL(french, DOOM_CONTROL_TURN, "TOURNER")
+DOOM_CONTROL(french, DOOM_CONTROL_STRAFE, "PAS DE COTE")
+DOOM_CONTROL(french, DOOM_CONTROL_FIRE, "TIRER")
+DOOM_CONTROL(french, DOOM_CONTROL_USE, "OUVRIR / ACTIVER")
+DOOM_CONTROL(french, DOOM_CONTROL_RUN, "COURIR")
+DOOM_CONTROL(french, DOOM_CONTROL_WEAPON, "ARME PRECEDENTE / SUIVANTE")
+DOOM_CONTROL(french, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(french, CONTROL_ROW_1, "SOURIS : VISER ET TIRER")
+DOOM_CONTROL(french, CONTROL_ROW_2, "1-7 : ARMES  TAB : CARTE")
+DOOM_CONTROL(french, CONTROL_ROW_3, "ESC : OUVRIR / FERMER LE MENU")
+DOOM_CONTROL(french, CONTROL_ROW_4, "ENTER : CHOISIR  BACKSPACE : RETOUR")
+DOOM_CONTROL(french, CONTROL_ROW_5, "Y : OUI  N : NON")
+DOOM_CONTROL(english, PRESSKEY, "press a key.")
+DOOM_CONTROL(english, PRESSYN, "press y or n.")
+DOOM_CONTROL(english, DOSY, "(press y to quit)")
+DOOM_CONTROL(english, DOOM_RETURN_TO_TITLE, "RETURN TO TITLE")
+DOOM_CONTROL(english, DOOM_CONTROLS_TITLE, "CONTROLS")
+DOOM_CONTROL(english, DOOM_CONTROL_MOVE, "Move forward / back")
+DOOM_CONTROL(english, DOOM_CONTROL_TURN, "Turn left / right")
+DOOM_CONTROL(english, DOOM_CONTROL_STRAFE, "Strafe left / right")
+DOOM_CONTROL(english, DOOM_CONTROL_FIRE, "Fire")
+DOOM_CONTROL(english, DOOM_CONTROL_USE, "Open doors / use switches")
+DOOM_CONTROL(english, DOOM_CONTROL_RUN, "Run")
+DOOM_CONTROL(english, DOOM_CONTROL_WEAPON, "Previous / next weapon")
+DOOM_CONTROL(english, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(english, CONTROL_ROW_1, "Mouse: aim and fire")
+DOOM_CONTROL(english, CONTROL_ROW_2, "1-7: weapons  Tab: map")
+DOOM_CONTROL(english, CONTROL_ROW_3, "Esc: open / close menu")
+DOOM_CONTROL(english, CONTROL_ROW_4, "Enter: select  Backspace: back")
+DOOM_CONTROL(english, CONTROL_ROW_5, "Y: confirm  N: cancel")
 #endif
-
-
 #ifndef __D_THINK__
 #define __D_THINK__
 
@@ -1130,6 +449,724 @@ int doom_atoi(const char* str);
 int doom_atox(const char* str);
 int doom_toupper(int c);
 
+
+#endif
+#ifndef DOOM_LANGUAGE_DATA_H
+#define DOOM_LANGUAGE_DATA_H
+
+#define DOOM_LANGUAGE_COUNT 1
+
+typedef enum
+{
+    TXT_NONE,
+    TXT_ALWAYSRUNOFF,
+    TXT_ALWAYSRUNON,
+    TXT_AMSTR_FOLLOWOFF,
+    TXT_AMSTR_FOLLOWON,
+    TXT_AMSTR_GRIDOFF,
+    TXT_AMSTR_GRIDON,
+    TXT_AMSTR_MARKEDSPOT,
+    TXT_AMSTR_MARKSCLEARED,
+    TXT_C1TEXT,
+    TXT_C2TEXT,
+    TXT_C3TEXT,
+    TXT_C4TEXT,
+    TXT_C5TEXT,
+    TXT_C6TEXT,
+    TXT_CC_ARACH,
+    TXT_CC_ARCH,
+    TXT_CC_BARON,
+    TXT_CC_CACO,
+    TXT_CC_CYBER,
+    TXT_CC_DEMON,
+    TXT_CC_HEAVY,
+    TXT_CC_HELL,
+    TXT_CC_HERO,
+    TXT_CC_IMP,
+    TXT_CC_LOST,
+    TXT_CC_MANCU,
+    TXT_CC_PAIN,
+    TXT_CC_REVEN,
+    TXT_CC_SHOTGUN,
+    TXT_CC_SPIDER,
+    TXT_CC_ZOMBIE,
+    TXT_CONTROL_ROW_1,
+    TXT_CONTROL_ROW_2,
+    TXT_CONTROL_ROW_3,
+    TXT_CONTROL_ROW_4,
+    TXT_CONTROL_ROW_5,
+    TXT_CROSSOFF,
+    TXT_CROSSON,
+    TXT_DETAILHI,
+    TXT_DETAILLO,
+    TXT_DOOM_CONTROLS_TITLE,
+    TXT_DOOM_CONTROL_FIRE,
+    TXT_DOOM_CONTROL_MOVE,
+    TXT_DOOM_CONTROL_RUN,
+    TXT_DOOM_CONTROL_STRAFE,
+    TXT_DOOM_CONTROL_TURN,
+    TXT_DOOM_CONTROL_USE,
+    TXT_DOOM_CONTROL_WEAPON,
+    TXT_DOOM_RETURN_TO_TITLE,
+    TXT_DOOM_TITLE_PROMPT,
+    TXT_DOSY,
+    TXT_E1TEXT,
+    TXT_E2TEXT,
+    TXT_E3TEXT,
+    TXT_E4TEXT,
+    TXT_EMPTYSTRING,
+    TXT_ENDGAME,
+    TXT_GAMMALVL0,
+    TXT_GAMMALVL1,
+    TXT_GAMMALVL2,
+    TXT_GAMMALVL3,
+    TXT_GAMMALVL4,
+    TXT_GGSAVED,
+    TXT_GOTARMBONUS,
+    TXT_GOTARMOR,
+    TXT_GOTBACKPACK,
+    TXT_GOTBERSERK,
+    TXT_GOTBFG9000,
+    TXT_GOTBLUECARD,
+    TXT_GOTBLUESKUL,
+    TXT_GOTCELL,
+    TXT_GOTCELLBOX,
+    TXT_GOTCHAINGUN,
+    TXT_GOTCHAINSAW,
+    TXT_GOTCLIP,
+    TXT_GOTCLIPBOX,
+    TXT_GOTHTHBONUS,
+    TXT_GOTINVIS,
+    TXT_GOTINVUL,
+    TXT_GOTLAUNCHER,
+    TXT_GOTMAP,
+    TXT_GOTMEDIKIT,
+    TXT_GOTMEDINEED,
+    TXT_GOTMEGA,
+    TXT_GOTMSPHERE,
+    TXT_GOTPLASMA,
+    TXT_GOTREDCARD,
+    TXT_GOTREDSKULL,
+    TXT_GOTROCKBOX,
+    TXT_GOTROCKET,
+    TXT_GOTSHELLBOX,
+    TXT_GOTSHELLS,
+    TXT_GOTSHOTGUN,
+    TXT_GOTSHOTGUN2,
+    TXT_GOTSTIM,
+    TXT_GOTSUIT,
+    TXT_GOTSUPER,
+    TXT_GOTVISOR,
+    TXT_GOTYELWCARD,
+    TXT_GOTYELWSKUL,
+    TXT_HUSTR_1,
+    TXT_HUSTR_10,
+    TXT_HUSTR_11,
+    TXT_HUSTR_12,
+    TXT_HUSTR_13,
+    TXT_HUSTR_14,
+    TXT_HUSTR_15,
+    TXT_HUSTR_16,
+    TXT_HUSTR_17,
+    TXT_HUSTR_18,
+    TXT_HUSTR_19,
+    TXT_HUSTR_2,
+    TXT_HUSTR_20,
+    TXT_HUSTR_21,
+    TXT_HUSTR_22,
+    TXT_HUSTR_23,
+    TXT_HUSTR_24,
+    TXT_HUSTR_25,
+    TXT_HUSTR_26,
+    TXT_HUSTR_27,
+    TXT_HUSTR_28,
+    TXT_HUSTR_29,
+    TXT_HUSTR_3,
+    TXT_HUSTR_30,
+    TXT_HUSTR_31,
+    TXT_HUSTR_32,
+    TXT_HUSTR_4,
+    TXT_HUSTR_5,
+    TXT_HUSTR_6,
+    TXT_HUSTR_7,
+    TXT_HUSTR_8,
+    TXT_HUSTR_9,
+    TXT_HUSTR_E1M1,
+    TXT_HUSTR_E1M2,
+    TXT_HUSTR_E1M3,
+    TXT_HUSTR_E1M4,
+    TXT_HUSTR_E1M5,
+    TXT_HUSTR_E1M6,
+    TXT_HUSTR_E1M7,
+    TXT_HUSTR_E1M8,
+    TXT_HUSTR_E1M9,
+    TXT_HUSTR_E2M1,
+    TXT_HUSTR_E2M2,
+    TXT_HUSTR_E2M3,
+    TXT_HUSTR_E2M4,
+    TXT_HUSTR_E2M5,
+    TXT_HUSTR_E2M6,
+    TXT_HUSTR_E2M7,
+    TXT_HUSTR_E2M8,
+    TXT_HUSTR_E2M9,
+    TXT_HUSTR_E3M1,
+    TXT_HUSTR_E3M2,
+    TXT_HUSTR_E3M3,
+    TXT_HUSTR_E3M4,
+    TXT_HUSTR_E3M5,
+    TXT_HUSTR_E3M6,
+    TXT_HUSTR_E3M7,
+    TXT_HUSTR_E3M8,
+    TXT_HUSTR_E3M9,
+    TXT_HUSTR_E4M1,
+    TXT_HUSTR_E4M2,
+    TXT_HUSTR_E4M3,
+    TXT_HUSTR_E4M4,
+    TXT_HUSTR_E4M5,
+    TXT_HUSTR_E4M6,
+    TXT_HUSTR_E4M7,
+    TXT_HUSTR_E4M8,
+    TXT_HUSTR_E4M9,
+    TXT_HUSTR_MESSAGESENT,
+    TXT_HUSTR_MSGU,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_PLAYER_TURBO_SUFFIX,
+    TXT_HUSTR_PLRBROWN,
+    TXT_HUSTR_PLRGREEN,
+    TXT_HUSTR_PLRINDIGO,
+    TXT_HUSTR_PLRRED,
+    TXT_HUSTR_SCREENSHOT_TAKEN,
+    TXT_HUSTR_SECRET_FOUND,
+    TXT_HUSTR_TALKTOSELF1,
+    TXT_HUSTR_TALKTOSELF2,
+    TXT_HUSTR_TALKTOSELF3,
+    TXT_HUSTR_TALKTOSELF4,
+    TXT_HUSTR_TALKTOSELF5,
+    TXT_LOADNET,
+    TXT_MENU_LANGUAGE,
+    TXT_MENU_M_EPI1,
+    TXT_MENU_M_EPI2,
+    TXT_MENU_M_EPI3,
+    TXT_MENU_M_EPI4,
+    TXT_MENU_M_EPISOD,
+    TXT_MENU_M_HURT,
+    TXT_MENU_M_JKILL,
+    TXT_MENU_M_LOADG,
+    TXT_MENU_M_MESSG,
+    TXT_MENU_M_MSENS,
+    TXT_MENU_M_MSGOFF,
+    TXT_MENU_M_MSGON,
+    TXT_MENU_M_MUSVOL,
+    TXT_MENU_M_NEWG,
+    TXT_MENU_M_NGAME,
+    TXT_MENU_M_NMARE,
+    TXT_MENU_M_OPTION,
+    TXT_MENU_M_OPTTTL,
+    TXT_MENU_M_QUITG,
+    TXT_MENU_M_ROUGH,
+    TXT_MENU_M_SAVEG,
+    TXT_MENU_M_SCRNSZ,
+    TXT_MENU_M_SFXVOL,
+    TXT_MENU_M_SKILL,
+    TXT_MENU_M_SVOL,
+    TXT_MENU_M_ULTRA,
+    TXT_MENU_TXT_ARUN,
+    TXT_MENU_TXT_CROS,
+    TXT_MENU_TXT_MMOV,
+    TXT_MENU_TXT_MOPT,
+    TXT_MSGOFF,
+    TXT_MSGON,
+    TXT_NETEND,
+    TXT_NETMSG_PLAYER_LEFT,
+    TXT_NEWGAME,
+    TXT_NIGHTMARE,
+    TXT_P1TEXT,
+    TXT_P2TEXT,
+    TXT_P3TEXT,
+    TXT_P4TEXT,
+    TXT_P5TEXT,
+    TXT_P6TEXT,
+    TXT_PD_BLUEK,
+    TXT_PD_BLUEO,
+    TXT_PD_REDK,
+    TXT_PD_REDO,
+    TXT_PD_YELLOWK,
+    TXT_PD_YELLOWO,
+    TXT_PHUSTR_1,
+    TXT_PHUSTR_10,
+    TXT_PHUSTR_11,
+    TXT_PHUSTR_12,
+    TXT_PHUSTR_13,
+    TXT_PHUSTR_14,
+    TXT_PHUSTR_15,
+    TXT_PHUSTR_16,
+    TXT_PHUSTR_17,
+    TXT_PHUSTR_18,
+    TXT_PHUSTR_19,
+    TXT_PHUSTR_2,
+    TXT_PHUSTR_20,
+    TXT_PHUSTR_21,
+    TXT_PHUSTR_22,
+    TXT_PHUSTR_23,
+    TXT_PHUSTR_24,
+    TXT_PHUSTR_25,
+    TXT_PHUSTR_26,
+    TXT_PHUSTR_27,
+    TXT_PHUSTR_28,
+    TXT_PHUSTR_29,
+    TXT_PHUSTR_3,
+    TXT_PHUSTR_30,
+    TXT_PHUSTR_31,
+    TXT_PHUSTR_32,
+    TXT_PHUSTR_4,
+    TXT_PHUSTR_5,
+    TXT_PHUSTR_6,
+    TXT_PHUSTR_7,
+    TXT_PHUSTR_8,
+    TXT_PHUSTR_9,
+    TXT_PRESSKEY,
+    TXT_PRESSYN,
+    TXT_QLOADNET,
+    TXT_QLPROMPT,
+    TXT_QLPROMPT_1,
+    TXT_QLPROMPT_2,
+    TXT_QSAVESPOT,
+    TXT_QSPROMPT,
+    TXT_QSPROMPT_1,
+    TXT_QSPROMPT_2,
+    TXT_QUITMSG,
+    TXT_QUITMSG_BAT_ON_RETURN,
+    TXT_QUITMSG_BLASPHEMOUS_TAUNT,
+    TXT_QUITMSG_BLOODBATH,
+    TXT_QUITMSG_BORING_PROGRAMS,
+    TXT_QUITMSG_BOSS_DEATHMATCH,
+    TXT_QUITMSG_DEMON_AROUND_CORNER,
+    TXT_QUITMSG_DOS_PREFERENCE,
+    TXT_QUITMSG_DOS_WORSE,
+    TXT_QUITMSG_FEIGNED_INDIFFERENCE,
+    TXT_QUITMSG_FORFEIT_BODY_COUNT,
+    TXT_QUITMSG_INTERNAL,
+    TXT_QUITMSG_LOST_EIGHTH,
+    TXT_QUITMSG_MORE_DEMONS,
+    TXT_QUITMSG_MORE_MONSTERS_AND_LEVELS,
+    TXT_QUITMSG_PROFANITY_ASIDE,
+    TXT_QUITMSG_SHAMBLER_AT_PROMPT,
+    TXT_QUITMSG_SMACK_FOR_QUITTING,
+    TXT_QUITMSG_STILL_SPENDING,
+    TXT_QUITMSG_TOAST_ON_RETURN,
+    TXT_QUITMSG_VULGAR_CHALLENGE,
+    TXT_QUITMSG_VULGAR_DISMISSAL,
+    TXT_QUITMSG_VULGAR_THREAT,
+    TXT_SAVEDEAD,
+    TXT_STSTR_BEHOLD,
+    TXT_STSTR_BEHOLDX,
+    TXT_STSTR_CHOPPERS,
+    TXT_STSTR_CLEV,
+    TXT_STSTR_DQDOFF,
+    TXT_STSTR_DQDON,
+    TXT_STSTR_FAADDED,
+    TXT_STSTR_KFAADDED,
+    TXT_STSTR_MUS,
+    TXT_STSTR_NCOFF,
+    TXT_STSTR_NCON,
+    TXT_STSTR_NOMUS,
+    TXT_SWSTRING,
+    TXT_T1TEXT,
+    TXT_T2TEXT,
+    TXT_T3TEXT,
+    TXT_T4TEXT,
+    TXT_T5TEXT,
+    TXT_T6TEXT,
+    TXT_THUSTR_1,
+    TXT_THUSTR_10,
+    TXT_THUSTR_11,
+    TXT_THUSTR_12,
+    TXT_THUSTR_13,
+    TXT_THUSTR_14,
+    TXT_THUSTR_15,
+    TXT_THUSTR_16,
+    TXT_THUSTR_17,
+    TXT_THUSTR_18,
+    TXT_THUSTR_19,
+    TXT_THUSTR_2,
+    TXT_THUSTR_20,
+    TXT_THUSTR_21,
+    TXT_THUSTR_22,
+    TXT_THUSTR_23,
+    TXT_THUSTR_24,
+    TXT_THUSTR_25,
+    TXT_THUSTR_26,
+    TXT_THUSTR_27,
+    TXT_THUSTR_28,
+    TXT_THUSTR_29,
+    TXT_THUSTR_3,
+    TXT_THUSTR_30,
+    TXT_THUSTR_31,
+    TXT_THUSTR_32,
+    TXT_THUSTR_4,
+    TXT_THUSTR_5,
+    TXT_THUSTR_6,
+    TXT_THUSTR_7,
+    TXT_THUSTR_8,
+    TXT_THUSTR_9,
+    TXT_COUNT
+} doom_text_id_t;
+
+#define DOOM_LANGUAGE_VALUES_0 \
+    0, \
+    DOOM_TEXT("Always run OFF"), /* ALWAYSRUNOFF */ \
+    DOOM_TEXT("Always run ON"), /* ALWAYSRUNON */ \
+    DOOM_TEXT("Follow Mode OFF"), /* AMSTR_FOLLOWOFF */ \
+    DOOM_TEXT("Follow Mode ON"), /* AMSTR_FOLLOWON */ \
+    DOOM_TEXT("Grid OFF"), /* AMSTR_GRIDOFF */ \
+    DOOM_TEXT("Grid ON"), /* AMSTR_GRIDON */ \
+    DOOM_TEXT("Marked Spot"), /* AMSTR_MARKEDSPOT */ \
+    DOOM_TEXT("All Marks Cleared"), /* AMSTR_MARKSCLEARED */ \
+    DOOM_TEXT("YOU HAVE ENTERED DEEPLY INTO THE INFESTED\n") DOOM_TEXT("STARPORT. BUT SOMETHING IS WRONG. THE\n") DOOM_TEXT("MONSTERS HAVE BROUGHT THEIR OWN REALITY\n") DOOM_TEXT("WITH THEM, AND THE STARPORT'S TECHNOLOGY\n") DOOM_TEXT("IS BEING SUBVERTED BY THEIR PRESENCE.\n") DOOM_TEXT("\n") DOOM_TEXT("AHEAD, YOU SEE AN OUTPOST OF HELL, A\n") DOOM_TEXT("FORTIFIED ZONE. IF YOU CAN GET PAST IT,\n") DOOM_TEXT("YOU CAN PENETRATE INTO THE HAUNTED HEART\n") DOOM_TEXT("OF THE STARBASE AND FIND THE CONTROLLING\n") DOOM_TEXT("SWITCH WHICH HOLDS EARTH'S POPULATION\n") DOOM_TEXT("HOSTAGE."), /* C1TEXT */ \
+    DOOM_TEXT("YOU HAVE WON! YOUR VICTORY HAS ENABLED\n") DOOM_TEXT("HUMANKIND TO EVACUATE EARTH AND ESCAPE\n") DOOM_TEXT("THE NIGHTMARE.  NOW YOU ARE THE ONLY\n") DOOM_TEXT("HUMAN LEFT ON THE FACE OF THE PLANET.\n") DOOM_TEXT("CANNIBAL MUTATIONS, CARNIVOROUS ALIENS,\n") DOOM_TEXT("AND EVIL SPIRITS ARE YOUR ONLY NEIGHBORS.\n") DOOM_TEXT("YOU SIT BACK AND WAIT FOR DEATH, CONTENT\n") DOOM_TEXT("THAT YOU HAVE SAVED YOUR SPECIES.\n") DOOM_TEXT("\n") DOOM_TEXT("BUT THEN, EARTH CONTROL BEAMS DOWN A\n") DOOM_TEXT("MESSAGE FROM SPACE: \"SENSORS HAVE LOCATED\n") DOOM_TEXT("THE SOURCE OF THE ALIEN INVASION. IF YOU\n") DOOM_TEXT("GO THERE, YOU MAY BE ABLE TO BLOCK THEIR\n") DOOM_TEXT("ENTRY.  THE ALIEN BASE IS IN THE HEART OF\n") DOOM_TEXT("YOUR OWN HOME CITY, NOT FAR FROM THE\n") DOOM_TEXT("STARPORT.\" SLOWLY AND PAINFULLY YOU GET\n") DOOM_TEXT("UP AND RETURN TO THE FRAY."), /* C2TEXT */ \
+    DOOM_TEXT("YOU ARE AT THE CORRUPT HEART OF THE CITY,\n") DOOM_TEXT("SURROUNDED BY THE CORPSES OF YOUR ENEMIES.\n") DOOM_TEXT("YOU SEE NO WAY TO DESTROY THE CREATURES'\n") DOOM_TEXT("ENTRYWAY ON THIS SIDE, SO YOU CLENCH YOUR\n") DOOM_TEXT("TEETH AND PLUNGE THROUGH IT.\n") DOOM_TEXT("\n") DOOM_TEXT("THERE MUST BE A WAY TO CLOSE IT ON THE\n") DOOM_TEXT("OTHER SIDE. WHAT DO YOU CARE IF YOU'VE\n") DOOM_TEXT("GOT TO GO THROUGH HELL TO GET TO IT?"), /* C3TEXT */ \
+    DOOM_TEXT("THE HORRENDOUS VISAGE OF THE BIGGEST\n") DOOM_TEXT("DEMON YOU'VE EVER SEEN CRUMBLES BEFORE\n") DOOM_TEXT("YOU, AFTER YOU PUMP YOUR ROCKETS INTO\n") DOOM_TEXT("HIS EXPOSED BRAIN. THE MONSTER SHRIVELS\n") DOOM_TEXT("UP AND DIES, ITS THRASHING LIMBS\n") DOOM_TEXT("DEVASTATING UNTOLD MILES OF HELL'S\n") DOOM_TEXT("SURFACE.\n") DOOM_TEXT("\n") DOOM_TEXT("YOU'VE DONE IT. THE INVASION IS OVER.\n") DOOM_TEXT("EARTH IS SAVED. HELL IS A WRECK. YOU\n") DOOM_TEXT("WONDER WHERE BAD FOLKS WILL GO WHEN THEY\n") DOOM_TEXT("DIE, NOW. WIPING THE SWEAT FROM YOUR\n") DOOM_TEXT("FOREHEAD YOU BEGIN THE LONG TREK BACK\n") DOOM_TEXT("HOME. REBUILDING EARTH OUGHT TO BE A\n") DOOM_TEXT("LOT MORE FUN THAN RUINING IT WAS.\n"), /* C4TEXT */ \
+    DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE SECRET\n") DOOM_TEXT("LEVEL! LOOKS LIKE IT'S BEEN BUILT BY\n") DOOM_TEXT("HUMANS, RATHER THAN DEMONS. YOU WONDER\n") DOOM_TEXT("WHO THE INMATES OF THIS CORNER OF HELL\n") DOOM_TEXT("WILL BE."), /* C5TEXT */ \
+    DOOM_TEXT("CONGRATULATIONS, YOU'VE FOUND THE\n") DOOM_TEXT("SUPER SECRET LEVEL!  YOU'D BETTER\n") DOOM_TEXT("BLAZE THROUGH THIS ONE!\n"), /* C6TEXT */ \
+    DOOM_TEXT("ARACHNOTRON"), /* CC_ARACH */ \
+    DOOM_TEXT("ARCH-VILE"), /* CC_ARCH */ \
+    DOOM_TEXT("BARON OF HELL"), /* CC_BARON */ \
+    DOOM_TEXT("CACODEMON"), /* CC_CACO */ \
+    DOOM_TEXT("THE CYBERDEMON"), /* CC_CYBER */ \
+    DOOM_TEXT("DEMON"), /* CC_DEMON */ \
+    DOOM_TEXT("HEAVY WEAPON DUDE"), /* CC_HEAVY */ \
+    DOOM_TEXT("HELL KNIGHT"), /* CC_HELL */ \
+    DOOM_TEXT("OUR HERO"), /* CC_HERO */ \
+    DOOM_TEXT("IMP"), /* CC_IMP */ \
+    DOOM_TEXT("LOST SOUL"), /* CC_LOST */ \
+    DOOM_TEXT("MANCUBUS"), /* CC_MANCU */ \
+    DOOM_TEXT("PAIN ELEMENTAL"), /* CC_PAIN */ \
+    DOOM_TEXT("REVENANT"), /* CC_REVEN */ \
+    DOOM_TEXT("SHOTGUN GUY"), /* CC_SHOTGUN */ \
+    DOOM_TEXT("THE SPIDER MASTERMIND"), /* CC_SPIDER */ \
+    DOOM_TEXT("ZOMBIEMAN"), /* CC_ZOMBIE */ \
+    DOOM_TEXT("Mouse: aim and fire"), /* CONTROL_ROW_1 */ \
+    DOOM_TEXT("1-7: weapons  Tab: map"), /* CONTROL_ROW_2 */ \
+    DOOM_TEXT("Esc: open / close menu"), /* CONTROL_ROW_3 */ \
+    DOOM_TEXT("Enter: select  Backspace: back"), /* CONTROL_ROW_4 */ \
+    DOOM_TEXT("Y: confirm  N: cancel"), /* CONTROL_ROW_5 */ \
+    DOOM_TEXT("Crosshair OFF"), /* CROSSOFF */ \
+    DOOM_TEXT("Crosshair ON"), /* CROSSON */ \
+    DOOM_TEXT("High detail"), /* DETAILHI */ \
+    DOOM_TEXT("Low detail"), /* DETAILLO */ \
+    DOOM_TEXT("CONTROLS"), /* DOOM_CONTROLS_TITLE */ \
+    DOOM_TEXT("Fire"), /* DOOM_CONTROL_FIRE */ \
+    DOOM_TEXT("Move forward / back"), /* DOOM_CONTROL_MOVE */ \
+    DOOM_TEXT("Run"), /* DOOM_CONTROL_RUN */ \
+    DOOM_TEXT("Strafe left / right"), /* DOOM_CONTROL_STRAFE */ \
+    DOOM_TEXT("Turn left / right"), /* DOOM_CONTROL_TURN */ \
+    DOOM_TEXT("Open doors / use switches"), /* DOOM_CONTROL_USE */ \
+    DOOM_TEXT("Previous / next weapon"), /* DOOM_CONTROL_WEAPON */ \
+    DOOM_TEXT("RETURN TO TITLE"), /* DOOM_RETURN_TO_TITLE */ \
+    DOOM_TEXT(""), /* DOOM_TITLE_PROMPT */ \
+    DOOM_TEXT("(press y to quit)"), /* DOSY */ \
+    DOOM_TEXT("Once you beat the big badasses and\n") DOOM_TEXT("clean out the moon base you're supposed\n") DOOM_TEXT("to win, aren't you? Aren't you? Where's\n") DOOM_TEXT("your fat reward and ticket home? What\n") DOOM_TEXT("the hell is this? It's not supposed to\n") DOOM_TEXT("end this way!\n") DOOM_TEXT("\n") DOOM_TEXT("It stinks like rotten meat, but looks\n") DOOM_TEXT("like the lost Deimos base.  Looks like\n") DOOM_TEXT("you're stuck on The Shores of Hell.\n") DOOM_TEXT("The only way out is through.\n") DOOM_TEXT("\n") DOOM_TEXT("To continue the DOOM experience, play\n") DOOM_TEXT("The Shores of Hell and its amazing\n") DOOM_TEXT("sequel, Inferno!\n"), /* E1TEXT */ \
+    DOOM_TEXT("You've done it! The hideous cyber-\n") DOOM_TEXT("demon lord that ruled the lost Deimos\n") DOOM_TEXT("moon base has been slain and you\n") DOOM_TEXT("are triumphant! But ... where are\n") DOOM_TEXT("you? You clamber to the edge of the\n") DOOM_TEXT("moon and look down to see the awful\n") DOOM_TEXT("truth.\n") DOOM_TEXT("\n") DOOM_TEXT("Deimos floats above Hell itself!\n") DOOM_TEXT("You've never heard of anyone escaping\n") DOOM_TEXT("from Hell, but you'll make the bastards\n") DOOM_TEXT("sorry they ever heard of you! Quickly,\n") DOOM_TEXT("you rappel down to  the surface of\n") DOOM_TEXT("Hell.\n") DOOM_TEXT("\n") DOOM_TEXT("Now, it's on to the final chapter of\n") DOOM_TEXT("DOOM! -- Inferno."), /* E2TEXT */ \
+    DOOM_TEXT("The loathsome spiderdemon that\n") DOOM_TEXT("masterminded the invasion of the moon\n") DOOM_TEXT("bases and caused so much death has had\n") DOOM_TEXT("its ass kicked for all time.\n") DOOM_TEXT("\n") DOOM_TEXT("A hidden doorway opens and you enter.\n") DOOM_TEXT("You've proven too tough for Hell to\n") DOOM_TEXT("contain, and now Hell at last plays\n") DOOM_TEXT("fair -- for you emerge from the door\n") DOOM_TEXT("to see the green fields of Earth!\n") DOOM_TEXT("Home at last.\n") DOOM_TEXT("\n") DOOM_TEXT("You wonder what's been happening on\n") DOOM_TEXT("Earth while you were battling evil\n") DOOM_TEXT("unleashed. It's good that no Hell-\n") DOOM_TEXT("spawn could have come through that\n") DOOM_TEXT("door with you ..."), /* E3TEXT */ \
+    DOOM_TEXT("the spider mastermind must have sent forth\n") DOOM_TEXT("its legions of hellspawn before your\n") DOOM_TEXT("final confrontation with that terrible\n") DOOM_TEXT("beast from hell.  but you stepped forward\n") DOOM_TEXT("and brought forth eternal damnation and\n") DOOM_TEXT("suffering upon the horde as a true hero\n") DOOM_TEXT("would in the face of something so evil.\n") DOOM_TEXT("\n") DOOM_TEXT("besides, someone was gonna pay for what\n") DOOM_TEXT("happened to daisy, your pet rabbit.\n") DOOM_TEXT("\n") DOOM_TEXT("but now, you see spread before you more\n") DOOM_TEXT("potential pain and gibbitude as a nation\n") DOOM_TEXT("of demons run amok among our cities.\n") DOOM_TEXT("\n") DOOM_TEXT("next stop, hell on earth!"), /* E4TEXT */ \
+    DOOM_TEXT("empty slot"), /* EMPTYSTRING */ \
+    DOOM_TEXT("Return to the title screen?\n\n") DOOM_TEXT("press y or n."), /* ENDGAME */ \
+    DOOM_TEXT("Gamma correction OFF"), /* GAMMALVL0 */ \
+    DOOM_TEXT("Gamma correction level 1"), /* GAMMALVL1 */ \
+    DOOM_TEXT("Gamma correction level 2"), /* GAMMALVL2 */ \
+    DOOM_TEXT("Gamma correction level 3"), /* GAMMALVL3 */ \
+    DOOM_TEXT("Gamma correction level 4"), /* GAMMALVL4 */ \
+    DOOM_TEXT("game saved."), /* GGSAVED */ \
+    DOOM_TEXT("Picked up an armor bonus."), /* GOTARMBONUS */ \
+    DOOM_TEXT("Picked up the armor."), /* GOTARMOR */ \
+    DOOM_TEXT("Picked up a backpack full of ammo!"), /* GOTBACKPACK */ \
+    DOOM_TEXT("Berserk!"), /* GOTBERSERK */ \
+    DOOM_TEXT("You got the BFG9000!  Oh, yes."), /* GOTBFG9000 */ \
+    DOOM_TEXT("Picked up a blue keycard."), /* GOTBLUECARD */ \
+    DOOM_TEXT("Picked up a blue skull key."), /* GOTBLUESKUL */ \
+    DOOM_TEXT("Picked up an energy cell."), /* GOTCELL */ \
+    DOOM_TEXT("Picked up an energy cell pack."), /* GOTCELLBOX */ \
+    DOOM_TEXT("You got the chaingun!"), /* GOTCHAINGUN */ \
+    DOOM_TEXT("A chainsaw!  Find some meat!"), /* GOTCHAINSAW */ \
+    DOOM_TEXT("Picked up a clip."), /* GOTCLIP */ \
+    DOOM_TEXT("Picked up a box of bullets."), /* GOTCLIPBOX */ \
+    DOOM_TEXT("Picked up a health bonus."), /* GOTHTHBONUS */ \
+    DOOM_TEXT("Partial Invisibility"), /* GOTINVIS */ \
+    DOOM_TEXT("Invulnerability!"), /* GOTINVUL */ \
+    DOOM_TEXT("You got the rocket launcher!"), /* GOTLAUNCHER */ \
+    DOOM_TEXT("Computer Area Map"), /* GOTMAP */ \
+    DOOM_TEXT("Picked up a medikit."), /* GOTMEDIKIT */ \
+    DOOM_TEXT("Picked up a medikit that you REALLY need!"), /* GOTMEDINEED */ \
+    DOOM_TEXT("Picked up the MegaArmor!"), /* GOTMEGA */ \
+    DOOM_TEXT("MegaSphere!"), /* GOTMSPHERE */ \
+    DOOM_TEXT("You got the plasma gun!"), /* GOTPLASMA */ \
+    DOOM_TEXT("Picked up a red keycard."), /* GOTREDCARD */ \
+    DOOM_TEXT("Picked up a red skull key."), /* GOTREDSKULL */ \
+    DOOM_TEXT("Picked up a box of rockets."), /* GOTROCKBOX */ \
+    DOOM_TEXT("Picked up a rocket."), /* GOTROCKET */ \
+    DOOM_TEXT("Picked up a box of shotgun shells."), /* GOTSHELLBOX */ \
+    DOOM_TEXT("Picked up 4 shotgun shells."), /* GOTSHELLS */ \
+    DOOM_TEXT("You got the shotgun!"), /* GOTSHOTGUN */ \
+    DOOM_TEXT("You got the super shotgun!"), /* GOTSHOTGUN2 */ \
+    DOOM_TEXT("Picked up a stimpack."), /* GOTSTIM */ \
+    DOOM_TEXT("Radiation Shielding Suit"), /* GOTSUIT */ \
+    DOOM_TEXT("Supercharge!"), /* GOTSUPER */ \
+    DOOM_TEXT("Light Amplification Visor"), /* GOTVISOR */ \
+    DOOM_TEXT("Picked up a yellow keycard."), /* GOTYELWCARD */ \
+    DOOM_TEXT("Picked up a yellow skull key."), /* GOTYELWSKUL */ \
+    DOOM_TEXT("level 1: entryway"), /* HUSTR_1 */ \
+    DOOM_TEXT("level 10: refueling base"), /* HUSTR_10 */ \
+    DOOM_TEXT("level 11: 'o' of destruction!"), /* HUSTR_11 */ \
+    DOOM_TEXT("level 12: the factory"), /* HUSTR_12 */ \
+    DOOM_TEXT("level 13: downtown"), /* HUSTR_13 */ \
+    DOOM_TEXT("level 14: the inmost dens"), /* HUSTR_14 */ \
+    DOOM_TEXT("level 15: industrial zone"), /* HUSTR_15 */ \
+    DOOM_TEXT("level 16: suburbs"), /* HUSTR_16 */ \
+    DOOM_TEXT("level 17: tenements"), /* HUSTR_17 */ \
+    DOOM_TEXT("level 18: the courtyard"), /* HUSTR_18 */ \
+    DOOM_TEXT("level 19: the citadel"), /* HUSTR_19 */ \
+    DOOM_TEXT("level 2: underhalls"), /* HUSTR_2 */ \
+    DOOM_TEXT("level 20: gotcha!"), /* HUSTR_20 */ \
+    DOOM_TEXT("level 21: nirvana"), /* HUSTR_21 */ \
+    DOOM_TEXT("level 22: the catacombs"), /* HUSTR_22 */ \
+    DOOM_TEXT("level 23: barrels o' fun"), /* HUSTR_23 */ \
+    DOOM_TEXT("level 24: the chasm"), /* HUSTR_24 */ \
+    DOOM_TEXT("level 25: bloodfalls"), /* HUSTR_25 */ \
+    DOOM_TEXT("level 26: the abandoned mines"), /* HUSTR_26 */ \
+    DOOM_TEXT("level 27: monster condo"), /* HUSTR_27 */ \
+    DOOM_TEXT("level 28: the spirit world"), /* HUSTR_28 */ \
+    DOOM_TEXT("level 29: the living end"), /* HUSTR_29 */ \
+    DOOM_TEXT("level 3: the gantlet"), /* HUSTR_3 */ \
+    DOOM_TEXT("level 30: icon of sin"), /* HUSTR_30 */ \
+    DOOM_TEXT("level 31: wolfenstein"), /* HUSTR_31 */ \
+    DOOM_TEXT("level 32: grosse"), /* HUSTR_32 */ \
+    DOOM_TEXT("level 4: the focus"), /* HUSTR_4 */ \
+    DOOM_TEXT("level 5: the waste tunnels"), /* HUSTR_5 */ \
+    DOOM_TEXT("level 6: the crusher"), /* HUSTR_6 */ \
+    DOOM_TEXT("level 7: dead simple"), /* HUSTR_7 */ \
+    DOOM_TEXT("level 8: tricks and traps"), /* HUSTR_8 */ \
+    DOOM_TEXT("level 9: the pit"), /* HUSTR_9 */ \
+    DOOM_TEXT("E1M1: Hangar"), /* HUSTR_E1M1 */ \
+    DOOM_TEXT("E1M2: Nuclear Plant"), /* HUSTR_E1M2 */ \
+    DOOM_TEXT("E1M3: Toxin Refinery"), /* HUSTR_E1M3 */ \
+    DOOM_TEXT("E1M4: Command Control"), /* HUSTR_E1M4 */ \
+    DOOM_TEXT("E1M5: Phobos Lab"), /* HUSTR_E1M5 */ \
+    DOOM_TEXT("E1M6: Central Processing"), /* HUSTR_E1M6 */ \
+    DOOM_TEXT("E1M7: Computer Station"), /* HUSTR_E1M7 */ \
+    DOOM_TEXT("E1M8: Phobos Anomaly"), /* HUSTR_E1M8 */ \
+    DOOM_TEXT("E1M9: Military Base"), /* HUSTR_E1M9 */ \
+    DOOM_TEXT("E2M1: Deimos Anomaly"), /* HUSTR_E2M1 */ \
+    DOOM_TEXT("E2M2: Containment Area"), /* HUSTR_E2M2 */ \
+    DOOM_TEXT("E2M3: Refinery"), /* HUSTR_E2M3 */ \
+    DOOM_TEXT("E2M4: Deimos Lab"), /* HUSTR_E2M4 */ \
+    DOOM_TEXT("E2M5: Command Center"), /* HUSTR_E2M5 */ \
+    DOOM_TEXT("E2M6: Halls of the Damned"), /* HUSTR_E2M6 */ \
+    DOOM_TEXT("E2M7: Spawning Vats"), /* HUSTR_E2M7 */ \
+    DOOM_TEXT("E2M8: Tower of Babel"), /* HUSTR_E2M8 */ \
+    DOOM_TEXT("E2M9: Fortress of Mystery"), /* HUSTR_E2M9 */ \
+    DOOM_TEXT("E3M1: Hell Keep"), /* HUSTR_E3M1 */ \
+    DOOM_TEXT("E3M2: Slough of Despair"), /* HUSTR_E3M2 */ \
+    DOOM_TEXT("E3M3: Pandemonium"), /* HUSTR_E3M3 */ \
+    DOOM_TEXT("E3M4: House of Pain"), /* HUSTR_E3M4 */ \
+    DOOM_TEXT("E3M5: Unholy Cathedral"), /* HUSTR_E3M5 */ \
+    DOOM_TEXT("E3M6: Mt. Erebus"), /* HUSTR_E3M6 */ \
+    DOOM_TEXT("E3M7: Limbo"), /* HUSTR_E3M7 */ \
+    DOOM_TEXT("E3M8: Dis"), /* HUSTR_E3M8 */ \
+    DOOM_TEXT("E3M9: Warrens"), /* HUSTR_E3M9 */ \
+    DOOM_TEXT("E4M1: Hell Beneath"), /* HUSTR_E4M1 */ \
+    DOOM_TEXT("E4M2: Perfect Hatred"), /* HUSTR_E4M2 */ \
+    DOOM_TEXT("E4M3: Sever The Wicked"), /* HUSTR_E4M3 */ \
+    DOOM_TEXT("E4M4: Unruly Evil"), /* HUSTR_E4M4 */ \
+    DOOM_TEXT("E4M5: They Will Repent"), /* HUSTR_E4M5 */ \
+    DOOM_TEXT("E4M6: Against Thee Wickedly"), /* HUSTR_E4M6 */ \
+    DOOM_TEXT("E4M7: And Hell Followed"), /* HUSTR_E4M7 */ \
+    DOOM_TEXT("E4M8: Unto The Cruel"), /* HUSTR_E4M8 */ \
+    DOOM_TEXT("E4M9: Fear"), /* HUSTR_E4M9 */ \
+    DOOM_TEXT("[Message Sent]"), /* HUSTR_MESSAGESENT */ \
+    DOOM_TEXT("[Message unsent]"), /* HUSTR_MSGU */ \
+    DOOM_TEXT("NEWLEVEL"), /* HUSTR_NEWLEVEL */ \
+    DOOM_TEXT(" is turbo!"), /* HUSTR_PLAYER_TURBO_SUFFIX */ \
+    DOOM_TEXT("Brown: "), /* HUSTR_PLRBROWN */ \
+    DOOM_TEXT("Green: "), /* HUSTR_PLRGREEN */ \
+    DOOM_TEXT("Indigo: "), /* HUSTR_PLRINDIGO */ \
+    DOOM_TEXT("Red: "), /* HUSTR_PLRRED */ \
+    DOOM_TEXT("screen shot"), /* HUSTR_SCREENSHOT_TAKEN */ \
+    DOOM_TEXT("A secret is revealed!"), /* HUSTR_SECRET_FOUND */ \
+    DOOM_TEXT("You mumble to yourself"), /* HUSTR_TALKTOSELF1 */ \
+    DOOM_TEXT("Who's there?"), /* HUSTR_TALKTOSELF2 */ \
+    DOOM_TEXT("You scare yourself"), /* HUSTR_TALKTOSELF3 */ \
+    DOOM_TEXT("You start to rave"), /* HUSTR_TALKTOSELF4 */ \
+    DOOM_TEXT("You've lost it..."), /* HUSTR_TALKTOSELF5 */ \
+    DOOM_TEXT("you can't do load while in a net game!\n\n") DOOM_TEXT("press a key."), /* LOADNET */ \
+    DOOM_TEXT("Language"), /* MENU_LANGUAGE */ \
+    DOOM_TEXT("Knee-Deep in the Dead"), /* MENU_M_EPI1 */ \
+    DOOM_TEXT("The Shores of Hell"), /* MENU_M_EPI2 */ \
+    DOOM_TEXT("Inferno"), /* MENU_M_EPI3 */ \
+    DOOM_TEXT("Thy Flesh Consumed"), /* MENU_M_EPI4 */ \
+    DOOM_TEXT("Choose Episode"), /* MENU_M_EPISOD */ \
+    DOOM_TEXT("Hurt Me Plenty"), /* MENU_M_HURT */ \
+    DOOM_TEXT("I'm Too Young to Die"), /* MENU_M_JKILL */ \
+    DOOM_TEXT("Load Game"), /* MENU_M_LOADG */ \
+    DOOM_TEXT("Messages"), /* MENU_M_MESSG */ \
+    DOOM_TEXT("Mouse Sensitivity"), /* MENU_M_MSENS */ \
+    DOOM_TEXT("Off"), /* MENU_M_MSGOFF */ \
+    DOOM_TEXT("On"), /* MENU_M_MSGON */ \
+    DOOM_TEXT("Music Volume"), /* MENU_M_MUSVOL */ \
+    DOOM_TEXT("New Game"), /* MENU_M_NEWG */ \
+    DOOM_TEXT("New Game"), /* MENU_M_NGAME */ \
+    DOOM_TEXT("Nightmare!"), /* MENU_M_NMARE */ \
+    DOOM_TEXT("Settings"), /* MENU_M_OPTION */ \
+    DOOM_TEXT("Settings"), /* MENU_M_OPTTTL */ \
+    DOOM_TEXT("Quit Game"), /* MENU_M_QUITG */ \
+    DOOM_TEXT("Hey, Not Too Rough"), /* MENU_M_ROUGH */ \
+    DOOM_TEXT("Save Game"), /* MENU_M_SAVEG */ \
+    DOOM_TEXT("Screen Size"), /* MENU_M_SCRNSZ */ \
+    DOOM_TEXT("Sound Effects Volume"), /* MENU_M_SFXVOL */ \
+    DOOM_TEXT("Choose Difficulty"), /* MENU_M_SKILL */ \
+    DOOM_TEXT("Sound Volume"), /* MENU_M_SVOL */ \
+    DOOM_TEXT("Ultra-Violence"), /* MENU_M_ULTRA */ \
+    DOOM_TEXT("Always Run"), /* MENU_TXT_ARUN */ \
+    DOOM_TEXT("Crosshair"), /* MENU_TXT_CROS */ \
+    DOOM_TEXT("Mouse Move"), /* MENU_TXT_MMOV */ \
+    DOOM_TEXT("Mouse Settings"), /* MENU_TXT_MOPT */ \
+    DOOM_TEXT("Messages OFF"), /* MSGOFF */ \
+    DOOM_TEXT("Messages ON"), /* MSGON */ \
+    DOOM_TEXT("you can't end a netgame!\n\n") DOOM_TEXT("press a key."), /* NETEND */ \
+    DOOM_TEXT("Player 1 left the game"), /* NETMSG_PLAYER_LEFT */ \
+    DOOM_TEXT("you can't start a new game\n") DOOM_TEXT("while in a network game.\n\n") DOOM_TEXT("press a key."), /* NEWGAME */ \
+    DOOM_TEXT("are you sure? this skill level\n") DOOM_TEXT("isn't even remotely fair.\n\n") DOOM_TEXT("press y or n."), /* NIGHTMARE */ \
+    DOOM_TEXT("You gloat over the steaming carcass of the\n") DOOM_TEXT("Guardian.  With its death, you've wrested\n") DOOM_TEXT("the Accelerator from the stinking claws\n") DOOM_TEXT("of Hell.  You relax and glance around the\n") DOOM_TEXT("room.  Damn!  There was supposed to be at\n") DOOM_TEXT("least one working prototype, but you can't\n") DOOM_TEXT("see it. The demons must have taken it.\n") DOOM_TEXT("\n") DOOM_TEXT("You must find the prototype, or all your\n") DOOM_TEXT("struggles will have been wasted. Keep\n") DOOM_TEXT("moving, keep fighting, keep killing.\n") DOOM_TEXT("Oh yes, keep living, too."), /* P1TEXT */ \
+    DOOM_TEXT("Even the deadly Arch-Vile labyrinth could\n") DOOM_TEXT("not stop you, and you've gotten to the\n") DOOM_TEXT("prototype Accelerator which is soon\n") DOOM_TEXT("efficiently and permanently deactivated.\n") DOOM_TEXT("\n") DOOM_TEXT("You're good at that kind of thing."), /* P2TEXT */ \
+    DOOM_TEXT("You've bashed and battered your way into\n") DOOM_TEXT("the heart of the devil-hive.  Time for a\n") DOOM_TEXT("Search-and-Destroy mission, aimed at the\n") DOOM_TEXT("Gatekeeper, whose foul offspring is\n") DOOM_TEXT("cascading to Earth.  Yeah, he's bad. But\n") DOOM_TEXT("you know who's worse!\n") DOOM_TEXT("\n") DOOM_TEXT("Grinning evilly, you check your gear, and\n") DOOM_TEXT("get ready to give the bastard a little Hell\n") DOOM_TEXT("of your own making!"), /* P3TEXT */ \
+    DOOM_TEXT("The Gatekeeper's evil face is splattered\n") DOOM_TEXT("all over the place.  As its tattered corpse\n") DOOM_TEXT("collapses, an inverted Gate forms and\n") DOOM_TEXT("sucks down the shards of the last\n") DOOM_TEXT("prototype Accelerator, not to mention the\n") DOOM_TEXT("few remaining demons.  You're done. Hell\n") DOOM_TEXT("has gone back to pounding bad dead folks \n") DOOM_TEXT("instead of good live ones.  Remember to\n") DOOM_TEXT("tell your grandkids to put a rocket\n") DOOM_TEXT("launcher in your coffin. If you go to Hell\n") DOOM_TEXT("when you die, you'll need it for some\n") DOOM_TEXT("final cleaning-up ..."), /* P4TEXT */ \
+    DOOM_TEXT("You've found the second-hardest level we\n") DOOM_TEXT("got. Hope you have a saved game a level or\n") DOOM_TEXT("two previous.  If not, be prepared to die\n") DOOM_TEXT("aplenty. For master marines only."), /* P5TEXT */ \
+    DOOM_TEXT("Betcha wondered just what WAS the hardest\n") DOOM_TEXT("level we had ready for ya?  Now you know.\n") DOOM_TEXT("No one gets out alive."), /* P6TEXT */ \
+    DOOM_TEXT("You need a blue key to open this door"), /* PD_BLUEK */ \
+    DOOM_TEXT("You need a blue key to activate this object"), /* PD_BLUEO */ \
+    DOOM_TEXT("You need a red key to open this door"), /* PD_REDK */ \
+    DOOM_TEXT("You need a red key to activate this object"), /* PD_REDO */ \
+    DOOM_TEXT("You need a yellow key to open this door"), /* PD_YELLOWK */ \
+    DOOM_TEXT("You need a yellow key to activate this object"), /* PD_YELLOWO */ \
+    DOOM_TEXT("level 1: congo"), /* PHUSTR_1 */ \
+    DOOM_TEXT("level 10: onslaught"), /* PHUSTR_10 */ \
+    DOOM_TEXT("level 11: hunted"), /* PHUSTR_11 */ \
+    DOOM_TEXT("level 12: speed"), /* PHUSTR_12 */ \
+    DOOM_TEXT("level 13: the crypt"), /* PHUSTR_13 */ \
+    DOOM_TEXT("level 14: genesis"), /* PHUSTR_14 */ \
+    DOOM_TEXT("level 15: the twilight"), /* PHUSTR_15 */ \
+    DOOM_TEXT("level 16: the omen"), /* PHUSTR_16 */ \
+    DOOM_TEXT("level 17: compound"), /* PHUSTR_17 */ \
+    DOOM_TEXT("level 18: neurosphere"), /* PHUSTR_18 */ \
+    DOOM_TEXT("level 19: nme"), /* PHUSTR_19 */ \
+    DOOM_TEXT("level 2: well of souls"), /* PHUSTR_2 */ \
+    DOOM_TEXT("level 20: the death domain"), /* PHUSTR_20 */ \
+    DOOM_TEXT("level 21: slayer"), /* PHUSTR_21 */ \
+    DOOM_TEXT("level 22: impossible mission"), /* PHUSTR_22 */ \
+    DOOM_TEXT("level 23: tombstone"), /* PHUSTR_23 */ \
+    DOOM_TEXT("level 24: the final frontier"), /* PHUSTR_24 */ \
+    DOOM_TEXT("level 25: the temple of darkness"), /* PHUSTR_25 */ \
+    DOOM_TEXT("level 26: bunker"), /* PHUSTR_26 */ \
+    DOOM_TEXT("level 27: anti-christ"), /* PHUSTR_27 */ \
+    DOOM_TEXT("level 28: the sewers"), /* PHUSTR_28 */ \
+    DOOM_TEXT("level 29: odyssey of noises"), /* PHUSTR_29 */ \
+    DOOM_TEXT("level 3: aztec"), /* PHUSTR_3 */ \
+    DOOM_TEXT("level 30: the gateway of hell"), /* PHUSTR_30 */ \
+    DOOM_TEXT("level 31: cyberden"), /* PHUSTR_31 */ \
+    DOOM_TEXT("level 32: go 2 it"), /* PHUSTR_32 */ \
+    DOOM_TEXT("level 4: caged"), /* PHUSTR_4 */ \
+    DOOM_TEXT("level 5: ghost town"), /* PHUSTR_5 */ \
+    DOOM_TEXT("level 6: baron's lair"), /* PHUSTR_6 */ \
+    DOOM_TEXT("level 7: caughtyard"), /* PHUSTR_7 */ \
+    DOOM_TEXT("level 8: realm"), /* PHUSTR_8 */ \
+    DOOM_TEXT("level 9: abattoire"), /* PHUSTR_9 */ \
+    DOOM_TEXT("press a key."), /* PRESSKEY */ \
+    DOOM_TEXT("press y or n."), /* PRESSYN */ \
+    DOOM_TEXT("you can't quickload during a netgame!\n\n") DOOM_TEXT("press a key."), /* QLOADNET */ \
+    DOOM_TEXT("do you want to quickload the game named\n\n'%s'?\n\n") DOOM_TEXT("press y or n."), /* QLPROMPT */ \
+    DOOM_TEXT("do you want to quickload the game named\n\n'"), /* QLPROMPT_1 */ \
+    DOOM_TEXT("'?\n\n") DOOM_TEXT("press y or n."), /* QLPROMPT_2 */ \
+    DOOM_TEXT("you haven't picked a quicksave slot yet!\n\n") DOOM_TEXT("press a key."), /* QSAVESPOT */ \
+    DOOM_TEXT("quicksave over your game named\n\n'%s'?\n\n") DOOM_TEXT("press y or n."), /* QSPROMPT */ \
+    DOOM_TEXT("quicksave over your game named\n\n'"), /* QSPROMPT_1 */ \
+    DOOM_TEXT("'?\n\n") DOOM_TEXT("press y or n."), /* QSPROMPT_2 */ \
+    DOOM_TEXT("are you sure you want to\nquit this great game?"), /* QUITMSG */ \
+    DOOM_TEXT("just leave. when you come\nback, i'll be waiting with a bat."), /* QUITMSG_BAT_ON_RETURN */ \
+    DOOM_TEXT("if you leave, i'll make\nthe lord drink my jizz."), /* QUITMSG_BLASPHEMOUS_TAUNT */ \
+    DOOM_TEXT("let's beat it -- this is turning\ninto a bloodbath!"), /* QUITMSG_BLOODBATH */ \
+    DOOM_TEXT("get outta here and go back\nto your boring programs."), /* QUITMSG_BORING_PROGRAMS */ \
+    DOOM_TEXT("if i were your boss, i'd \n deathmatch ya in a minute!"), /* QUITMSG_BOSS_DEATHMATCH */ \
+    DOOM_TEXT("don't leave yet -- there's a\ndemon around that corner!"), /* QUITMSG_DEMON_AROUND_CORNER */ \
+    DOOM_TEXT("you're trying to say you like dos\nbetter than me, right?"), /* QUITMSG_DOS_PREFERENCE */ \
+    DOOM_TEXT("i wouldn't leave if i were you.\ndos is much worse."), /* QUITMSG_DOS_WORSE */ \
+    DOOM_TEXT("go ahead and leave. see if i care."), /* QUITMSG_FEIGNED_INDIFFERENCE */ \
+    DOOM_TEXT("look, bud. you leave now\nand you forfeit your body count!"), /* QUITMSG_FORFEIT_BODY_COUNT */ \
+    DOOM_TEXT("THIS IS NO MESSAGE!\nPage intentionally left blank."), /* QUITMSG_INTERNAL */ \
+    DOOM_TEXT("you want to quit?\nthen, thou hast lost an eighth!"), /* QUITMSG_LOST_EIGHTH */ \
+    DOOM_TEXT("please don't leave, there's more\ndemons to toast!"), /* QUITMSG_MORE_DEMONS */ \
+    DOOM_TEXT("i'd leave: this is just\nmore monsters and levels.\nwhat a load."), /* QUITMSG_MORE_MONSTERS_AND_LEVELS */ \
+    DOOM_TEXT("hey, ron! can we say\n'fuck' in the game?"), /* QUITMSG_PROFANITY_ASIDE */ \
+    DOOM_TEXT("don't go now, there's a \ndimensional shambler waiting\nat the dos prompt!"), /* QUITMSG_SHAMBLER_AT_PROMPT */ \
+    DOOM_TEXT("you're lucky i don't smack\nyou for thinking about leaving."), /* QUITMSG_SMACK_FOR_QUITTING */ \
+    DOOM_TEXT("don't quit now! we're \nstill spending your money!"), /* QUITMSG_STILL_SPENDING */ \
+    DOOM_TEXT("ya know, next time you come in here\ni'm gonna toast ya."), /* QUITMSG_TOAST_ON_RETURN */ \
+    DOOM_TEXT("suck it down, asshole!\nyou're a fucking wimp!"), /* QUITMSG_VULGAR_CHALLENGE */ \
+    DOOM_TEXT("fuck you, pussy!\nget the fuck out!"), /* QUITMSG_VULGAR_DISMISSAL */ \
+    DOOM_TEXT("you quit and i'll jizz\nin your cystholes!"), /* QUITMSG_VULGAR_THREAT */ \
+    DOOM_TEXT("you can't save if you aren't playing!\n\n") DOOM_TEXT("press a key."), /* SAVEDEAD */ \
+    DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp"), /* STSTR_BEHOLD */ \
+    DOOM_TEXT("Power-up Toggled"), /* STSTR_BEHOLDX */ \
+    DOOM_TEXT("... doesn't suck - GM"), /* STSTR_CHOPPERS */ \
+    DOOM_TEXT("Changing Level..."), /* STSTR_CLEV */ \
+    DOOM_TEXT("Degreelessness Mode Off"), /* STSTR_DQDOFF */ \
+    DOOM_TEXT("Degreelessness Mode On"), /* STSTR_DQDON */ \
+    DOOM_TEXT("Ammo (no keys) Added"), /* STSTR_FAADDED */ \
+    DOOM_TEXT("Very Happy Ammo Added"), /* STSTR_KFAADDED */ \
+    DOOM_TEXT("Music Change"), /* STSTR_MUS */ \
+    DOOM_TEXT("No Clipping Mode OFF"), /* STSTR_NCOFF */ \
+    DOOM_TEXT("No Clipping Mode ON"), /* STSTR_NCON */ \
+    DOOM_TEXT("IMPOSSIBLE SELECTION"), /* STSTR_NOMUS */ \
+    DOOM_TEXT("this is the shareware version of doom.\n\n") DOOM_TEXT("you need to order the entire trilogy.\n\n") DOOM_TEXT("press a key."), /* SWSTRING */ \
+    DOOM_TEXT("You've fought your way out of the infested\n") DOOM_TEXT("experimental labs.   It seems that UAC has\n") DOOM_TEXT("once again gulped it down.  With their\n") DOOM_TEXT("high turnover, it must be hard for poor\n") DOOM_TEXT("old UAC to buy corporate health insurance\n") DOOM_TEXT("nowadays..\n") DOOM_TEXT("\n") DOOM_TEXT("Ahead lies the military complex, now\n") DOOM_TEXT("swarming with diseased horrors hot to get\n") DOOM_TEXT("their teeth into you. With luck, the\n") DOOM_TEXT("complex still has some warlike ordnance\n") DOOM_TEXT("laying around."), /* T1TEXT */ \
+    DOOM_TEXT("You hear the grinding of heavy machinery\n") DOOM_TEXT("ahead.  You sure hope they're not stamping\n") DOOM_TEXT("out new hellspawn, but you're ready to\n") DOOM_TEXT("ream out a whole herd if you have to.\n") DOOM_TEXT("They might be planning a blood feast, but\n") DOOM_TEXT("you feel about as mean as two thousand\n") DOOM_TEXT("maniacs packed into one mad killer.\n") DOOM_TEXT("\n") DOOM_TEXT("You don't plan to go down easy."), /* T2TEXT */ \
+    DOOM_TEXT("The vista opening ahead looks real damn\n") DOOM_TEXT("familiar. Smells familiar, too -- like\n") DOOM_TEXT("fried excrement. You didn't like this\n") DOOM_TEXT("place before, and you sure as hell ain't\n") DOOM_TEXT("planning to like it now. The more you\n") DOOM_TEXT("brood on it, the madder you get.\n") DOOM_TEXT("Hefting your gun, an evil grin trickles\n") DOOM_TEXT("onto your face. Time to take some names."), /* T3TEXT */ \
+    DOOM_TEXT("Suddenly, all is silent, from one horizon\n") DOOM_TEXT("to the other. The agonizing echo of Hell\n") DOOM_TEXT("fades away, the nightmare sky turns to\n") DOOM_TEXT("blue, the heaps of monster corpses start \n") DOOM_TEXT("to evaporate along with the evil stench \n") DOOM_TEXT("that filled the air. Jeeze, maybe you've\n") DOOM_TEXT("done it. Have you really won?\n") DOOM_TEXT("\n") DOOM_TEXT("Something rumbles in the distance.\n") DOOM_TEXT("A blue light begins to glow inside the\n") DOOM_TEXT("ruined skull of the demon-spitter."), /* T4TEXT */ \
+    DOOM_TEXT("What now? Looks totally different. Kind\n") DOOM_TEXT("of like King Tut's condo. Well,\n") DOOM_TEXT("whatever's here can't be any worse\n") DOOM_TEXT("than usual. Can it?  Or maybe it's best\n") DOOM_TEXT("to let sleeping gods lie.."), /* T5TEXT */ \
+    DOOM_TEXT("Time for a vacation. You've burst the\n") DOOM_TEXT("bowels of hell and by golly you're ready\n") DOOM_TEXT("for a break. You mutter to yourself,\n") DOOM_TEXT("Maybe someone else can kick Hell's ass\n") DOOM_TEXT("next time around. Ahead lies a quiet town,\n") DOOM_TEXT("with peaceful flowing water, quaint\n") DOOM_TEXT("buildings, and presumably no Hellspawn.\n") DOOM_TEXT("\n") DOOM_TEXT("As you step off the transport, you hear\n") DOOM_TEXT("the stomp of a cyberdemon's iron shoe."), /* T6TEXT */ \
+    DOOM_TEXT("level 1: system control"), /* THUSTR_1 */ \
+    DOOM_TEXT("level 10: redemption"), /* THUSTR_10 */ \
+    DOOM_TEXT("level 11: storage facility"), /* THUSTR_11 */ \
+    DOOM_TEXT("level 12: crater"), /* THUSTR_12 */ \
+    DOOM_TEXT("level 13: nukage processing"), /* THUSTR_13 */ \
+    DOOM_TEXT("level 14: steel works"), /* THUSTR_14 */ \
+    DOOM_TEXT("level 15: dead zone"), /* THUSTR_15 */ \
+    DOOM_TEXT("level 16: deepest reaches"), /* THUSTR_16 */ \
+    DOOM_TEXT("level 17: processing area"), /* THUSTR_17 */ \
+    DOOM_TEXT("level 18: mill"), /* THUSTR_18 */ \
+    DOOM_TEXT("level 19: shipping/respawning"), /* THUSTR_19 */ \
+    DOOM_TEXT("level 2: human bbq"), /* THUSTR_2 */ \
+    DOOM_TEXT("level 20: central processing"), /* THUSTR_20 */ \
+    DOOM_TEXT("level 21: administration center"), /* THUSTR_21 */ \
+    DOOM_TEXT("level 22: habitat"), /* THUSTR_22 */ \
+    DOOM_TEXT("level 23: lunar mining project"), /* THUSTR_23 */ \
+    DOOM_TEXT("level 24: quarry"), /* THUSTR_24 */ \
+    DOOM_TEXT("level 25: baron's den"), /* THUSTR_25 */ \
+    DOOM_TEXT("level 26: ballistyx"), /* THUSTR_26 */ \
+    DOOM_TEXT("level 27: mount pain"), /* THUSTR_27 */ \
+    DOOM_TEXT("level 28: heck"), /* THUSTR_28 */ \
+    DOOM_TEXT("level 29: river styx"), /* THUSTR_29 */ \
+    DOOM_TEXT("level 3: power control"), /* THUSTR_3 */ \
+    DOOM_TEXT("level 30: last call"), /* THUSTR_30 */ \
+    DOOM_TEXT("level 31: pharaoh"), /* THUSTR_31 */ \
+    DOOM_TEXT("level 32: caribbean"), /* THUSTR_32 */ \
+    DOOM_TEXT("level 4: wormhole"), /* THUSTR_4 */ \
+    DOOM_TEXT("level 5: hanger"), /* THUSTR_5 */ \
+    DOOM_TEXT("level 6: open season"), /* THUSTR_6 */ \
+    DOOM_TEXT("level 7: prison"), /* THUSTR_7 */ \
+    DOOM_TEXT("level 8: metal"), /* THUSTR_8 */ \
+    DOOM_TEXT("level 9: stronghold"), /* THUSTR_9 */
+
+#define DOOM_LANGUAGE_TABLE \
+    { "english", DOOM_TEXT("English"), { DOOM_LANGUAGE_VALUES_0 } }
 
 #endif
 #ifndef __DOOMDEF__
@@ -1832,6 +1869,68 @@ typedef struct
 #endif // __DOOMDATA__
 
 
+#ifndef __DSTRINGS__
+#define __DSTRINGS__
+//#include "DOOM.h"
+
+
+#ifdef DOOM_CONFIGURED_LANGUAGES
+//#include <doom_language_data.h>
+#else
+//#include "doom_language_data.h"
+#endif
+//#include "control_text.h"
+
+const doom_char_t* D_Text(doom_text_id_t id);
+int D_LanguageIndex(void);
+const doom_char_t* D_LanguageName(void);
+void D_SetLanguage(int index);
+void D_LoadLanguage(void);
+
+extern char* doom_language_config;
+
+/* 콘솔, 채팅 전송, 저장 파일의 바이트 문자열은 표시 문구에서 분리한다. */
+#define D_DEVSTR "Development mode ON.\n"
+#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
+#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
+#define HUSTR_CHATMACRO2 "I'm OK."
+#define HUSTR_CHATMACRO3 "I'm not looking too good!"
+#define HUSTR_CHATMACRO4 "Help!"
+#define HUSTR_CHATMACRO5 "You suck!"
+#define HUSTR_CHATMACRO6 "Next time, scumbag..."
+#define HUSTR_CHATMACRO7 "Come here!"
+#define HUSTR_CHATMACRO8 "I'll take care of it."
+#define HUSTR_CHATMACRO9 "Yes"
+#define HUSTR_CHATMACRO0 "No"
+#define HUSTR_KEYGREEN  'g'
+#define HUSTR_KEYINDIGO 'i'
+#define HUSTR_KEYBROWN  'b'
+#define HUSTR_KEYRED    'r'
+#define NET_SAVE_DESCRIPTION "NET GAME"
+
+// Misc. other strings.
+#define SAVEGAMENAME "doomsav"
+
+//
+// File locations,
+//  relative to current position.
+// Path names are OS-sensitive.
+//
+#define DEVMAPS "devmaps"
+#define DEVDATA "devdata"
+
+// Not done in french?
+
+// QuitDOOM messages
+#define NUM_QUITMESSAGES   22
+
+
+extern const doom_text_id_t endmsg[];
+
+
+#endif
+
+
 #ifndef __F_FINALE__
 #define __F_FINALE__
 
@@ -1854,6 +1953,7 @@ void F_Ticker(void);
 void F_Drawer(void);
 
 void F_StartFinale(void);
+void F_RefreshLanguage(void);
 
 
 #endif
@@ -1972,6 +2072,7 @@ void G_ScreenShot(void);
 //
 
 void HU_Init(void);
+void HU_RefreshLanguage(void);
 void HU_Start(void);
 doom_boolean HU_Responder(event_t* ev);
 void HU_Ticker(void);
@@ -3400,846 +3501,6 @@ typedef struct
 
 
 extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
-
-
-#endif
-
-
-#ifndef L_CONTROLS_H
-#define L_CONTROLS_H
-
-#define DOOM_PC_CONTROL_BINDINGS
-
-#if defined(DOOM_LANGUAGE_KOREAN)
-#define PRESSKEY DOOM_TEXT("아무 키나 누르세요.")
-#define PRESSYN DOOM_TEXT("Y: 확인  N: 취소")
-#define DOSY DOOM_TEXT("Y: 종료  N: 취소")
-#define DOOM_TITLE_PROMPT DOOM_TEXT("메뉴를 열려면 Esc를 누르세요.")
-#define DOOM_RETURN_TO_TITLE DOOM_TEXT("타이틀로 돌아가기")
-#define DOOM_CONTROLS_TITLE DOOM_TEXT("조작법")
-#define DOOM_CONTROL_MOVE DOOM_TEXT("전진 / 후진")
-#define DOOM_CONTROL_TURN DOOM_TEXT("좌회전 / 우회전")
-#define DOOM_CONTROL_STRAFE DOOM_TEXT("좌우 이동")
-#define DOOM_CONTROL_FIRE DOOM_TEXT("발사")
-#define DOOM_CONTROL_USE DOOM_TEXT("문 열기 / 스위치 사용")
-#define DOOM_CONTROL_RUN DOOM_TEXT("달리기")
-#define DOOM_CONTROL_WEAPON DOOM_TEXT("이전 / 다음 무기")
-#define DOOM_CONTROLS_ROWS \
-    {DOOM_TEXT("마우스: 조준 및 발사"), 0}, \
-    {DOOM_TEXT("1~7: 무기 선택  Tab: 지도"), 0}, \
-    {DOOM_TEXT("Esc: 메뉴 열기 / 닫기"), 0}, \
-    {DOOM_TEXT("Enter: 선택  Backspace: 뒤로"), 0}, \
-    {DOOM_TEXT("Y: 확인  N: 취소"), 0}
-#elif defined(FRENCH)
-#define PRESSKEY DOOM_TEXT("APPUYEZ SUR UNE TOUCHE.")
-#define PRESSYN DOOM_TEXT("Y : OUI  N : NON")
-#define DOSY DOOM_TEXT("Y : QUITTER  N : ANNULER")
-#define DOOM_RETURN_TO_TITLE DOOM_TEXT("RETOUR AU TITRE")
-#define DOOM_CONTROLS_TITLE DOOM_TEXT("COMMANDES")
-#define DOOM_CONTROL_MOVE DOOM_TEXT("AVANCER / RECULER")
-#define DOOM_CONTROL_TURN DOOM_TEXT("TOURNER")
-#define DOOM_CONTROL_STRAFE DOOM_TEXT("PAS DE COTE")
-#define DOOM_CONTROL_FIRE DOOM_TEXT("TIRER")
-#define DOOM_CONTROL_USE DOOM_TEXT("OUVRIR / ACTIVER")
-#define DOOM_CONTROL_RUN DOOM_TEXT("COURIR")
-#define DOOM_CONTROL_WEAPON DOOM_TEXT("ARME PRECEDENTE / SUIVANTE")
-#define DOOM_CONTROLS_ROWS \
-    {DOOM_TEXT("SOURIS : VISER ET TIRER"), 0}, \
-    {DOOM_TEXT("1-7 : ARMES  TAB : CARTE"), 0}, \
-    {DOOM_TEXT("ESC : OUVRIR / FERMER LE MENU"), 0}, \
-    {DOOM_TEXT("ENTER : CHOISIR  BACKSPACE : RETOUR"), 0}, \
-    {DOOM_TEXT("Y : OUI  N : NON"), 0}
-#else
-#define PRESSKEY DOOM_TEXT("press a key.")
-#define PRESSYN DOOM_TEXT("press y or n.")
-#define DOSY DOOM_TEXT("(press y to quit)")
-#define DOOM_RETURN_TO_TITLE DOOM_TEXT("RETURN TO TITLE")
-#define DOOM_CONTROLS_TITLE DOOM_TEXT("CONTROLS")
-#define DOOM_CONTROL_MOVE DOOM_TEXT("Move forward / back")
-#define DOOM_CONTROL_TURN DOOM_TEXT("Turn left / right")
-#define DOOM_CONTROL_STRAFE DOOM_TEXT("Strafe left / right")
-#define DOOM_CONTROL_FIRE DOOM_TEXT("Fire")
-#define DOOM_CONTROL_USE DOOM_TEXT("Open doors / use switches")
-#define DOOM_CONTROL_RUN DOOM_TEXT("Run")
-#define DOOM_CONTROL_WEAPON DOOM_TEXT("Previous / next weapon")
-#define DOOM_CONTROLS_ROWS \
-    {DOOM_TEXT("Mouse: aim and fire"), 0}, \
-    {DOOM_TEXT("1-7: weapons  Tab: map"), 0}, \
-    {DOOM_TEXT("Esc: open / close menu"), 0}, \
-    {DOOM_TEXT("Enter: select  Backspace: back"), 0}, \
-    {DOOM_TEXT("Y: confirm  N: cancel"), 0}
-#endif
-
-#endif
-#if !defined(L_KOREAN_H) && defined(DOOM_LANGUAGE_KOREAN)
-#define L_KOREAN_H
-
-#ifndef DOOM_USE_VGA_SIZE
-#error "DOOM_LANGUAGE_KOREAN requires DOOM_USE_VGA_SIZE"
-#endif
-
-//
-#define KOREAN_MENU_LABELS \
-    {"M_NGAME", DOOM_TEXT("새 게임")}, \
-    {"M_OPTION", DOOM_TEXT("설정")}, \
-    {"M_LOADG", DOOM_TEXT("불러오기")}, \
-    {"M_SAVEG", DOOM_TEXT("저장하기")}, \
-    {"M_QUITG", DOOM_TEXT("게임 종료")}, \
-    {"M_EPI1", DOOM_TEXT("죽은 자들의 무릎까지")}, \
-    {"M_EPI2", DOOM_TEXT("지옥의 해안")}, \
-    {"M_EPI3", DOOM_TEXT("불지옥")}, \
-    {"M_EPI4", DOOM_TEXT("그대의 육체를 삼키리라")}, \
-    {"M_JKILL", DOOM_TEXT("살살 해 주세요")}, \
-    {"M_ROUGH", DOOM_TEXT("봐주지 마세요")}, \
-    {"M_HURT", DOOM_TEXT("아프게 해 주세요")}, \
-    {"M_ULTRA", DOOM_TEXT("극한의 폭력")}, \
-    {"M_NMARE", DOOM_TEXT("악몽")}, \
-    {"M_MESSG", DOOM_TEXT("메시지")}, \
-    {"TXT_CROS", DOOM_TEXT("조준점")}, \
-    {"TXT_ARUN", DOOM_TEXT("항상 달리기")}, \
-    {"M_SCRNSZ", DOOM_TEXT("화면 크기")}, \
-    {"TXT_MOPT", DOOM_TEXT("마우스 설정")}, \
-    {"TXT_MMOV", DOOM_TEXT("마우스로 이동")}, \
-    {"M_MSENS", DOOM_TEXT("마우스 감도")}, \
-    {"M_SVOL", DOOM_TEXT("음량 설정")}, \
-    {"M_SFXVOL", DOOM_TEXT("효과음 음량")}, \
-    {"M_MUSVOL", DOOM_TEXT("음악 음량")}, \
-    {"M_NEWG", DOOM_TEXT("새 게임")}, \
-    {"M_SKILL", DOOM_TEXT("난이도 선택")}, \
-    {"M_EPISOD", DOOM_TEXT("에피소드 선택")}, \
-    {"M_OPTTTL", DOOM_TEXT("설정")}, \
-    {"M_MSGON", DOOM_TEXT("켬")}, \
-    {"M_MSGOFF", DOOM_TEXT("끔")},
-
-
-// 화면 표시 및 게임 메시지
-//
-
-//
-// D_Main.C
-//
-// 시작 메시지는 플랫폼의 바이트 문자열 출력 함수로 전달된다.
-#define D_DEVSTR "Development mode ON.\n"
-#define D_CDROM "CD-ROM Version: default.cfg from c:\\doomdata\n"
-
-//
-//        M_Menu.C
-//
-#define QUITMSG DOOM_TEXT("이 멋진 게임을\n정말 끝내시겠습니까?")
-#define LOADNET DOOM_TEXT("네트워크 게임 중에는 불러올 수 없습니다.\n\n") PRESSKEY
-#define QLOADNET DOOM_TEXT("네트워크 게임 중에는 빠른 불러오기를 할 수 없습니다.\n\n") PRESSKEY
-#define QSAVESPOT DOOM_TEXT("빠른 저장 슬롯을 먼저 선택하세요.\n\n") PRESSKEY
-#define SAVEDEAD DOOM_TEXT("플레이 중에만 저장할 수 있습니다.\n\n") PRESSKEY
-#define QSPROMPT DOOM_TEXT("다음 저장을 덮어쓰시겠습니까?\n\n'%s'\n\n") PRESSYN
-#define QLPROMPT DOOM_TEXT("다음 저장을 불러오시겠습니까?\n\n'%s'\n\n") PRESSYN
-
-#define QSPROMPT_1 DOOM_TEXT("다음 저장을 덮어쓰시겠습니까?\n\n'")
-#define QSPROMPT_2 DOOM_TEXT("'을 덮어쓰시겠습니까?\n\n") PRESSYN
-#define QLPROMPT_1 DOOM_TEXT("다음 저장을 불러오시겠습니까?\n\n'%s")
-#define QLPROMPT_2 DOOM_TEXT("'을 불러오시겠습니까?\n\n") PRESSYN
-
-#define NEWGAME DOOM_TEXT("네트워크 게임 중에는\n새 게임을 시작할 수 없습니다.\n\n") PRESSKEY
-
-#define NIGHTMARE DOOM_TEXT("정말 하시겠습니까?\n이 난이도는 자비가 없습니다.\n\n") PRESSYN
-
-#define SWSTRING DOOM_TEXT("둠의 셰어웨어판입니다.\n\n나머지 에피소드는 정식판에서 플레이할 수 있습니다.\n\n") PRESSKEY
-
-#define MSGOFF DOOM_TEXT("메시지 끔")
-#define MSGON DOOM_TEXT("메시지 켬")
-#define CROSSOFF DOOM_TEXT("조준점 끔")
-#define CROSSON DOOM_TEXT("조준점 켬")
-#define ALWAYSRUNOFF DOOM_TEXT("항상 달리기 끔")
-#define ALWAYSRUNON DOOM_TEXT("항상 달리기 켬")
-#define NETEND DOOM_TEXT("네트워크 게임은 끝낼 수 없습니다.\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("타이틀 화면으로 돌아가시겠습니까?\n\n") PRESSYN
-
-
-#define DETAILHI DOOM_TEXT("고화질")
-#define DETAILLO DOOM_TEXT("저화질")
-#define GAMMALVL0 DOOM_TEXT("감마 보정 끔")
-#define GAMMALVL1 DOOM_TEXT("감마 보정 1단계")
-#define GAMMALVL2 DOOM_TEXT("감마 보정 2단계")
-#define GAMMALVL3 DOOM_TEXT("감마 보정 3단계")
-#define GAMMALVL4 DOOM_TEXT("감마 보정 4단계")
-#define EMPTYSTRING DOOM_TEXT("빈 슬롯")
-
-//
-// P_inter.C
-//
-#define GOTARMOR    DOOM_TEXT("방어구 획득.")
-#define GOTMEGA     DOOM_TEXT("메가 아머 획득!")
-#define GOTHTHBONUS DOOM_TEXT("체력 보너스 획득.")
-#define GOTARMBONUS DOOM_TEXT("방어력 보너스 획득.")
-#define GOTSTIM     DOOM_TEXT("소형 구급약 획득.")
-#define GOTMEDINEED DOOM_TEXT("마침 꼭 필요했던 구급상자다!")
-#define GOTMEDIKIT  DOOM_TEXT("구급상자 획득.")
-#define GOTSUPER    DOOM_TEXT("초충전!")
-
-#define GOTBLUECARD DOOM_TEXT("파란 카드 키 획득.")
-#define GOTYELWCARD DOOM_TEXT("노란 카드 키 획득.")
-#define GOTREDCARD  DOOM_TEXT("빨간 카드 키 획득.")
-#define GOTBLUESKUL DOOM_TEXT("파란 해골 열쇠 획득.")
-#define GOTYELWSKUL DOOM_TEXT("노란 해골 열쇠 획득.")
-#define GOTREDSKULL DOOM_TEXT("빨간 해골 열쇠 획득.")
-
-#define GOTINVUL    DOOM_TEXT("무적!")
-#define GOTBERSERK  DOOM_TEXT("광폭화!")
-#define GOTINVIS    DOOM_TEXT("반투명화")
-#define GOTSUIT     DOOM_TEXT("방사선 차단복")
-#define GOTMAP      DOOM_TEXT("전산 지도")
-#define GOTVISOR    DOOM_TEXT("광증폭 고글")
-#define GOTMSPHERE  DOOM_TEXT("메가스피어!")
-
-#define GOTCLIP     DOOM_TEXT("탄창 획득.")
-#define GOTCLIPBOX  DOOM_TEXT("총알 상자 획득.")
-#define GOTROCKET   DOOM_TEXT("로켓 획득.")
-#define GOTROCKBOX  DOOM_TEXT("로켓 상자 획득.")
-#define GOTCELL     DOOM_TEXT("에너지 셀 획득.")
-#define GOTCELLBOX  DOOM_TEXT("에너지 셀 묶음 획득.")
-#define GOTSHELLS   DOOM_TEXT("산탄 4발 획득.")
-#define GOTSHELLBOX DOOM_TEXT("산탄 상자 획득.")
-#define GOTBACKPACK DOOM_TEXT("탄약이 가득한 배낭 획득!")
-
-#define GOTBFG9000  DOOM_TEXT("BFG9000 획득! 바로 이거야.")
-#define GOTCHAINGUN DOOM_TEXT("체인건 획득!")
-#define GOTCHAINSAW DOOM_TEXT("전기톱이다! 썰어 줄 놈을 찾자!")
-#define GOTLAUNCHER DOOM_TEXT("로켓 발사기 획득!")
-#define GOTPLASMA   DOOM_TEXT("플라스마건 획득!")
-#define GOTSHOTGUN  DOOM_TEXT("산탄총 획득!")
-#define GOTSHOTGUN2 DOOM_TEXT("슈퍼 산탄총 획득!")
-
-//
-// P_Doors.C
-//
-#define PD_BLUEO    DOOM_TEXT("작동시키려면 파란 열쇠가 필요합니다.")
-#define PD_REDO     DOOM_TEXT("작동시키려면 빨간 열쇠가 필요합니다.")
-#define PD_YELLOWO  DOOM_TEXT("작동시키려면 노란 열쇠가 필요합니다.")
-#define PD_BLUEK    DOOM_TEXT("이 문을 열려면 파란 열쇠가 필요합니다.")
-#define PD_REDK     DOOM_TEXT("이 문을 열려면 빨간 열쇠가 필요합니다.")
-#define PD_YELLOWK  DOOM_TEXT("이 문을 열려면 노란 열쇠가 필요합니다.")
-
-//
-// G_game.C
-//
-#define GGSAVED     DOOM_TEXT("게임을 저장했습니다.")
-
-//
-// HU_stuff.C
-//
-#define HUSTR_MSGU DOOM_TEXT("[메시지 미전송]")
-
-#define HUSTR_E1M1 DOOM_TEXT("E1M1: 격납고")
-#define HUSTR_E1M2 DOOM_TEXT("E1M2: 원자력 발전소")
-#define HUSTR_E1M3 DOOM_TEXT("E1M3: 독소 정제소")
-#define HUSTR_E1M4 DOOM_TEXT("E1M4: 지휘 통제실")
-#define HUSTR_E1M5 DOOM_TEXT("E1M5: 포보스 연구소")
-#define HUSTR_E1M6 DOOM_TEXT("E1M6: 중앙 처리 시설")
-#define HUSTR_E1M7 DOOM_TEXT("E1M7: 컴퓨터 기지")
-#define HUSTR_E1M8 DOOM_TEXT("E1M8: 포보스 변이 구역")
-#define HUSTR_E1M9 DOOM_TEXT("E1M9: 군사 기지")
-
-#define HUSTR_E2M1 DOOM_TEXT("E2M1: 데이모스 변이 구역")
-#define HUSTR_E2M2 DOOM_TEXT("E2M2: 격리 구역")
-#define HUSTR_E2M3 DOOM_TEXT("E2M3: 정제소")
-#define HUSTR_E2M4 DOOM_TEXT("E2M4: 데이모스 연구소")
-#define HUSTR_E2M5 DOOM_TEXT("E2M5: 지휘 본부")
-#define HUSTR_E2M6 DOOM_TEXT("E2M6: 저주받은 자들의 회랑")
-#define HUSTR_E2M7 DOOM_TEXT("E2M7: 부화 탱크")
-#define HUSTR_E2M8 DOOM_TEXT("E2M8: 바벨탑")
-#define HUSTR_E2M9 DOOM_TEXT("E2M9: 수수께끼의 요새")
-
-#define HUSTR_E3M1 DOOM_TEXT("E3M1: 지옥의 성채")
-#define HUSTR_E3M2 DOOM_TEXT("E3M2: 절망의 늪")
-#define HUSTR_E3M3 DOOM_TEXT("E3M3: 복마전")
-#define HUSTR_E3M4 DOOM_TEXT("E3M4: 고통의 집")
-#define HUSTR_E3M5 DOOM_TEXT("E3M5: 불경한 대성당")
-#define HUSTR_E3M6 DOOM_TEXT("E3M6: 에레보스산")
-#define HUSTR_E3M7 DOOM_TEXT("E3M7: 림보")
-#define HUSTR_E3M8 DOOM_TEXT("E3M8: 디스")
-#define HUSTR_E3M9 DOOM_TEXT("E3M9: 굴길")
-
-#define HUSTR_E4M1 DOOM_TEXT("E4M1: 발밑의 지옥")
-#define HUSTR_E4M2 DOOM_TEXT("E4M2: 완전한 증오")
-#define HUSTR_E4M3 DOOM_TEXT("E4M3: 악인을 베어라")
-#define HUSTR_E4M4 DOOM_TEXT("E4M4: 날뛰는 악")
-#define HUSTR_E4M5 DOOM_TEXT("E4M5: 그들은 회개하리라")
-#define HUSTR_E4M6 DOOM_TEXT("E4M6: 악랄하게 너를 대적하리라")
-#define HUSTR_E4M7 DOOM_TEXT("E4M7: 그리고 지옥이 뒤따랐다")
-#define HUSTR_E4M8 DOOM_TEXT("E4M8: 잔혹한 자들에게")
-#define HUSTR_E4M9 DOOM_TEXT("E4M9: 공포")
-
-#define HUSTR_1 DOOM_TEXT("레벨 1: 입구")
-#define HUSTR_2 DOOM_TEXT("레벨 2: 지하 회랑")
-#define HUSTR_3 DOOM_TEXT("레벨 3: 시련의 길")
-#define HUSTR_4 DOOM_TEXT("레벨 4: 초점")
-#define HUSTR_5 DOOM_TEXT("레벨 5: 폐기물 터널")
-#define HUSTR_6 DOOM_TEXT("레벨 6: 압착기")
-#define HUSTR_7 DOOM_TEXT("레벨 7: 죽도록 간단해")
-#define HUSTR_8 DOOM_TEXT("레벨 8: 속임수와 함정")
-#define HUSTR_9 DOOM_TEXT("레벨 9: 구덩이")
-#define HUSTR_10 DOOM_TEXT("레벨 10: 급유 기지")
-#define HUSTR_11 DOOM_TEXT("레벨 11: 파괴의 원!")
-
-#define HUSTR_12 DOOM_TEXT("레벨 12: 공장")
-#define HUSTR_13 DOOM_TEXT("레벨 13: 도심")
-#define HUSTR_14 DOOM_TEXT("레벨 14: 깊숙한 소굴")
-#define HUSTR_15 DOOM_TEXT("레벨 15: 공업 지대")
-#define HUSTR_16 DOOM_TEXT("레벨 16: 교외")
-#define HUSTR_17 DOOM_TEXT("레벨 17: 공동주택")
-#define HUSTR_18 DOOM_TEXT("레벨 18: 안뜰")
-#define HUSTR_19 DOOM_TEXT("레벨 19: 성채")
-#define HUSTR_20 DOOM_TEXT("레벨 20: 잡았다!")
-
-#define HUSTR_21 DOOM_TEXT("레벨 21: 열반")
-#define HUSTR_22 DOOM_TEXT("레벨 22: 지하 묘지")
-#define HUSTR_23 DOOM_TEXT("레벨 23: 신나는 드럼통")
-#define HUSTR_24 DOOM_TEXT("레벨 24: 협곡")
-#define HUSTR_25 DOOM_TEXT("레벨 25: 피의 폭포")
-#define HUSTR_26 DOOM_TEXT("레벨 26: 버려진 광산")
-#define HUSTR_27 DOOM_TEXT("레벨 27: 괴물 아파트")
-#define HUSTR_28 DOOM_TEXT("레벨 28: 영혼의 세계")
-#define HUSTR_29 DOOM_TEXT("레벨 29: 살아 있는 종말")
-#define HUSTR_30 DOOM_TEXT("레벨 30: 죄악의 우상")
-
-#define HUSTR_31 DOOM_TEXT("레벨 31: 울펜슈타인")
-#define HUSTR_32 DOOM_TEXT("레벨 32: 그로세")
-
-#define PHUSTR_1 DOOM_TEXT("레벨 1: 콩고")
-#define PHUSTR_2 DOOM_TEXT("레벨 2: 영혼의 우물")
-#define PHUSTR_3 DOOM_TEXT("레벨 3: 아즈텍")
-#define PHUSTR_4 DOOM_TEXT("레벨 4: 우리 속")
-#define PHUSTR_5 DOOM_TEXT("레벨 5: 유령 마을")
-#define PHUSTR_6 DOOM_TEXT("레벨 6: 남작의 소굴")
-#define PHUSTR_7 DOOM_TEXT("레벨 7: 덫에 걸린 뜰")
-#define PHUSTR_8 DOOM_TEXT("레벨 8: 영역")
-#define PHUSTR_9 DOOM_TEXT("레벨 9: 도살장")
-#define PHUSTR_10 DOOM_TEXT("레벨 10: 맹공")
-#define PHUSTR_11 DOOM_TEXT("레벨 11: 사냥감")
-
-#define PHUSTR_12 DOOM_TEXT("레벨 12: 속도")
-#define PHUSTR_13 DOOM_TEXT("레벨 13: 지하 납골당")
-#define PHUSTR_14 DOOM_TEXT("레벨 14: 창세기")
-#define PHUSTR_15 DOOM_TEXT("레벨 15: 황혼")
-#define PHUSTR_16 DOOM_TEXT("레벨 16: 징조")
-#define PHUSTR_17 DOOM_TEXT("레벨 17: 시설 단지")
-#define PHUSTR_18 DOOM_TEXT("레벨 18: 뉴로스피어")
-#define PHUSTR_19 DOOM_TEXT("레벨 19: 적")
-#define PHUSTR_20 DOOM_TEXT("레벨 20: 죽음의 영역")
-
-#define PHUSTR_21 DOOM_TEXT("레벨 21: 학살자")
-#define PHUSTR_22 DOOM_TEXT("레벨 22: 불가능한 임무")
-#define PHUSTR_23 DOOM_TEXT("레벨 23: 묘비")
-#define PHUSTR_24 DOOM_TEXT("레벨 24: 최후의 개척지")
-#define PHUSTR_25 DOOM_TEXT("레벨 25: 어둠의 사원")
-#define PHUSTR_26 DOOM_TEXT("레벨 26: 벙커")
-#define PHUSTR_27 DOOM_TEXT("레벨 27: 적그리스도")
-#define PHUSTR_28 DOOM_TEXT("레벨 28: 하수도")
-#define PHUSTR_29 DOOM_TEXT("레벨 29: 소음의 오디세이")
-#define PHUSTR_30 DOOM_TEXT("레벨 30: 지옥의 관문")
-
-#define PHUSTR_31 DOOM_TEXT("레벨 31: 사이버 소굴")
-#define PHUSTR_32 DOOM_TEXT("레벨 32: 덤벼 봐")
-
-#define THUSTR_1 DOOM_TEXT("레벨 1: 시스템 제어실")
-#define THUSTR_2 DOOM_TEXT("레벨 2: 인간 바비큐")
-#define THUSTR_3 DOOM_TEXT("레벨 3: 전력 제어실")
-#define THUSTR_4 DOOM_TEXT("레벨 4: 웜홀")
-#define THUSTR_5 DOOM_TEXT("레벨 5: 격납고")
-#define THUSTR_6 DOOM_TEXT("레벨 6: 사냥철")
-#define THUSTR_7 DOOM_TEXT("레벨 7: 감옥")
-#define THUSTR_8 DOOM_TEXT("레벨 8: 금속")
-#define THUSTR_9 DOOM_TEXT("레벨 9: 요새")
-#define THUSTR_10 DOOM_TEXT("레벨 10: 구원")
-#define THUSTR_11 DOOM_TEXT("레벨 11: 저장 시설")
-
-#define THUSTR_12 DOOM_TEXT("레벨 12: 분화구")
-#define THUSTR_13 DOOM_TEXT("레벨 13: 독성 폐기물 처리장")
-#define THUSTR_14 DOOM_TEXT("레벨 14: 제철소")
-#define THUSTR_15 DOOM_TEXT("레벨 15: 사각지대")
-#define THUSTR_16 DOOM_TEXT("레벨 16: 가장 깊은 곳")
-#define THUSTR_17 DOOM_TEXT("레벨 17: 처리 구역")
-#define THUSTR_18 DOOM_TEXT("레벨 18: 분쇄 공장")
-#define THUSTR_19 DOOM_TEXT("레벨 19: 출하 및 재생성")
-#define THUSTR_20 DOOM_TEXT("레벨 20: 중앙 처리 시설")
-
-#define THUSTR_21 DOOM_TEXT("레벨 21: 관리 본부")
-#define THUSTR_22 DOOM_TEXT("레벨 22: 거주 구역")
-#define THUSTR_23 DOOM_TEXT("레벨 23: 달 채굴 계획")
-#define THUSTR_24 DOOM_TEXT("레벨 24: 채석장")
-#define THUSTR_25 DOOM_TEXT("레벨 25: 남작의 소굴")
-#define THUSTR_26 DOOM_TEXT("레벨 26: 발리스틱스")
-#define THUSTR_27 DOOM_TEXT("레벨 27: 고통의 산")
-#define THUSTR_28 DOOM_TEXT("레벨 28: 작은 지옥")
-#define THUSTR_29 DOOM_TEXT("레벨 29: 스틱스강")
-#define THUSTR_30 DOOM_TEXT("레벨 30: 마지막 호출")
-
-#define THUSTR_31 DOOM_TEXT("레벨 31: 파라오")
-#define THUSTR_32 DOOM_TEXT("레벨 32: 카리브해")
-
-// 채팅 매크로는 기존 1바이트 문자 전송 형식을 사용한다.
-#define HUSTR_CHATMACRO1 "I'm ready to kick butt!"
-#define HUSTR_CHATMACRO2 "I'm OK."
-#define HUSTR_CHATMACRO3 "I'm not looking too good!"
-#define HUSTR_CHATMACRO4 "Help!"
-#define HUSTR_CHATMACRO5 "You suck!"
-#define HUSTR_CHATMACRO6 "Next time, scumbag..."
-#define HUSTR_CHATMACRO7 "Come here!"
-#define HUSTR_CHATMACRO8 "I'll take care of it."
-#define HUSTR_CHATMACRO9 "Yes"
-#define HUSTR_CHATMACRO0 "No"
-
-#define HUSTR_TALKTOSELF1 DOOM_TEXT("혼잣말을 중얼거린다.")
-#define HUSTR_TALKTOSELF2 DOOM_TEXT("거기 누구야?")
-#define HUSTR_TALKTOSELF3 DOOM_TEXT("제 말에 제가 놀란다.")
-#define HUSTR_TALKTOSELF4 DOOM_TEXT("횡설수설하기 시작한다.")
-#define HUSTR_TALKTOSELF5 DOOM_TEXT("정신줄을 놓았다...")
-
-#define HUSTR_MESSAGESENT DOOM_TEXT("[메시지 전송 완료]")
-
-// 채팅 대상 선택 키는 네트워크 채팅에 사용한다.
-
-#define HUSTR_PLRGREEN  DOOM_TEXT("초록: ")
-#define HUSTR_PLRINDIGO DOOM_TEXT("남색: ")
-#define HUSTR_PLRBROWN  DOOM_TEXT("갈색: ")
-#define HUSTR_PLRRED    DOOM_TEXT("빨강: ")
-
-#define HUSTR_KEYGREEN  'g'
-#define HUSTR_KEYINDIGO 'i'
-#define HUSTR_KEYBROWN  'b'
-#define HUSTR_KEYRED    'r'
-
-//
-// AM_map.C
-//
-
-#define AMSTR_FOLLOWON  DOOM_TEXT("따라가기 켬")
-#define AMSTR_FOLLOWOFF DOOM_TEXT("따라가기 끔")
-
-#define AMSTR_GRIDON    DOOM_TEXT("격자 켬")
-#define AMSTR_GRIDOFF   DOOM_TEXT("격자 끔")
-
-#define AMSTR_MARKEDSPOT    DOOM_TEXT("표시 지점")
-#define AMSTR_MARKSCLEARED  DOOM_TEXT("모든 표시를 지웠습니다.")
-
-//
-// ST_stuff.C
-//
-
-#define STSTR_MUS       DOOM_TEXT("음악 변경")
-#define STSTR_NOMUS     DOOM_TEXT("선택할 수 없습니다.")
-#define STSTR_DQDON     DOOM_TEXT("무적 모드 켬")
-#define STSTR_DQDOFF    DOOM_TEXT("무적 모드 끔")
-
-#define STSTR_KFAADDED  DOOM_TEXT("무기, 탄약, 열쇠 획득")
-#define STSTR_FAADDED   DOOM_TEXT("무기, 탄약 획득")
-
-#define STSTR_NCON      DOOM_TEXT("벽 통과 켬")
-#define STSTR_NCOFF     DOOM_TEXT("벽 통과 끔")
-
-#define STSTR_BEHOLD    DOOM_TEXT("무적, 광폭화, 은신, 차단복, 지도, 광증폭")
-#define STSTR_BEHOLDX   DOOM_TEXT("강화 효과 전환")
-
-#define STSTR_CHOPPERS  DOOM_TEXT("... 이거 쓸 만한데. - GM")
-#define STSTR_CLEV      DOOM_TEXT("레벨 이동 중...")
-
-//
-// F_Finale.C
-//
-#define E1TEXT \
-DOOM_TEXT("그 무서운 놈들을 쓰러뜨리고\n") \
-DOOM_TEXT("달 기지를 싹 쓸었으면 이겨야 하는 거 아냐?\n") \
-DOOM_TEXT("그렇잖아? 두둑한 보상과 귀환표는 어디 갔지?\n") \
-DOOM_TEXT("젠장, 이게 뭐야? 이렇게 끝날 리가 없는데!\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("썩은 고기 냄새가 진동한다.\n") \
-DOOM_TEXT("여긴 사라진 데이모스 기지 같은데.\n") \
-DOOM_TEXT("아무래도 지옥의 해안에 갇힌 모양이다.\n") \
-DOOM_TEXT("살아서 나가려면 뚫고 가는 수밖에.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("둠의 모험을 계속하려면 지옥의 해안과\n") \
-DOOM_TEXT("그 뒤를 잇는 불지옥을 플레이하라!\n")
-
-
-#define E2TEXT \
-DOOM_TEXT("해냈다! 사라진 데이모스 기지를 지배하던\n") \
-DOOM_TEXT("끔찍한 사이버데몬을 쓰러뜨렸다. 승리다!\n") \
-DOOM_TEXT("그런데… 여긴 어디지? 달의 가장자리까지\n") \
-DOOM_TEXT("기어가 아래를 내려다본 순간, 끔찍한 진실이\n") \
-DOOM_TEXT("눈앞에 펼쳐진다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("데이모스가 지옥 바로 위에 떠 있다!\n") \
-DOOM_TEXT("지옥에서 탈출한 사람 얘기는 들은 적 없다.\n") \
-DOOM_TEXT("하지만 저놈들은 네 이름을 들은 걸\n") \
-DOOM_TEXT("후회하게 될 거다!\n") \
-DOOM_TEXT("서둘러 밧줄을 타고 지옥 땅으로 내려간다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("이제 둠의 마지막 장, 불지옥으로!")
-
-
-#define E3TEXT \
-DOOM_TEXT("달 기지 침공을 꾸며 수많은 목숨을 앗아간\n") \
-DOOM_TEXT("역겨운 스파이더데몬을 영영 박살 냈다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("숨겨진 문이 열리고, 너는 그 안으로 들어간다.\n") \
-DOOM_TEXT("지옥도 너를 더는 붙잡아 둘 수 없다.\n") \
-DOOM_TEXT("이번만큼은 지옥도 공평하다.\n") \
-DOOM_TEXT("문을 나서자 지구의 푸른 들판이 펼쳐진다!\n") \
-DOOM_TEXT("드디어 고향이다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("네가 날뛰는 악과 싸우는 사이,\n") \
-DOOM_TEXT("지구에는 무슨 일이 있었을까?\n") \
-DOOM_TEXT("지옥의 괴물들이 너를 따라 그 문을\n") \
-DOOM_TEXT("넘어오지는 못했으니 다행이다…")
-
-
-#define E4TEXT \
-DOOM_TEXT("스파이더 마스터마인드는 마지막 결전을 앞두고\n") \
-DOOM_TEXT("지옥의 군단을 먼저 내보낸 모양이다.\n") \
-DOOM_TEXT("너는 그 끔찍한 괴물 앞에서도 물러서지 않고\n") \
-DOOM_TEXT("진정한 영웅답게 악마 떼에 영원한 저주와\n") \
-DOOM_TEXT("고통을 안겼다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("어차피 네 애완 토끼 데이지에게\n") \
-DOOM_TEXT("그런 짓을 한 대가는 누군가 치러야 했다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("하지만 이제 눈앞에는 더 큰 고통과\n") \
-DOOM_TEXT("피바람이 기다린다. 악마 떼가\n") \
-DOOM_TEXT("우리 도시 곳곳에서 날뛰고 있다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("다음 목적지는 지구 위의 지옥!")
-
-
-// 6번 레벨을 마친 뒤 표시한다.
-#define C1TEXT \
-DOOM_TEXT("괴물에게 점령된 우주항 깊숙이 들어왔다.\n") \
-DOOM_TEXT("그런데 뭔가 이상하다. 괴물들이 자신들의\n") \
-DOOM_TEXT("세계를 끌고 와 우주항의 기술을\n") \
-DOOM_TEXT("뒤틀어 놓고 있다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("앞에는 요새로 둘러싸인 지옥의 전초기지가 있다.\n") \
-DOOM_TEXT("저곳을 뚫으면 우주 기지의 음산한 심장부에서\n") \
-DOOM_TEXT("지구인들의 탈출을 막는 스위치를 찾을 수 있다.")
-
-// 11번 레벨을 마친 뒤 표시한다.
-#define C2TEXT \
-DOOM_TEXT("이겼다! 네 덕분에 인류는 지구를 탈출해\n") \
-DOOM_TEXT("악몽에서 벗어났다. 이제 지구에 남은 인간은\n") \
-DOOM_TEXT("너 하나뿐이다. 식인 돌연변이와 육식 외계인,\n") \
-DOOM_TEXT("악령들이 유일한 이웃이다.\n") \
-DOOM_TEXT("인류를 구했다는 데 만족하며 죽음을 기다린다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("그때 지구 관제소에서 우주를 통해 연락이 온다.\n") \
-DOOM_TEXT("\"센서가 침공의 근원지를 찾았다. 그곳으로\n") \
-DOOM_TEXT("가면 놈들이 들어오는 길을 막을 수 있을 거다.\n") \
-DOOM_TEXT("외계 기지는 네가 살던 도시 한복판,\n") \
-DOOM_TEXT("우주항에서 멀지 않은 곳에 있다.\"\n") \
-DOOM_TEXT("너는 고통을 참으며 천천히 몸을 일으켜\n") \
-DOOM_TEXT("다시 싸움 속으로 뛰어든다.")
-
-
-// 20번 레벨을 마친 뒤 표시한다.
-#define C3TEXT \
-DOOM_TEXT("타락한 도시 한복판. 사방이 적의 시체다.\n") \
-DOOM_TEXT("이쪽에서는 괴물들이 들어오는 관문을\n") \
-DOOM_TEXT("부술 방법이 보이지 않는다.\n") \
-DOOM_TEXT("이를 악물고 관문 안으로 몸을 던진다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("저편에는 관문을 닫을 방법이 있을 것이다.\n") \
-DOOM_TEXT("거기까지 가려면 지옥을 지나야 한다고?\n") \
-DOOM_TEXT("이제 와서 그게 무슨 상관인가?")
-
-
-// 29번 레벨을 마친 뒤 표시한다.
-#define C4TEXT \
-DOOM_TEXT("드러난 뇌에 로켓을 퍼붓자, 지금껏 본 적 없는\n") \
-DOOM_TEXT("거대한 악마의 흉측한 얼굴이 무너져 내린다.\n") \
-DOOM_TEXT("괴물은 쪼그라들며 죽어 가고,\n") \
-DOOM_TEXT("마구 휘두르는 팔다리가 지옥의 지표를\n") \
-DOOM_TEXT("끝도 없이 쓸어 버린다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("해냈다. 침공은 끝났다. 지구는 살아남았고,\n") \
-DOOM_TEXT("지옥은 쑥대밭이다. 이제 악인들은 죽으면\n") \
-DOOM_TEXT("어디로 가려나? 이마의 땀을 훔치고\n") \
-DOOM_TEXT("고향으로 향하는 긴 여정을 시작한다.\n") \
-DOOM_TEXT("지구를 다시 세우는 일이 지구를 망가뜨리는\n") \
-DOOM_TEXT("것보다는 훨씬 재미있을 것이다.\n")
-
-
-
-// 31번 레벨에 들어가기 전에 표시한다.
-#define C5TEXT \
-DOOM_TEXT("축하한다! 비밀 레벨을 찾았다!\n") \
-DOOM_TEXT("악마가 아니라 인간이 지은 곳 같다.\n") \
-DOOM_TEXT("이 지옥 구석에는 어떤 놈들이 갇혀 있을까?")
-
-
-// 32번 레벨에 들어가기 전에 표시한다.
-#define C6TEXT \
-DOOM_TEXT("축하한다! 특급 비밀 레벨을 찾았다!\n") \
-DOOM_TEXT("여긴 화끈하게 돌파하는 편이 좋을 거다!\n")
-
-
-// 6번 레벨을 마친 뒤 표시한다.
-#define P1TEXT \
-DOOM_TEXT("수호자의 시체에서 김이 피어오른다.\n") \
-DOOM_TEXT("수호자를 쓰러뜨려 지옥의 더러운 손아귀에서\n") \
-DOOM_TEXT("가속기를 빼앗았다. 한숨 돌리며 방을 둘러본다.\n") \
-DOOM_TEXT("젠장! 작동하는 시제품이 적어도 하나는\n") \
-DOOM_TEXT("있어야 하는데 보이지 않는다.\n") \
-DOOM_TEXT("악마들이 가져간 게 틀림없다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("시제품을 찾지 못하면 지금껏 한 일이\n") \
-DOOM_TEXT("모두 헛수고다. 계속 움직이고, 싸우고,\n") \
-DOOM_TEXT("죽여라. 아, 끝까지 살아남는 것도 잊지 말고.")
-
-
-// 11번 레벨을 마친 뒤 표시한다.
-#define P2TEXT \
-DOOM_TEXT("치명적인 아크바일의 미궁도 너를 막지 못했다.\n") \
-DOOM_TEXT("가속기 시제품에 도착한 너는 순식간에\n") \
-DOOM_TEXT("그것을 영구히 작동 불능으로 만든다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("이런 일이라면 네 전문이지.")
-
-
-// 20번 레벨을 마친 뒤 표시한다.
-#define P3TEXT \
-DOOM_TEXT("악마 소굴의 심장부까지 두들겨 부수며 들어왔다.\n") \
-DOOM_TEXT("이제 지구로 흉측한 새끼들을 쏟아 보내는\n") \
-DOOM_TEXT("문지기를 찾아 없앨 차례다.\n") \
-DOOM_TEXT("못된 놈이긴 하지. 하지만 누가 더한지\n") \
-DOOM_TEXT("너는 잘 알고 있다!\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("사납게 웃으며 장비를 점검하고,\n") \
-DOOM_TEXT("저놈에게 네가 만든 지옥을 맛보일 준비를 한다!")
-
-// 30번 레벨을 마친 뒤 표시한다.
-#define P4TEXT \
-DOOM_TEXT("문지기의 사악한 얼굴이 사방으로 튀었다.\n") \
-DOOM_TEXT("갈가리 찢긴 시체가 쓰러지자 거꾸로 열린\n") \
-DOOM_TEXT("관문이 마지막 가속기 시제품의 잔해와\n") \
-DOOM_TEXT("남은 몇 마리 악마를 빨아들인다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("끝났다. 지옥은 착한 산 사람 대신\n") \
-DOOM_TEXT("나쁜 망자들을 괴롭히던 일로 돌아갔다.\n") \
-DOOM_TEXT("손주들에게 네 관에 로켓 발사기를 넣어 달라고\n") \
-DOOM_TEXT("해 둬라. 네가 죽어 지옥에 간다면,\n") \
-DOOM_TEXT("마지막으로 청소할 때 필요할 테니…")
-
-// 31번 레벨에 들어가기 전에 표시한다.
-#define P5TEXT \
-DOOM_TEXT("두 번째로 어려운 레벨을 찾았다.\n") \
-DOOM_TEXT("한두 레벨 전에 저장해 뒀길 바란다.\n") \
-DOOM_TEXT("저장 안 했다면 실컷 죽을 각오나 해라.\n") \
-DOOM_TEXT("베테랑 해병만 도전하길.")
-
-// 32번 레벨에 들어가기 전에 표시한다.
-#define P6TEXT \
-DOOM_TEXT("가장 어려운 레벨은 대체 뭘까 궁금했지?\n") \
-DOOM_TEXT("이제 알겠지. 아무도 살아서 못 나간다.")
-
-
-#define T1TEXT \
-DOOM_TEXT("괴물로 들끓는 실험실을 싸워서 빠져나왔다.\n") \
-DOOM_TEXT("UAC가 이번에도 된통 당한 모양이다.\n") \
-DOOM_TEXT("직원이 이렇게 자주 갈려 나가니,\n") \
-DOOM_TEXT("요즘은 단체보험에 들기도 힘들겠군.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("앞에는 군사 시설이 있다. 병든 괴물들이\n") \
-DOOM_TEXT("너를 물어뜯고 싶어 안달이 났다.\n") \
-DOOM_TEXT("운이 좋으면 시설 어딘가에 쓸 만한\n") \
-DOOM_TEXT("군용 무기가 남아 있을 것이다.")
-
-
-#define T2TEXT \
-DOOM_TEXT("앞쪽에서 중장비가 돌아가는 소리가 들린다.\n") \
-DOOM_TEXT("새 악마를 찍어 내는 소리가 아니길 바란다.\n") \
-DOOM_TEXT("하지만 필요하다면 한 떼를 통째로 쓸어 버릴\n") \
-DOOM_TEXT("준비는 돼 있다. 놈들은 피의 잔치를 벌일\n") \
-DOOM_TEXT("작정인지도 모르지만, 지금 너는 미치광이\n") \
-DOOM_TEXT("2천 명을 한 몸에 몰아넣은 살인마처럼 사납다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("쉽게 쓰러져 줄 생각은 없다.")
-
-
-#define T3TEXT \
-DOOM_TEXT("눈앞에 펼쳐진 광경이 젠장, 아주 익숙하다.\n") \
-DOOM_TEXT("똥을 튀긴 듯한 냄새도 익숙하다.\n") \
-DOOM_TEXT("전에도 이곳이 싫었고 지금도 딱히\n") \
-DOOM_TEXT("좋아할 생각은 없다. 곱씹을수록 화가 치민다.\n") \
-DOOM_TEXT("총을 들어 올리자 험악한 미소가 번진다.\n") \
-DOOM_TEXT("이제 누가 당할 차례인지 정해 볼까.")
-
-#define T4TEXT \
-DOOM_TEXT("갑자기 온 세상이 조용해진다.\n") \
-DOOM_TEXT("지옥의 고통스러운 메아리가 잦아들고\n") \
-DOOM_TEXT("악몽 같던 하늘이 푸르게 변한다.\n") \
-DOOM_TEXT("괴물의 시체 더미가 공기를 채웠던\n") \
-DOOM_TEXT("지독한 악취와 함께 사라지기 시작한다.\n") \
-DOOM_TEXT("맙소사, 해낸 건가. 정말로 이긴 걸까?\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("멀리서 뭔가 우르릉거린다.\n") \
-DOOM_TEXT("악마를 토해 내던 놈의 부서진 해골 안에서\n") \
-DOOM_TEXT("푸른 빛이 피어오른다.")
-
-
-#define T5TEXT \
-DOOM_TEXT("이번엔 뭐지? 전혀 다른 곳이다.\n") \
-DOOM_TEXT("투탕카멘의 집 같기도 하군. 뭐, 여기 뭐가\n") \
-DOOM_TEXT("있든 평소보다 더 끔찍하진 않겠지. 설마?\n") \
-DOOM_TEXT("잠든 신은 그냥 내버려 두는 게 좋을지도…")
-
-
-#define T6TEXT \
-DOOM_TEXT("휴가를 떠날 시간이다. 지옥의 배때지를\n") \
-DOOM_TEXT("터뜨렸으니 이제 좀 쉬어도 되겠지.\n") \
-DOOM_TEXT("다음번엔 다른 누가 지옥을 박살 내 줬으면\n") \
-DOOM_TEXT("좋겠군, 하고 혼잣말한다.\n") \
-DOOM_TEXT("앞에는 맑은 물이 흐르고 옛 건물이 늘어선\n") \
-DOOM_TEXT("조용한 마을이 있다. 아무래도 악마는 없어 보인다.\n") \
-DOOM_TEXT("\n") \
-DOOM_TEXT("수송선에서 내리는 순간,\n") \
-DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
-
-
-//
-// 엔딩 등장인물 이름
-//
-#define CC_ZOMBIE   DOOM_TEXT("좀비 병사")
-#define CC_SHOTGUN  DOOM_TEXT("산탄총 병사")
-#define CC_HEAVY    DOOM_TEXT("중화기병")
-#define CC_IMP      DOOM_TEXT("임프")
-#define CC_DEMON    DOOM_TEXT("데몬")
-#define CC_LOST     DOOM_TEXT("길 잃은 영혼")
-#define CC_CACO     DOOM_TEXT("카코데몬")
-#define CC_HELL     DOOM_TEXT("헬 나이트")
-#define CC_BARON    DOOM_TEXT("지옥의 남작")
-#define CC_ARACH    DOOM_TEXT("아라크노트론")
-#define CC_PAIN     DOOM_TEXT("페인 엘리멘탈")
-#define CC_REVEN    DOOM_TEXT("레버넌트")
-#define CC_MANCU    DOOM_TEXT("맨큐버스")
-#define CC_ARCH     DOOM_TEXT("아크바일")
-#define CC_SPIDER   DOOM_TEXT("스파이더 마스터마인드")
-#define CC_CYBER    DOOM_TEXT("사이버데몬")
-#define CC_HERO     DOOM_TEXT("우리의 영웅")
-
-/* 원격 플레이어가 접속을 종료했을 때 표시하는 HUD 알림입니다. 플레이어 번호를 갱신하는 코드가 0부터 센 인덱스 7을 사용한다. */
-#define NETMSG_PLAYER_LEFT DOOM_TEXT("접속 참가자 1 퇴장")
-
-/* 플레이어의 전진 이동량이 터보 기준을 넘으면 HUD의 플레이어 이름 뒤에 붙는 문구입니다. */
-#define HUSTR_PLAYER_TURBO_SUFFIX DOOM_TEXT(" 터보 발동!")
-
-/* 네트워크 저장 기본 이름은 저장 파일의 ASCII 이름 필드에 기록된다. */
-#define NET_SAVE_DESCRIPTION "NET GAME"
-
-/* 기본 레벨 이름 목록의 추가 에피소드 슬롯에 쓰는 자동 지도 임시 제목입니다. */
-#define HUSTR_NEWLEVEL DOOM_TEXT("새 레벨")
-
-/* 스크린샷 루틴이 PCX 파일을 기록한 뒤 표시하는 HUD 알림입니다. */
-#define HUSTR_SCREENSHOT_TAKEN DOOM_TEXT("화면을 캡처했습니다.")
-
-/* 플레이어가 비밀 구역에 처음 들어갔을 때 표시하는 HUD 알림입니다. */
-#define HUSTR_SECRET_FOUND DOOM_TEXT("비밀 구역을 발견했습니다!")
-
-/* 남아서 악마를 더 물리치자고 권하는 종료 확인 문구입니다. */
-#define QUITMSG_MORE_DEMONS DOOM_TEXT("가지 마. 아직 구워 줄 악마가\n잔뜩 남았잖아!")
-
-/* 전투가 피바다가 되니 물러나자고 제안하는 종료 확인 문구입니다. */
-#define QUITMSG_BLOODBATH DOOM_TEXT("여기서 빠져나가자.\n곧 피바다가 되겠어!")
-
-/* 게임을 계속하는 것보다 DOS로 돌아가는 게 더 나쁘다고 농담하는 종료 확인 문구입니다. */
-#define QUITMSG_DOS_WORSE DOOM_TEXT("나라면 안 나가겠어.\nDOS 쪽이 훨씬 끔찍하거든.")
-
-/* 플레이어가 게임보다 DOS를 더 좋아한다고 놀리는 종료 확인 문구입니다. */
-#define QUITMSG_DOS_PREFERENCE DOOM_TEXT("나보다 DOS가 더 좋다는\n말이지?")
-
-/* 모퉁이 너머에 악마가 기다린다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_DEMON_AROUND_CORNER DOOM_TEXT("아직 가지 마. 저 모퉁이 뒤에\n악마가 기다리고 있어!")
-
-/* 다음에 돌아오면 가만두지 않겠다고 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_TOAST_ON_RETURN DOOM_TEXT("다음에 또 들어오기만 해 봐.\n노릇하게 구워 주지.")
-
-/* 떠나도 신경 쓰지 않는 척하며 플레이어를 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_FEIGNED_INDIFFERENCE DOOM_TEXT("갈 테면 가. 내가 눈이나 깜빡할 줄 알아?")
-
-/* 떠나면 8분의 1을 잃는다고 말하는 종료 확인 문구입니다. */
-#define QUITMSG_LOST_EIGHTH DOOM_TEXT("끝내겠다고?\n그럼 그대는 8분의 1을 잃었노라!")
-
-/* DOS 프롬프트에 차원 샴블러가 기다린다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_SHAMBLER_AT_PROMPT DOOM_TEXT("아직 가지 마. DOS 프롬프트에서\n차원 샴블러가 기다리고 있어!")
-
-/* 플레이어가 돌아갈 프로그램이 지루하다고 비꼬는 종료 확인 문구입니다. */
-#define QUITMSG_BORING_PROGRAMS DOOM_TEXT("썩 나가서 그 지루한\n프로그램이나 돌려.")
-
-/* 플레이어의 상사가 데스매치에 도전한다는 가정으로 도발하는 종료 확인 문구입니다. */
-#define QUITMSG_BOSS_DEATHMATCH DOOM_TEXT("내가 네 상사였으면\n당장 데스매치로 붙었어!")
-
-/* 떠나면 처치 기록을 잃는다고 경고하는 종료 확인 문구입니다. */
-#define QUITMSG_FORFEIT_BODY_COUNT DOOM_TEXT("이봐, 지금 떠나면\n처치 기록은 전부 날아간다고!")
-
-/* 다시 돌아오면 방망이를 들고 기다리겠다고 위협하는 종료 확인 문구입니다. */
-#define QUITMSG_BAT_ON_RETURN DOOM_TEXT("갈 테면 가. 돌아올 땐\n방망이 들고 기다릴 테니.")
-
-/* 종료를 생각한 플레이어를 때리겠다고 위협하는 종료 확인 문구입니다. */
-#define QUITMSG_SMACK_FOR_QUITTING DOOM_TEXT("나갈 생각을 하다니.\n한 대 안 맞은 걸 다행으로 알아.")
-
-/* 플레이어를 모욕하며 나가라고 하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_DISMISSAL DOOM_TEXT("엿 먹어, 겁쟁이야!\n당장 꺼져!")
-
-/* 떠나는 플레이어에게 노골적인 성적 위협을 하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_THREAT DOOM_TEXT("나가면 네 종기 구멍에\n싸질러 버릴 거야!")
-
-/* 떠나는 플레이어에게 종교적 소재를 섞은 노골적인 성적 조롱을 하는 종료 확인 문구입니다. */
-#define QUITMSG_BLASPHEMOUS_TAUNT DOOM_TEXT("네가 나가면 주님한테\n내 정액을 마시게 할 거야.")
-
-/* 게임에서 욕설을 써도 되는지 묻는 방백 형식의 종료 확인 문구입니다. */
-#define QUITMSG_PROFANITY_ASIDE DOOM_TEXT("론, 게임에서 '씨발'이라고\n해도 되는 거야?")
-
-/* 괴물과 레벨이 더 있을 뿐이라며 게임을 깎아내리는 종료 확인 문구입니다. */
-#define QUITMSG_MORE_MONSTERS_AND_LEVELS DOOM_TEXT("나라면 나가겠어. 괴물 더 잡고\n레벨 더 도는 게 다잖아. 웃기네.")
-
-/* 떠나는 플레이어를 겁쟁이라고 욕하는 종료 확인 문구입니다. */
-#define QUITMSG_VULGAR_CHALLENGE DOOM_TEXT("엿이나 먹어, 멍청아!\n너 완전 쫄보잖아!")
-
-#endif
-
-
-#ifndef __DSTRINGS__
-#define __DSTRINGS__
-//#include "DOOM.h"
-
-
-// All important printed strings.
-// Language selection (message strings).
-// Use -DFRENCH etc.
-
-#if defined(FRENCH) && !defined(DOOM_LANGUAGE_KOREAN)
-// 단일 헤더 생성기는 아래 공백 두 칸으로 프랑스어 헤더를 의존성 목록에서 제외한다.
-//#include  "d_french.h"
-#endif
-//#include "l_english.h"
-//#include "l_korean.h"
-//#include "l_controls.h"
-
-
-// Misc. other strings.
-#define SAVEGAMENAME "doomsav"
-
-//
-// File locations,
-//  relative to current position.
-// Path names are OS-sensitive.
-//
-#define DEVMAPS "devmaps"
-#define DEVDATA "devdata"
-
-// Not done in french?
-
-// QuitDOOM messages
-#define NUM_QUITMESSAGES   22
-
-
-extern const doom_char_t* endmsg[];
 
 
 #endif
@@ -9443,15 +8704,15 @@ doom_boolean AM_Responder(event_t* ev)
             case AM_FOLLOWKEY:
                 followplayer = !followplayer;
                 f_oldloc.x = DOOM_MAXINT;
-                plr->message = followplayer ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF;
+                plr->message = followplayer ? D_Text(TXT_AMSTR_FOLLOWON) : D_Text(TXT_AMSTR_FOLLOWOFF);
                 break;
 #endif
             case AM_GRIDKEY:
                 grid = !grid;
-                plr->message = grid ? AMSTR_GRIDON : AMSTR_GRIDOFF;
+                plr->message = grid ? D_Text(TXT_AMSTR_GRIDON) : D_Text(TXT_AMSTR_GRIDOFF);
                 break;
             case AM_MARKKEY:
-                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), AMSTR_MARKEDSPOT);
+                D_CopyText(buffer, DOOM_TEXT_CAPACITY(buffer), D_Text(TXT_AMSTR_MARKEDSPOT));
                 D_AppendText(buffer, DOOM_TEXT_CAPACITY(buffer), DOOM_TEXT(" "));
                 D_AppendAscii(buffer, DOOM_TEXT_CAPACITY(buffer), doom_itoa(markpointnum, 10));
                 //doom_sprintf(buffer, "%s %d", AMSTR_MARKEDSPOT, markpointnum);
@@ -9460,7 +8721,7 @@ doom_boolean AM_Responder(event_t* ev)
                 break;
             case AM_CLEARMARKKEY:
                 AM_clearMarks();
-                plr->message = AMSTR_MARKSCLEARED;
+                plr->message = D_Text(TXT_AMSTR_MARKSCLEARED);
                 break;
             default:
                 cheatstate = 0;
@@ -10567,10 +9828,10 @@ void D_PageTicker(void)
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#if defined(DOOM_USE_VGA_SIZE) && defined(DOOM_TITLE_PROMPT)
+#ifdef DOOM_USE_VGA_SIZE
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
-        const doom_char_t* text = DOOM_TITLE_PROMPT;
+        const doom_char_t* text = D_Text(TXT_DOOM_TITLE_PROMPT);
         int columns = V_TextColumns(text, D_TextUnits(text));
         doom_textbox_t prompt = {
             text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
@@ -11273,6 +10534,7 @@ void D_DoomMain(void)
 
     doom_print("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults();              // load before initing other systems
+    D_LoadLanguage();
 
     doom_print("Z_Init: Init zone memory allocation daemon. \n");
     Z_Init();
@@ -11754,7 +11016,7 @@ void GetPackets(void)
                 continue;
             nodeingame[netnode] = false;
             playeringame[netconsole] = false;
-            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), NETMSG_PLAYER_LEFT);
+            D_CopyText(exitmsg, DOOM_TEXT_CAPACITY(exitmsg), D_Text(TXT_NETMSG_PLAYER_LEFT));
             exitmsg[7] += netconsole;
             players[consoleplayer].message = exitmsg;
             if (demorecording)
@@ -12276,38 +11538,88 @@ Language_t language = english;
 
 // Set if homebrew PWAD stuff has been added.
 doom_boolean modifiedgame;
-const doom_char_t* endmsg[NUM_QUITMESSAGES + 1] =
+typedef struct
+{
+    const char* id;
+    const doom_char_t* name;
+    const doom_char_t* strings[TXT_COUNT];
+} doom_language_t;
+
+static const doom_language_t doom_languages[] = { DOOM_LANGUAGE_TABLE };
+static int doom_language_index;
+char* doom_language_config;
+
+const doom_char_t* D_Text(doom_text_id_t id)
+{
+    if (id == TXT_NONE)
+        return DOOM_TEXT("");
+
+    const doom_char_t* text = doom_languages[doom_language_index].strings[id];
+    return text ? text : doom_languages[0].strings[id];
+}
+
+int D_LanguageIndex(void)
+{
+    return doom_language_index;
+}
+
+const doom_char_t* D_LanguageName(void)
+{
+    return doom_languages[doom_language_index].name;
+}
+
+void D_SetLanguage(int index)
+{
+    doom_language_index = index;
+    doom_language_config = (char*)doom_languages[index].id;
+}
+
+void D_LoadLanguage(void)
+{
+    if (doom_language_config)
+    {
+        for (int i = 0; i < DOOM_LANGUAGE_COUNT; ++i)
+            if (!doom_strcmp(doom_languages[i].id, doom_language_config))
+            {
+                D_SetLanguage(i);
+                return;
+            }
+    }
+    D_SetLanguage(0);
+}
+
+const doom_text_id_t endmsg[NUM_QUITMESSAGES + 1] =
 {
     // DOOM1
-    QUITMSG,
-    QUITMSG_MORE_DEMONS,
-    QUITMSG_BLOODBATH,
-    QUITMSG_DOS_WORSE,
-    QUITMSG_DOS_PREFERENCE,
-    QUITMSG_DEMON_AROUND_CORNER,
-    QUITMSG_TOAST_ON_RETURN,
-    QUITMSG_FEIGNED_INDIFFERENCE,
+    TXT_QUITMSG,
+    TXT_QUITMSG_MORE_DEMONS,
+    TXT_QUITMSG_BLOODBATH,
+    TXT_QUITMSG_DOS_WORSE,
+    TXT_QUITMSG_DOS_PREFERENCE,
+    TXT_QUITMSG_DEMON_AROUND_CORNER,
+    TXT_QUITMSG_TOAST_ON_RETURN,
+    TXT_QUITMSG_FEIGNED_INDIFFERENCE,
 
     // QuitDOOM II messages
-    QUITMSG_LOST_EIGHTH,
-    QUITMSG_SHAMBLER_AT_PROMPT,
-    QUITMSG_BORING_PROGRAMS,
-    QUITMSG_BOSS_DEATHMATCH,
-    QUITMSG_FORFEIT_BODY_COUNT,
-    QUITMSG_BAT_ON_RETURN,
-    QUITMSG_SMACK_FOR_QUITTING,
+    TXT_QUITMSG_LOST_EIGHTH,
+    TXT_QUITMSG_SHAMBLER_AT_PROMPT,
+    TXT_QUITMSG_BORING_PROGRAMS,
+    TXT_QUITMSG_BOSS_DEATHMATCH,
+    TXT_QUITMSG_FORFEIT_BODY_COUNT,
+    TXT_QUITMSG_BAT_ON_RETURN,
+    TXT_QUITMSG_SMACK_FOR_QUITTING,
 
     // FinalDOOM?
-    QUITMSG_VULGAR_DISMISSAL,
-    QUITMSG_VULGAR_THREAT,
-    QUITMSG_BLASPHEMOUS_TAUNT,
-    QUITMSG_PROFANITY_ASIDE,
-    QUITMSG_MORE_MONSTERS_AND_LEVELS,
-    QUITMSG_VULGAR_CHALLENGE,
-    DOOM_TEXT("don't quit now! we're \nstill spending your money!"),
+    TXT_QUITMSG_VULGAR_DISMISSAL,
+    TXT_QUITMSG_VULGAR_THREAT,
+    TXT_QUITMSG_BLASPHEMOUS_TAUNT,
+    TXT_QUITMSG_PROFANITY_ASIDE,
+    TXT_QUITMSG_MORE_MONSTERS_AND_LEVELS,
+    TXT_QUITMSG_VULGAR_CHALLENGE,
+    TXT_QUITMSG_STILL_SPENDING,
 
     // Internal debug. Different style, too.
-    DOOM_TEXT("THIS IS NO MESSAGE!\nPage intentionally left blank.")
+    TXT_QUITMSG_INTERNAL
 };
 #define TEXTSPEED 3
 #define TEXTWAIT 250
@@ -12315,7 +11627,7 @@ const doom_char_t* endmsg[NUM_QUITMESSAGES + 1] =
 
 typedef struct
 {
-    const doom_char_t* name;
+    doom_text_id_t name;
     mobjtype_t type;
 } castinfo_t;
 
@@ -12326,53 +11638,28 @@ int finalestage;
 
 int finalecount;
 
-const doom_char_t* e1text = E1TEXT;
-const doom_char_t* e2text = E2TEXT;
-const doom_char_t* e3text = E3TEXT;
-const doom_char_t* e4text = E4TEXT;
-
-const doom_char_t* c1text = C1TEXT;
-const doom_char_t* c2text = C2TEXT;
-const doom_char_t* c3text = C3TEXT;
-const doom_char_t* c4text = C4TEXT;
-const doom_char_t* c5text = C5TEXT;
-const doom_char_t* c6text = C6TEXT;
-
-const doom_char_t* p1text = P1TEXT;
-const doom_char_t* p2text = P2TEXT;
-const doom_char_t* p3text = P3TEXT;
-const doom_char_t* p4text = P4TEXT;
-const doom_char_t* p5text = P5TEXT;
-const doom_char_t* p6text = P6TEXT;
-
-const doom_char_t* t1text = T1TEXT;
-const doom_char_t* t2text = T2TEXT;
-const doom_char_t* t3text = T3TEXT;
-const doom_char_t* t4text = T4TEXT;
-const doom_char_t* t5text = T5TEXT;
-const doom_char_t* t6text = T6TEXT;
-
 const doom_char_t* finaletext;
+static doom_text_id_t finale_text_id;
 char* finaleflat;
 
 castinfo_t castorder[] = {
-    {CC_ZOMBIE, MT_POSSESSED},
-    {CC_SHOTGUN, MT_SHOTGUY},
-    {CC_HEAVY, MT_CHAINGUY},
-    {CC_IMP, MT_TROOP},
-    {CC_DEMON, MT_SERGEANT},
-    {CC_LOST, MT_SKULL},
-    {CC_CACO, MT_HEAD},
-    {CC_HELL, MT_KNIGHT},
-    {CC_BARON, MT_BRUISER},
-    {CC_ARACH, MT_BABY},
-    {CC_PAIN, MT_PAIN},
-    {CC_REVEN, MT_UNDEAD},
-    {CC_MANCU, MT_FATSO},
-    {CC_ARCH, MT_VILE},
-    {CC_SPIDER, MT_SPIDER},
-    {CC_CYBER, MT_CYBORG},
-    {CC_HERO, MT_PLAYER},
+    {TXT_CC_ZOMBIE, MT_POSSESSED},
+    {TXT_CC_SHOTGUN, MT_SHOTGUY},
+    {TXT_CC_HEAVY, MT_CHAINGUY},
+    {TXT_CC_IMP, MT_TROOP},
+    {TXT_CC_DEMON, MT_SERGEANT},
+    {TXT_CC_LOST, MT_SKULL},
+    {TXT_CC_CACO, MT_HEAD},
+    {TXT_CC_HELL, MT_KNIGHT},
+    {TXT_CC_BARON, MT_BRUISER},
+    {TXT_CC_ARACH, MT_BABY},
+    {TXT_CC_PAIN, MT_PAIN},
+    {TXT_CC_REVEN, MT_UNDEAD},
+    {TXT_CC_MANCU, MT_FATSO},
+    {TXT_CC_ARCH, MT_VILE},
+    {TXT_CC_SPIDER, MT_SPIDER},
+    {TXT_CC_CYBER, MT_CYBORG},
+    {TXT_CC_HERO, MT_PLAYER},
 
     {0,0}
 };
@@ -12403,6 +11690,12 @@ void         V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch);
 //
 // F_StartFinale
 //
+void F_RefreshLanguage(void)
+{
+    if (finale_text_id != TXT_NONE)
+        finaletext = D_Text(finale_text_id);
+}
+
 void F_StartFinale(void)
 {
     gameaction = ga_nothing;
@@ -12427,19 +11720,19 @@ void F_StartFinale(void)
             {
                 case 1:
                     finaleflat = "FLOOR4_8";
-                    finaletext = e1text;
+                    finale_text_id = TXT_E1TEXT;
                     break;
                 case 2:
                     finaleflat = "SFLR6_1";
-                    finaletext = e2text;
+                    finale_text_id = TXT_E2TEXT;
                     break;
                 case 3:
                     finaleflat = "MFLR8_4";
-                    finaletext = e3text;
+                    finale_text_id = TXT_E3TEXT;
                     break;
                 case 4:
                     finaleflat = "MFLR8_3";
-                    finaletext = e4text;
+                    finale_text_id = TXT_E4TEXT;
                     break;
                 default:
                     // Ouch.
@@ -12457,27 +11750,27 @@ void F_StartFinale(void)
             {
                 case 6:
                     finaleflat = "SLIME16";
-                    finaletext = c1text;
+                    finale_text_id = TXT_C1TEXT;
                     break;
                 case 11:
                     finaleflat = "RROCK14";
-                    finaletext = c2text;
+                    finale_text_id = TXT_C2TEXT;
                     break;
                 case 20:
                     finaleflat = "RROCK07";
-                    finaletext = c3text;
+                    finale_text_id = TXT_C3TEXT;
                     break;
                 case 30:
                     finaleflat = "RROCK17";
-                    finaletext = c4text;
+                    finale_text_id = TXT_C4TEXT;
                     break;
                 case 15:
                     finaleflat = "RROCK13";
-                    finaletext = c5text;
+                    finale_text_id = TXT_C5TEXT;
                     break;
                 case 31:
                     finaleflat = "RROCK19";
-                    finaletext = c6text;
+                    finale_text_id = TXT_C6TEXT;
                     break;
                 default:
                     // Ouch.
@@ -12491,10 +11784,11 @@ void F_StartFinale(void)
         default:
             S_ChangeMusic(mus_read_m, true);
             finaleflat = "F_SKY1"; // Not used anywhere else.
-            finaletext = c1text;  // FIXME - other text, music?
+            finale_text_id = TXT_C1TEXT;  // FIXME - other text, music?
             break;
     }
 
+    F_RefreshLanguage();
     finalestage = 0;
     finalecount = 0;
 }
@@ -12859,7 +12153,7 @@ void F_CastDrawer(void)
     // erase the entire screen to a background
     V_DrawPatch(0, 0, 0, W_CacheLumpName("BOSSBACK", PU_CACHE));
 
-    F_CastPrint(castorder[castnum].name);
+    F_CastPrint(D_Text(castorder[castnum].name));
 
     // draw the current frame in the middle of the screen
     sprdef = &sprites[caststate->sprite];
@@ -13936,10 +13230,10 @@ void G_Ticker(void)
                 && !(gametic & 31) && ((gametic >> 5) & 3) == i)
             {
                 static doom_char_t turbomessage[80];
-                extern const doom_char_t* player_names[4];
+                extern const doom_text_id_t player_names[4];
                 //doom_sprintf(turbomessage, "%s is turbo!", player_names[i]);
-                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), player_names[i]);
-                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), HUSTR_PLAYER_TURBO_SUFFIX);
+                D_CopyText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), D_Text(player_names[i]));
+                D_AppendText(turbomessage, DOOM_TEXT_CAPACITY(turbomessage), D_Text(TXT_HUSTR_PLAYER_TURBO_SUFFIX));
                 players[consoleplayer].message = turbomessage;
             }
 
@@ -14562,7 +13856,7 @@ void G_DoSaveGame(void)
     gameaction = ga_nothing;
     savedescription[0] = 0;
 
-    players[consoleplayer].message = GGSAVED;
+    players[consoleplayer].message = D_Text(TXT_GGSAVED);
 
     // draw the pattern into the back screen
     R_FillBackScreen();
@@ -15281,12 +14575,12 @@ char* chat_macros[] =
     HUSTR_CHATMACRO9
 };
 
-const doom_char_t* player_names[] =
+const doom_text_id_t player_names[] =
 {
-    HUSTR_PLRGREEN,
-    HUSTR_PLRINDIGO,
-    HUSTR_PLRBROWN,
-    HUSTR_PLRRED
+    TXT_HUSTR_PLRGREEN,
+    TXT_HUSTR_PLRINDIGO,
+    TXT_HUSTR_PLRBROWN,
+    TXT_HUSTR_PLRRED
 };
 
 const char* shiftxform;
@@ -15403,174 +14697,174 @@ extern doom_boolean automapactive;
 // The actual names can be found in DStrings.h.
 //
 
-const doom_char_t* mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
+const doom_text_id_t mapnames[] = // DOOM shareware/registered/retail (Ultimate) names.
 {
 
-    HUSTR_E1M1,
-    HUSTR_E1M2,
-    HUSTR_E1M3,
-    HUSTR_E1M4,
-    HUSTR_E1M5,
-    HUSTR_E1M6,
-    HUSTR_E1M7,
-    HUSTR_E1M8,
-    HUSTR_E1M9,
+    TXT_HUSTR_E1M1,
+    TXT_HUSTR_E1M2,
+    TXT_HUSTR_E1M3,
+    TXT_HUSTR_E1M4,
+    TXT_HUSTR_E1M5,
+    TXT_HUSTR_E1M6,
+    TXT_HUSTR_E1M7,
+    TXT_HUSTR_E1M8,
+    TXT_HUSTR_E1M9,
 
-    HUSTR_E2M1,
-    HUSTR_E2M2,
-    HUSTR_E2M3,
-    HUSTR_E2M4,
-    HUSTR_E2M5,
-    HUSTR_E2M6,
-    HUSTR_E2M7,
-    HUSTR_E2M8,
-    HUSTR_E2M9,
+    TXT_HUSTR_E2M1,
+    TXT_HUSTR_E2M2,
+    TXT_HUSTR_E2M3,
+    TXT_HUSTR_E2M4,
+    TXT_HUSTR_E2M5,
+    TXT_HUSTR_E2M6,
+    TXT_HUSTR_E2M7,
+    TXT_HUSTR_E2M8,
+    TXT_HUSTR_E2M9,
 
-    HUSTR_E3M1,
-    HUSTR_E3M2,
-    HUSTR_E3M3,
-    HUSTR_E3M4,
-    HUSTR_E3M5,
-    HUSTR_E3M6,
-    HUSTR_E3M7,
-    HUSTR_E3M8,
-    HUSTR_E3M9,
+    TXT_HUSTR_E3M1,
+    TXT_HUSTR_E3M2,
+    TXT_HUSTR_E3M3,
+    TXT_HUSTR_E3M4,
+    TXT_HUSTR_E3M5,
+    TXT_HUSTR_E3M6,
+    TXT_HUSTR_E3M7,
+    TXT_HUSTR_E3M8,
+    TXT_HUSTR_E3M9,
 
-    HUSTR_E4M1,
-    HUSTR_E4M2,
-    HUSTR_E4M3,
-    HUSTR_E4M4,
-    HUSTR_E4M5,
-    HUSTR_E4M6,
-    HUSTR_E4M7,
-    HUSTR_E4M8,
-    HUSTR_E4M9,
+    TXT_HUSTR_E4M1,
+    TXT_HUSTR_E4M2,
+    TXT_HUSTR_E4M3,
+    TXT_HUSTR_E4M4,
+    TXT_HUSTR_E4M5,
+    TXT_HUSTR_E4M6,
+    TXT_HUSTR_E4M7,
+    TXT_HUSTR_E4M8,
+    TXT_HUSTR_E4M9,
 
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL,
-    HUSTR_NEWLEVEL
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL,
+    TXT_HUSTR_NEWLEVEL
 };
 
-const doom_char_t* mapnames2[] = // DOOM 2 map names.
+const doom_text_id_t mapnames2[] = // DOOM 2 map names.
 {
-    HUSTR_1,
-    HUSTR_2,
-    HUSTR_3,
-    HUSTR_4,
-    HUSTR_5,
-    HUSTR_6,
-    HUSTR_7,
-    HUSTR_8,
-    HUSTR_9,
-    HUSTR_10,
-    HUSTR_11,
+    TXT_HUSTR_1,
+    TXT_HUSTR_2,
+    TXT_HUSTR_3,
+    TXT_HUSTR_4,
+    TXT_HUSTR_5,
+    TXT_HUSTR_6,
+    TXT_HUSTR_7,
+    TXT_HUSTR_8,
+    TXT_HUSTR_9,
+    TXT_HUSTR_10,
+    TXT_HUSTR_11,
 
-    HUSTR_12,
-    HUSTR_13,
-    HUSTR_14,
-    HUSTR_15,
-    HUSTR_16,
-    HUSTR_17,
-    HUSTR_18,
-    HUSTR_19,
-    HUSTR_20,
+    TXT_HUSTR_12,
+    TXT_HUSTR_13,
+    TXT_HUSTR_14,
+    TXT_HUSTR_15,
+    TXT_HUSTR_16,
+    TXT_HUSTR_17,
+    TXT_HUSTR_18,
+    TXT_HUSTR_19,
+    TXT_HUSTR_20,
 
-    HUSTR_21,
-    HUSTR_22,
-    HUSTR_23,
-    HUSTR_24,
-    HUSTR_25,
-    HUSTR_26,
-    HUSTR_27,
-    HUSTR_28,
-    HUSTR_29,
-    HUSTR_30,
-    HUSTR_31,
-    HUSTR_32
-};
-
-
-const doom_char_t* mapnamesp[] = // Plutonia WAD map names.
-{
-    PHUSTR_1,
-    PHUSTR_2,
-    PHUSTR_3,
-    PHUSTR_4,
-    PHUSTR_5,
-    PHUSTR_6,
-    PHUSTR_7,
-    PHUSTR_8,
-    PHUSTR_9,
-    PHUSTR_10,
-    PHUSTR_11,
-
-    PHUSTR_12,
-    PHUSTR_13,
-    PHUSTR_14,
-    PHUSTR_15,
-    PHUSTR_16,
-    PHUSTR_17,
-    PHUSTR_18,
-    PHUSTR_19,
-    PHUSTR_20,
-
-    PHUSTR_21,
-    PHUSTR_22,
-    PHUSTR_23,
-    PHUSTR_24,
-    PHUSTR_25,
-    PHUSTR_26,
-    PHUSTR_27,
-    PHUSTR_28,
-    PHUSTR_29,
-    PHUSTR_30,
-    PHUSTR_31,
-    PHUSTR_32
+    TXT_HUSTR_21,
+    TXT_HUSTR_22,
+    TXT_HUSTR_23,
+    TXT_HUSTR_24,
+    TXT_HUSTR_25,
+    TXT_HUSTR_26,
+    TXT_HUSTR_27,
+    TXT_HUSTR_28,
+    TXT_HUSTR_29,
+    TXT_HUSTR_30,
+    TXT_HUSTR_31,
+    TXT_HUSTR_32
 };
 
 
-const doom_char_t* mapnamest[] = // TNT WAD map names.
+const doom_text_id_t mapnamesp[] = // Plutonia WAD map names.
 {
-    THUSTR_1,
-    THUSTR_2,
-    THUSTR_3,
-    THUSTR_4,
-    THUSTR_5,
-    THUSTR_6,
-    THUSTR_7,
-    THUSTR_8,
-    THUSTR_9,
-    THUSTR_10,
-    THUSTR_11,
+    TXT_PHUSTR_1,
+    TXT_PHUSTR_2,
+    TXT_PHUSTR_3,
+    TXT_PHUSTR_4,
+    TXT_PHUSTR_5,
+    TXT_PHUSTR_6,
+    TXT_PHUSTR_7,
+    TXT_PHUSTR_8,
+    TXT_PHUSTR_9,
+    TXT_PHUSTR_10,
+    TXT_PHUSTR_11,
 
-    THUSTR_12,
-    THUSTR_13,
-    THUSTR_14,
-    THUSTR_15,
-    THUSTR_16,
-    THUSTR_17,
-    THUSTR_18,
-    THUSTR_19,
-    THUSTR_20,
+    TXT_PHUSTR_12,
+    TXT_PHUSTR_13,
+    TXT_PHUSTR_14,
+    TXT_PHUSTR_15,
+    TXT_PHUSTR_16,
+    TXT_PHUSTR_17,
+    TXT_PHUSTR_18,
+    TXT_PHUSTR_19,
+    TXT_PHUSTR_20,
 
-    THUSTR_21,
-    THUSTR_22,
-    THUSTR_23,
-    THUSTR_24,
-    THUSTR_25,
-    THUSTR_26,
-    THUSTR_27,
-    THUSTR_28,
-    THUSTR_29,
-    THUSTR_30,
-    THUSTR_31,
-    THUSTR_32
+    TXT_PHUSTR_21,
+    TXT_PHUSTR_22,
+    TXT_PHUSTR_23,
+    TXT_PHUSTR_24,
+    TXT_PHUSTR_25,
+    TXT_PHUSTR_26,
+    TXT_PHUSTR_27,
+    TXT_PHUSTR_28,
+    TXT_PHUSTR_29,
+    TXT_PHUSTR_30,
+    TXT_PHUSTR_31,
+    TXT_PHUSTR_32
+};
+
+
+const doom_text_id_t mapnamest[] = // TNT WAD map names.
+{
+    TXT_THUSTR_1,
+    TXT_THUSTR_2,
+    TXT_THUSTR_3,
+    TXT_THUSTR_4,
+    TXT_THUSTR_5,
+    TXT_THUSTR_6,
+    TXT_THUSTR_7,
+    TXT_THUSTR_8,
+    TXT_THUSTR_9,
+    TXT_THUSTR_10,
+    TXT_THUSTR_11,
+
+    TXT_THUSTR_12,
+    TXT_THUSTR_13,
+    TXT_THUSTR_14,
+    TXT_THUSTR_15,
+    TXT_THUSTR_16,
+    TXT_THUSTR_17,
+    TXT_THUSTR_18,
+    TXT_THUSTR_19,
+    TXT_THUSTR_20,
+
+    TXT_THUSTR_21,
+    TXT_THUSTR_22,
+    TXT_THUSTR_23,
+    TXT_THUSTR_24,
+    TXT_THUSTR_25,
+    TXT_THUSTR_26,
+    TXT_THUSTR_27,
+    TXT_THUSTR_28,
+    TXT_THUSTR_29,
+    TXT_THUSTR_30,
+    TXT_THUSTR_31,
+    TXT_THUSTR_32
 };
 
 char ForeignTranslation(unsigned char ch)
@@ -15609,10 +14903,44 @@ void HU_Stop(void)
     headsupactive = false;
 }
 
+void HU_RefreshLanguage(void)
+{
+    const doom_char_t* s;
+    HUlib_clearTextLine(&w_title);
+    message_on = false;
+    message_counter = 0;
+    message_nottobefuckedwith = false;
+
+    switch (gamemode)
+    {
+        case shareware:
+        case registered:
+        case retail:
+            s = D_Text(HU_TITLE);
+            break;
+
+            /* FIXME
+                  case pack_plut:
+                    s = HU_TITLEP;
+                    break;
+                  case pack_tnt:
+                    s = HU_TITLET;
+                    break;
+            */
+
+        case commercial:
+        default:
+            s = D_Text(HU_TITLE2);
+            break;
+    }
+
+    while (*s)
+        HUlib_addCharToTextLine(&w_title, *(s++));
+}
+
 void HU_Start(void)
 {
     int i;
-    const doom_char_t* s;
 
     if (headsupactive)
         HU_Stop();
@@ -15635,31 +14963,7 @@ void HU_Start(void)
                        hu_font,
                        HU_FONTSTART);
 
-    switch (gamemode)
-    {
-        case shareware:
-        case registered:
-        case retail:
-            s = HU_TITLE;
-            break;
-
-            /* FIXME
-                  case pack_plut:
-                    s = HU_TITLEP;
-                    break;
-                  case pack_tnt:
-                    s = HU_TITLET;
-                    break;
-            */
-
-        case commercial:
-        default:
-            s = HU_TITLE2;
-            break;
-    }
-
-    while (*s)
-        HUlib_addCharToTextLine(&w_title, *(s++));
+    HU_RefreshLanguage();
 
     // create the chat widget
     HUlib_initIText(&w_chat,
@@ -15742,7 +15046,7 @@ void HU_Ticker(void)
                                 || chat_dest[i] == HU_BROADCAST))
                         {
                             HUlib_addMessageToSText(&w_message,
-                                                    player_names[i],
+                                                    D_Text(player_names[i]),
                                                     w_inputbuffer[i].l.l);
 
                             message_nottobefuckedwith = true;
@@ -15766,7 +15070,7 @@ void HU_queueChatChar(char c)
 {
     if (((head + 1) & (QUEUESIZE - 1)) == tail)
     {
-        plr->message = HUSTR_MSGU;
+        plr->message = D_Text(TXT_HUSTR_MSGU);
     }
     else
     {
@@ -15863,15 +15167,15 @@ doom_boolean HU_Responder(event_t* ev)
                     {
                         num_nobrainers++;
                         if (num_nobrainers < 3)
-                            plr->message = HUSTR_TALKTOSELF1;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF1);
                         else if (num_nobrainers < 6)
-                            plr->message = HUSTR_TALKTOSELF2;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF2);
                         else if (num_nobrainers < 9)
-                            plr->message = HUSTR_TALKTOSELF3;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF3);
                         else if (num_nobrainers < 32)
-                            plr->message = HUSTR_TALKTOSELF4;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF4);
                         else
-                            plr->message = HUSTR_TALKTOSELF5;
+                            plr->message = D_Text(TXT_HUSTR_TALKTOSELF5);
                     }
                 }
             }
@@ -22581,13 +21885,13 @@ doom_boolean messageNeedsInput;
 
 void (*messageRoutine)(int response);
 
-doom_char_t gammamsg[5][26] =
+static const doom_text_id_t gammamsg[] =
 {
-    GAMMALVL0,
-    GAMMALVL1,
-    GAMMALVL2,
-    GAMMALVL3,
-    GAMMALVL4
+    TXT_GAMMALVL0,
+    TXT_GAMMALVL1,
+    TXT_GAMMALVL2,
+    TXT_GAMMALVL3,
+    TXT_GAMMALVL4
 };
 
 // we are going to be entering a savegame string
@@ -22647,7 +21951,7 @@ menu_custom_text_t menu_custom_texts[] =
     {"TXT_ARUN", {
         {"M_SGTTL", 90, 17, 0, 0}, // A
         {"M_GDLOW", 0, 10, 17, 3}, // l
-        {"M_GDLOW", 26, 16, 17 + 10, 3}, // 
+        {"M_GDLOW", 26, 16, 17 + 10, 3}, //
         {"M_DISP", 57, 30, 17 + 10 + 16, 0}, // ay
         {"M_RDTHIS", 99, 14, 17 + 10 + 16 + 30, 0}, // s
         {"M_RDTHIS", 0, 16, 17 + 10 + 16 + 30 + 14 + 7, 0}, // R
@@ -22660,7 +21964,7 @@ menu_custom_text_t menu_custom_texts[] =
 
 const int custom_texts_count = sizeof(menu_custom_texts) / sizeof(menu_custom_text_t);
 
-doom_char_t tempstring[80];
+doom_char_t tempstring[160];
 int epi;
 char detailNames[2][9] = { "M_GDHIGH","M_GDLOW" };
 char msgNames[2][9] = { "M_MSGOFF","M_MSGON" };
@@ -22763,8 +22067,8 @@ static menuitem_t TitleMenu[] =
 static menuitem_t PauseMenu[] =
 {
     {1,"M_NGAME",M_NewGame,'n'},
-    {1,"M_LOADG",M_LoadGame,'l'},
     {1,"M_SAVEG",M_SaveGame,'s'},
+    {1,"M_LOADG",M_LoadGame,'l'},
     {1,"M_RDTHIS",M_ReadThis,'r'},
     {1,"M_OPTION",M_Options,'o'},
     {1,"TXT_TITL",M_EndGame,0},
@@ -22849,10 +22153,28 @@ menu_t  NewDef =
 //
 // OPTIONS MENU
 //
+#if DOOM_LANGUAGE_COUNT > 1
+static void M_ChangeLanguage(int choice)
+{
+    int step = choice ? 1 : -1;
+    D_SetLanguage((D_LanguageIndex() + step + DOOM_LANGUAGE_COUNT) % DOOM_LANGUAGE_COUNT);
+    if (gamestate == GS_LEVEL)
+    {
+        players[consoleplayer].message = 0;
+        HU_RefreshLanguage();
+    }
+    F_RefreshLanguage();
+    M_SaveDefaults();
+}
+#endif
+
 menuitem_t* OptionsMenu;
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_opt,
+#endif
     messages,
     crosshair_opt,
     always_run_opt,
@@ -22866,6 +22188,9 @@ enum
 
 menuitem_t OptionsMenuFull[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22889,6 +22214,9 @@ menu_t  OptionsDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_mouse,
+#endif
     messages_no_mouse,
     crosshair_opt_no_mouse,
     always_run_opt_no_mouse,
@@ -22901,6 +22229,9 @@ enum
 
 menuitem_t OptionsMenuNoMouse[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22923,6 +22254,9 @@ menu_t  OptionsNoMouseDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_sound,
+#endif
     messages_no_sound,
     crosshair_opt_no_sound,
     always_run_opt_no_sound,
@@ -22935,6 +22269,9 @@ enum
 
 menuitem_t OptionsMenuNoSound[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22957,6 +22294,9 @@ menu_t OptionsNoSoundDef =
 
 enum
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    language_no_sound_no_mouse,
+#endif
     messages_no_sound_no_mouse,
     crosshair_opt_no_sound_no_mouse,
     always_run_top_no_sound_no_mouse,
@@ -22968,6 +22308,9 @@ enum
 
 menuitem_t OptionsMenuNoSoundNoMouse[] =
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    {2,"TXT_LANG",M_ChangeLanguage,0},
+#endif
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -23197,29 +22540,73 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 //
 static void M_DrawMenuLabel(char* name, int x, int y)
 {
+#if DOOM_LANGUAGE_COUNT > 1
+    if (doom_strcmp(name, "TXT_LANG") == 0)
+    {
+        M_WriteText(x, y, D_Text(TXT_MENU_LANGUAGE));
+        M_WriteText(x + 112, y, D_LanguageName());
+        return;
+    }
+#endif
     if (doom_strcmp(name, "TXT_TITL") == 0)
     {
-        M_WriteText(x, y, DOOM_RETURN_TO_TITLE);
+        M_WriteText(x, y, D_Text(TXT_DOOM_RETURN_TO_TITLE));
         return;
     }
     if (doom_strcmp(name, "M_RDTHIS") == 0)
     {
-        M_WriteText(x, y, DOOM_CONTROLS_TITLE);
+        M_WriteText(x, y, D_Text(TXT_DOOM_CONTROLS_TITLE));
         return;
     }
-#ifdef DOOM_LANGUAGE_KOREAN
+#ifdef DOOM_USE_VGA_SIZE
     static const struct
     {
         const char* name;
-        const doom_char_t* label;
-    } labels[] = { KOREAN_MENU_LABELS };
+        doom_text_id_t label;
+    } labels[] = {
+        {"M_NGAME", TXT_MENU_M_NGAME},
+        {"M_OPTION", TXT_MENU_M_OPTION},
+        {"M_LOADG", TXT_MENU_M_LOADG},
+        {"M_SAVEG", TXT_MENU_M_SAVEG},
+        {"M_QUITG", TXT_MENU_M_QUITG},
+        {"M_EPI1", TXT_MENU_M_EPI1},
+        {"M_EPI2", TXT_MENU_M_EPI2},
+        {"M_EPI3", TXT_MENU_M_EPI3},
+        {"M_EPI4", TXT_MENU_M_EPI4},
+        {"M_JKILL", TXT_MENU_M_JKILL},
+        {"M_ROUGH", TXT_MENU_M_ROUGH},
+        {"M_HURT", TXT_MENU_M_HURT},
+        {"M_ULTRA", TXT_MENU_M_ULTRA},
+        {"M_NMARE", TXT_MENU_M_NMARE},
+        {"M_MESSG", TXT_MENU_M_MESSG},
+        {"TXT_CROS", TXT_MENU_TXT_CROS},
+        {"TXT_ARUN", TXT_MENU_TXT_ARUN},
+        {"M_SCRNSZ", TXT_MENU_M_SCRNSZ},
+        {"TXT_MOPT", TXT_MENU_TXT_MOPT},
+        {"TXT_MMOV", TXT_MENU_TXT_MMOV},
+        {"M_MSENS", TXT_MENU_M_MSENS},
+        {"M_SVOL", TXT_MENU_M_SVOL},
+        {"M_SFXVOL", TXT_MENU_M_SFXVOL},
+        {"M_MUSVOL", TXT_MENU_M_MUSVOL},
+        {"M_NEWG", TXT_MENU_M_NEWG},
+        {"M_SKILL", TXT_MENU_M_SKILL},
+        {"M_EPISOD", TXT_MENU_M_EPISOD},
+        {"M_OPTTTL", TXT_MENU_M_OPTTTL},
+        {"M_MSGON", TXT_MENU_M_MSGON},
+        {"M_MSGOFF", TXT_MENU_M_MSGOFF},
+    };
 
     for (unsigned i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
     {
         if (doom_strcmp(name, labels[i].name) == 0)
         {
-            M_WriteText(x, y, labels[i].label);
-            return;
+            const doom_char_t* label = D_Text(labels[i].label);
+            if (*label)
+            {
+                M_WriteText(x, y, label);
+                return;
+            }
+            break;
         }
     }
 #endif
@@ -23257,7 +22644,7 @@ void M_ReadSaveStrings(void)
         handle = doom_open(name, "r");
         if (handle == 0)
         {
-            D_CopyText(&savegamestrings[i][0], SAVESTRINGSIZE, EMPTYSTRING);
+            savegamestrings[i][0] = 0;
             DOOM_LoadMenu[i].status = 0;
             continue;
         }
@@ -23281,7 +22668,8 @@ void M_DrawLoad(void)
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
-        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i, savegamestrings[i]);
+        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i,
+                    DOOM_LoadMenu[i].status ? savegamestrings[i] : D_Text(TXT_EMPTYSTRING));
     }
 }
 
@@ -23335,7 +22723,7 @@ void M_LoadGame(int choice)
 {
     if (netgame)
     {
-        M_StartMessage(LOADNET, 0, false);
+        M_StartMessage(D_Text(TXT_LOADNET), 0, false);
         return;
     }
 
@@ -23355,7 +22743,9 @@ void M_DrawSave(void)
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
-        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i, savegamestrings[i]);
+        M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i,
+                    DOOM_LoadMenu[i].status || (saveStringEnter && i == saveSlot)
+                        ? savegamestrings[i] : D_Text(TXT_EMPTYSTRING));
     }
 
     if (saveStringEnter)
@@ -23386,17 +22776,6 @@ void M_DoSave(int slot)
 //
 // User wants to save. Start string input for M_Responder
 //
-static int M_IsEmptySlot(const doom_char_t* text)
-{
-    const doom_char_t* label = EMPTYSTRING;
-    while (*text && *text == *label)
-    {
-        ++text;
-        ++label;
-    }
-    return *text == *label;
-}
-
 void M_SaveSelect(int choice)
 {
     // we are going to be intercepting all chars
@@ -23404,8 +22783,6 @@ void M_SaveSelect(int choice)
 
     saveSlot = choice;
     D_CopyText(saveOldString, SAVESTRINGSIZE, savegamestrings[choice]);
-    if (M_IsEmptySlot(savegamestrings[choice]))
-        savegamestrings[choice][0] = 0;
     saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);
 }
 
@@ -23417,7 +22794,7 @@ void M_SaveGame(int choice)
 {
     if (!usergame)
     {
-        M_StartMessage(SAVEDEAD, 0, false);
+        M_StartMessage(D_Text(TXT_SAVEDEAD), 0, false);
         return;
     }
 
@@ -23461,10 +22838,9 @@ void M_QuickSave(void)
         quickSaveSlot = -2;        // means to pick a slot now
         return;
     }
-    //doom_sprintf(tempstring, QSPROMPT, savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_1);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QSPROMPT_1));
     D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QSPROMPT_2);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QSPROMPT_2));
     M_StartMessage(tempstring, M_QuickSaveResponse, true);
 }
 
@@ -23486,19 +22862,18 @@ void M_QuickLoad(void)
 {
     if (netgame)
     {
-        M_StartMessage(QLOADNET, 0, false);
+        M_StartMessage(D_Text(TXT_QLOADNET), 0, false);
         return;
     }
 
     if (quickSaveSlot < 0)
     {
-        M_StartMessage(QSAVESPOT, 0, false);
+        M_StartMessage(D_Text(TXT_QSAVESPOT), 0, false);
         return;
     }
-    //doom_sprintf(tempstring, QLPROMPT, savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_1);
+    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QLPROMPT_1));
     D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), savegamestrings[quickSaveSlot]);
-    D_CopyText(tempstring, DOOM_TEXT_CAPACITY(tempstring), QLPROMPT_2);
+    D_AppendText(tempstring, DOOM_TEXT_CAPACITY(tempstring), D_Text(TXT_QLPROMPT_2));
     M_StartMessage(tempstring, M_QuickLoadResponse, true);
 }
 
@@ -23550,7 +22925,7 @@ void M_DrawReadThis1(void)
     V_ClearTextBoxes();
 #endif
     doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
-    M_WriteText(24, 10, DOOM_CONTROLS_TITLE);
+    M_WriteText(24, 10, D_Text(TXT_DOOM_CONTROLS_TITLE));
 
     int y = 29;
 #ifdef DOOM_PC_CONTROL_BINDINGS
@@ -23565,14 +22940,14 @@ void M_DrawReadThis1(void)
         int key;
         int second_key;
     } bindings[] = {
-        {DOOM_CONTROL_MOVE, key_up, key_down},
-        {DOOM_CONTROL_TURN, key_left, key_right},
-        {DOOM_CONTROL_STRAFE, key_strafeleft, key_straferight},
-        {DOOM_CONTROL_FIRE, key_fire, 0},
-        {DOOM_CONTROL_USE, key_use, 0},
-        {DOOM_CONTROL_RUN, key_speed, 0},
+        {D_Text(TXT_DOOM_CONTROL_MOVE), key_up, key_down},
+        {D_Text(TXT_DOOM_CONTROL_TURN), key_left, key_right},
+        {D_Text(TXT_DOOM_CONTROL_STRAFE), key_strafeleft, key_straferight},
+        {D_Text(TXT_DOOM_CONTROL_FIRE), key_fire, 0},
+        {D_Text(TXT_DOOM_CONTROL_USE), key_use, 0},
+        {D_Text(TXT_DOOM_CONTROL_RUN), key_speed, 0},
 #ifdef DOOM_WEAPON_CYCLE
-        {DOOM_CONTROL_WEAPON, key_prevweapon, key_nextweapon},
+        {D_Text(TXT_DOOM_CONTROL_WEAPON), key_prevweapon, key_nextweapon},
 #endif
     };
     for (unsigned i = 0; i < sizeof(bindings) / sizeof(bindings[0]); ++i, y += 12)
@@ -23688,7 +23063,7 @@ void M_NewGame(int choice)
 {
     if (netgame && !demoplayback)
     {
-        M_StartMessage(NEWGAME, 0, false);
+        M_StartMessage(D_Text(TXT_NEWGAME), 0, false);
         return;
     }
 
@@ -23720,7 +23095,7 @@ void M_ChooseSkill(int choice)
 {
     if (choice == nightmare)
     {
-        M_StartMessage(NIGHTMARE, M_VerifyNightmare, true);
+        M_StartMessage(D_Text(TXT_NIGHTMARE), M_VerifyNightmare, true);
         return;
     }
 
@@ -23733,7 +23108,7 @@ void M_Episode(int choice)
     if ((gamemode == shareware)
         && choice)
     {
-        M_StartMessage(SWSTRING, 0, false);
+        M_StartMessage(D_Text(TXT_SWSTRING), 0, false);
         M_SetupNextMenu(&ReadDef);
         return;
     }
@@ -23802,9 +23177,9 @@ void M_ChangeMessages(int choice)
     showMessages = 1 - showMessages;
 
     if (!showMessages)
-        players[consoleplayer].message = MSGOFF;
+        players[consoleplayer].message = D_Text(TXT_MSGOFF);
     else
-        players[consoleplayer].message = MSGON;
+        players[consoleplayer].message = D_Text(TXT_MSGON);
 
     message_dontfuckwithme = true;
 }
@@ -23822,9 +23197,9 @@ void M_ChangeCrosshair(int choice)
     crosshair = 1 - crosshair;
 
     if (!crosshair)
-        players[consoleplayer].message = CROSSOFF;
+        players[consoleplayer].message = D_Text(TXT_CROSSOFF);
     else
-        players[consoleplayer].message = CROSSON;
+        players[consoleplayer].message = D_Text(TXT_CROSSON);
 
     message_dontfuckwithme = true;
 }
@@ -23842,9 +23217,9 @@ void M_ChangeAlwaysRun(int choice)
     always_run = 1 - always_run;
 
     if (!always_run)
-        players[consoleplayer].message = ALWAYSRUNOFF;
+        players[consoleplayer].message = D_Text(TXT_ALWAYSRUNOFF);
     else
-        players[consoleplayer].message = ALWAYSRUNON;
+        players[consoleplayer].message = D_Text(TXT_ALWAYSRUNON);
 
     message_dontfuckwithme = true;
 }
@@ -23875,11 +23250,11 @@ void M_EndGame(int choice)
 
     if (netgame)
     {
-        M_StartMessage(NETEND, 0, false);
+        M_StartMessage(D_Text(TXT_NETEND), 0, false);
         return;
     }
 
-    M_StartMessage(ENDGAME, M_EndGameResponse, true);
+    M_StartMessage(D_Text(TXT_ENDGAME), M_EndGameResponse, true);
 }
 
 
@@ -23921,21 +23296,10 @@ void M_QuitResponse(int ch)
 
 void M_QuitDOOM(int choice)
 {
-    // We pick index 0 which is language sensitive,
-    //  or one at random, between 1 and maximum number.
-    if (language != english)
-    {
-        //doom_sprintf(endstring, "%s\n\n"DOSY, endmsg[0]);
-        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[0]);
-        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
-    }
-    else
-    {
-        //doom_sprintf(endstring, "%s\n\n" DOSY, endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), endmsg[gametic % (NUM_QUITMESSAGES - 2) + 1]);
-        D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), "\n\n" DOSY);
-    }
-
+    int message = language != english ? 0 : gametic % (NUM_QUITMESSAGES - 2) + 1;
+    D_CopyText(endstring, DOOM_TEXT_CAPACITY(endstring), D_Text(endmsg[message]));
+    D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), DOOM_TEXT("\n\n"));
+    D_AppendText(endstring, DOOM_TEXT_CAPACITY(endstring), D_Text(TXT_DOSY));
     M_StartMessage(endstring, M_QuitResponse, true);
 }
 
@@ -24408,7 +23772,7 @@ doom_boolean M_Responder(event_t* ev)
                 usegamma++;
                 if (usegamma > 4)
                     usegamma = 0;
-                players[consoleplayer].message = gammamsg[usegamma];
+                players[consoleplayer].message = D_Text(gammamsg[usegamma]);
                 I_SetPalette(W_CacheLumpName("PLAYPAL", PU_CACHE));
                 return true;
 
@@ -24911,6 +24275,7 @@ default_t defaults[] =
     {"snd_channels",&numChannels, 3},
 
     {"usegamma",&usegamma, 0},
+    {"language", 0, STRING_VALUE, 0, 0, &doom_language_config, ""},
 
     {"chatmacro0", 0, STRING_VALUE, 0, 0, &chat_macros[0], HUSTR_CHATMACRO0 },
     {"chatmacro1", 0, STRING_VALUE, 0, 0, &chat_macros[1], HUSTR_CHATMACRO1 },
@@ -25179,10 +24544,10 @@ void M_LoadDefaults(void)
                 for (i = 0; i < numdefaults; i++)
                     if (!doom_strcmp(def, defaults[i].name))
                     {
-                        if (!isstring)
-                            *defaults[i].location = parm;
-                        else
+                        if (isstring && defaults[i].text_location)
                             *defaults[i].text_location = newstring;
+                        else if (!isstring && defaults[i].location)
+                            *defaults[i].location = parm;
                         break;
                     }
             }
@@ -25281,7 +24646,7 @@ void M_ScreenShot(void)
                  SCREENWIDTH, SCREENHEIGHT,
                  W_CacheLumpName("PLAYPAL", PU_CACHE));
 
-    players[consoleplayer].message = HUSTR_SCREENSHOT_TAKEN;
+    players[consoleplayer].message = D_Text(TXT_HUSTR_SCREENSHOT_TAKEN);
 }
 unsigned char rndtable[256] = {
     0,   8, 109, 220, 222, 241, 149, 107,  75, 248, 254, 140,  16,  66 ,
@@ -25795,7 +25160,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
                 return 0;
             if (!p->cards[it_bluecard] && !p->cards[it_blueskull])
             {
-                p->message = PD_BLUEO;
+                p->message = D_Text(TXT_PD_BLUEO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -25807,7 +25172,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
                 return 0;
             if (!p->cards[it_redcard] && !p->cards[it_redskull])
             {
-                p->message = PD_REDO;
+                p->message = D_Text(TXT_PD_REDO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -25820,7 +25185,7 @@ int EV_DoLockedDoor(line_t* line, vldoor_e type, mobj_t* thing)
             if (!p->cards[it_yellowcard] &&
                 !p->cards[it_yellowskull])
             {
-                p->message = PD_YELLOWO;
+                p->message = D_Text(TXT_PD_YELLOWO);
                 S_StartSound(0, sfx_oof);
                 return 0;
             }
@@ -25940,7 +25305,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
 
             if (!player->cards[it_bluecard] && !player->cards[it_blueskull])
             {
-                player->message = PD_BLUEK;
+                player->message = D_Text(TXT_PD_BLUEK);
                 S_StartSound(0, sfx_oof);
                 return;
             }
@@ -25954,7 +25319,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
             if (!player->cards[it_yellowcard] &&
                 !player->cards[it_yellowskull])
             {
-                player->message = PD_YELLOWK;
+                player->message = D_Text(TXT_PD_YELLOWK);
                 S_StartSound(0, sfx_oof);
                 return;
             }
@@ -25967,7 +25332,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
 
             if (!player->cards[it_redcard] && !player->cards[it_redskull])
             {
-                player->message = PD_REDK;
+                player->message = D_Text(TXT_PD_REDK);
                 S_StartSound(0, sfx_oof);
                 return;
             }
@@ -28860,13 +28225,13 @@ P_TouchSpecialThing
       case SPR_ARM1:
         if (!P_GiveArmor (player, 1))
             return;
-        player->message = GOTARMOR;
+        player->message = D_Text(TXT_GOTARMOR);
         break;
                 
       case SPR_ARM2:
         if (!P_GiveArmor (player, 2))
             return;
-        player->message = GOTMEGA;
+        player->message = D_Text(TXT_GOTMEGA);
         break;
         
         // bonus items
@@ -28875,7 +28240,7 @@ P_TouchSpecialThing
         if (player->health > 200)
             player->health = 200;
         player->mo->health = player->health;
-        player->message = GOTHTHBONUS;
+        player->message = D_Text(TXT_GOTHTHBONUS);
         break;
         
       case SPR_BON2:
@@ -28884,7 +28249,7 @@ P_TouchSpecialThing
             player->armorpoints = 200;
         if (!player->armortype)
             player->armortype = 1;
-        player->message = GOTARMBONUS;
+        player->message = D_Text(TXT_GOTARMBONUS);
         break;
         
       case SPR_SOUL:
@@ -28892,7 +28257,7 @@ P_TouchSpecialThing
         if (player->health > 200)
             player->health = 200;
         player->mo->health = player->health;
-        player->message = GOTSUPER;
+        player->message = D_Text(TXT_GOTSUPER);
         sound = sfx_getpow;
         break;
         
@@ -28902,7 +28267,7 @@ P_TouchSpecialThing
         player->health = 200;
         player->mo->health = player->health;
         P_GiveArmor (player,2);
-        player->message = GOTMSPHERE;
+        player->message = D_Text(TXT_GOTMSPHERE);
         sound = sfx_getpow;
         break;
         
@@ -28910,7 +28275,7 @@ P_TouchSpecialThing
         // leave cards for everyone
       case SPR_BKEY:
         if (!player->cards[it_bluecard])
-            player->message = GOTBLUECARD;
+            player->message = D_Text(TXT_GOTBLUECARD);
         P_GiveCard (player, it_bluecard);
         if (!netgame)
             break;
@@ -28918,7 +28283,7 @@ P_TouchSpecialThing
         
       case SPR_YKEY:
         if (!player->cards[it_yellowcard])
-            player->message = GOTYELWCARD;
+            player->message = D_Text(TXT_GOTYELWCARD);
         P_GiveCard (player, it_yellowcard);
         if (!netgame)
             break;
@@ -28926,7 +28291,7 @@ P_TouchSpecialThing
         
       case SPR_RKEY:
         if (!player->cards[it_redcard])
-            player->message = GOTREDCARD;
+            player->message = D_Text(TXT_GOTREDCARD);
         P_GiveCard (player, it_redcard);
         if (!netgame)
             break;
@@ -28934,7 +28299,7 @@ P_TouchSpecialThing
         
       case SPR_BSKU:
         if (!player->cards[it_blueskull])
-            player->message = GOTBLUESKUL;
+            player->message = D_Text(TXT_GOTBLUESKUL);
         P_GiveCard (player, it_blueskull);
         if (!netgame)
             break;
@@ -28942,7 +28307,7 @@ P_TouchSpecialThing
         
       case SPR_YSKU:
         if (!player->cards[it_yellowskull])
-            player->message = GOTYELWSKUL;
+            player->message = D_Text(TXT_GOTYELWSKUL);
         P_GiveCard (player, it_yellowskull);
         if (!netgame)
             break;
@@ -28950,7 +28315,7 @@ P_TouchSpecialThing
         
       case SPR_RSKU:
         if (!player->cards[it_redskull])
-            player->message = GOTREDSKULL;
+            player->message = D_Text(TXT_GOTREDSKULL);
         P_GiveCard (player, it_redskull);
         if (!netgame)
             break;
@@ -28960,7 +28325,7 @@ P_TouchSpecialThing
       case SPR_STIM:
         if (!P_GiveBody (player, 10))
             return;
-        player->message = GOTSTIM;
+        player->message = D_Text(TXT_GOTSTIM);
         break;
         
       case SPR_MEDI:
@@ -28968,9 +28333,9 @@ P_TouchSpecialThing
             return;
 
         if (player->health < 25)
-            player->message = GOTMEDINEED;
+            player->message = D_Text(TXT_GOTMEDINEED);
         else
-            player->message = GOTMEDIKIT;
+            player->message = D_Text(TXT_GOTMEDIKIT);
         break;
 
         
@@ -28978,14 +28343,14 @@ P_TouchSpecialThing
       case SPR_PINV:
         if (!P_GivePower (player, pw_invulnerability))
             return;
-        player->message = GOTINVUL;
+        player->message = D_Text(TXT_GOTINVUL);
         sound = sfx_getpow;
         break;
         
       case SPR_PSTR:
         if (!P_GivePower (player, pw_strength))
             return;
-        player->message = GOTBERSERK;
+        player->message = D_Text(TXT_GOTBERSERK);
         if (player->readyweapon != wp_fist)
             player->pendingweapon = wp_fist;
         sound = sfx_getpow;
@@ -28994,28 +28359,28 @@ P_TouchSpecialThing
       case SPR_PINS:
         if (!P_GivePower (player, pw_invisibility))
             return;
-        player->message = GOTINVIS;
+        player->message = D_Text(TXT_GOTINVIS);
         sound = sfx_getpow;
         break;
         
       case SPR_SUIT:
         if (!P_GivePower (player, pw_ironfeet))
             return;
-        player->message = GOTSUIT;
+        player->message = D_Text(TXT_GOTSUIT);
         sound = sfx_getpow;
         break;
         
       case SPR_PMAP:
         if (!P_GivePower (player, pw_allmap))
             return;
-        player->message = GOTMAP;
+        player->message = D_Text(TXT_GOTMAP);
         sound = sfx_getpow;
         break;
         
       case SPR_PVIS:
         if (!P_GivePower (player, pw_infrared))
             return;
-        player->message = GOTVISOR;
+        player->message = D_Text(TXT_GOTVISOR);
         sound = sfx_getpow;
         break;
         
@@ -29031,49 +28396,49 @@ P_TouchSpecialThing
             if (!P_GiveAmmo (player,am_clip,1))
                 return;
         }
-        player->message = GOTCLIP;
+        player->message = D_Text(TXT_GOTCLIP);
         break;
         
       case SPR_AMMO:
         if (!P_GiveAmmo (player, am_clip,5))
             return;
-        player->message = GOTCLIPBOX;
+        player->message = D_Text(TXT_GOTCLIPBOX);
         break;
         
       case SPR_ROCK:
         if (!P_GiveAmmo (player, am_misl,1))
             return;
-        player->message = GOTROCKET;
+        player->message = D_Text(TXT_GOTROCKET);
         break;
         
       case SPR_BROK:
         if (!P_GiveAmmo (player, am_misl,5))
             return;
-        player->message = GOTROCKBOX;
+        player->message = D_Text(TXT_GOTROCKBOX);
         break;
         
       case SPR_CELL:
         if (!P_GiveAmmo (player, am_cell,1))
             return;
-        player->message = GOTCELL;
+        player->message = D_Text(TXT_GOTCELL);
         break;
         
       case SPR_CELP:
         if (!P_GiveAmmo (player, am_cell,5))
             return;
-        player->message = GOTCELLBOX;
+        player->message = D_Text(TXT_GOTCELLBOX);
         break;
         
       case SPR_SHEL:
         if (!P_GiveAmmo (player, am_shell,1))
             return;
-        player->message = GOTSHELLS;
+        player->message = D_Text(TXT_GOTSHELLS);
         break;
         
       case SPR_SBOX:
         if (!P_GiveAmmo (player, am_shell,5))
             return;
-        player->message = GOTSHELLBOX;
+        player->message = D_Text(TXT_GOTSHELLBOX);
         break;
         
       case SPR_BPAK:
@@ -29085,56 +28450,56 @@ P_TouchSpecialThing
         }
         for (i=0 ; i<NUMAMMO ; i++)
             P_GiveAmmo (player, i, 1);
-        player->message = GOTBACKPACK;
+        player->message = D_Text(TXT_GOTBACKPACK);
         break;
         
         // weapons
       case SPR_BFUG:
         if (!P_GiveWeapon (player, wp_bfg, false) )
             return;
-        player->message = GOTBFG9000;
+        player->message = D_Text(TXT_GOTBFG9000);
         sound = sfx_wpnup;        
         break;
         
       case SPR_MGUN:
         if (!P_GiveWeapon (player, wp_chaingun, special->flags&MF_DROPPED) )
             return;
-        player->message = GOTCHAINGUN;
+        player->message = D_Text(TXT_GOTCHAINGUN);
         sound = sfx_wpnup;        
         break;
         
       case SPR_CSAW:
         if (!P_GiveWeapon (player, wp_chainsaw, false) )
             return;
-        player->message = GOTCHAINSAW;
+        player->message = D_Text(TXT_GOTCHAINSAW);
         sound = sfx_wpnup;        
         break;
         
       case SPR_LAUN:
         if (!P_GiveWeapon (player, wp_missile, false) )
             return;
-        player->message = GOTLAUNCHER;
+        player->message = D_Text(TXT_GOTLAUNCHER);
         sound = sfx_wpnup;        
         break;
         
       case SPR_PLAS:
         if (!P_GiveWeapon (player, wp_plasma, false) )
             return;
-        player->message = GOTPLASMA;
+        player->message = D_Text(TXT_GOTPLASMA);
         sound = sfx_wpnup;        
         break;
         
       case SPR_SHOT:
         if (!P_GiveWeapon (player, wp_shotgun, special->flags&MF_DROPPED ) )
             return;
-        player->message = GOTSHOTGUN;
+        player->message = D_Text(TXT_GOTSHOTGUN);
         sound = sfx_wpnup;        
         break;
                 
       case SPR_SGN2:
         if (!P_GiveWeapon (player, wp_supershotgun, special->flags&MF_DROPPED ) )
             return;
-        player->message = GOTSHOTGUN2;
+        player->message = D_Text(TXT_GOTSHOTGUN2);
         sound = sfx_wpnup;        
         break;
                 
@@ -36076,7 +35441,7 @@ void P_PlayerInSpecialSector(player_t* player)
         case 9:
             // SECRET SECTOR
             player->secretcount++;
-            player->message = HUSTR_SECRET_FOUND;
+            player->message = D_Text(TXT_HUSTR_SECRET_FOUND);
             S_StartSound(0, sfx_getpow);
             sector->special = 0;
             break;
@@ -43584,7 +42949,7 @@ void STlib_updateBinIcon(st_binicon_t* bi, doom_boolean refresh)
  // Height, in lines. 
 #define ST_OUTHEIGHT 1
 
-#define ST_MAPWIDTH (D_TextUnits(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)]))
+#define ST_MAPWIDTH (D_TextUnits(D_Text(mapnames[(gameepisode - 1) * 9 + (gamemap - 1)])))
 
 #define ST_MAPTITLEX (SCREENWIDTH - ST_MAPWIDTH * ST_CHATFONTWIDTH)
 
@@ -43724,7 +43089,7 @@ cheatseq_t cheat_clev = { cheat_clev_seq, 0 };
 cheatseq_t cheat_mypos = { cheat_mypos_seq, 0 };
 
 
-extern const doom_char_t* mapnames[];
+extern const doom_text_id_t mapnames[];
 extern int doom_flags;
 
 
@@ -43791,10 +43156,10 @@ doom_boolean ST_Responder(event_t* ev)
                         plyr->mo->health = 100;
 
                     plyr->health = 100;
-                    plyr->message = STSTR_DQDON;
+                    plyr->message = D_Text(TXT_STSTR_DQDON);
                 }
                 else
-                    plyr->message = STSTR_DQDOFF;
+                    plyr->message = D_Text(TXT_STSTR_DQDOFF);
             }
             // 'fa' cheat for killer fucking arsenal
             else if (cht_CheckCheat(&cheat_ammonokey, ev->data1))
@@ -43808,7 +43173,7 @@ doom_boolean ST_Responder(event_t* ev)
                 for (i = 0; i < NUMAMMO; i++)
                     plyr->ammo[i] = plyr->maxammo[i];
 
-                plyr->message = STSTR_FAADDED;
+                plyr->message = D_Text(TXT_STSTR_FAADDED);
             }
             // 'kfa' cheat for key full ammo
             else if (cht_CheckCheat(&cheat_ammo, ev->data1))
@@ -43825,7 +43190,7 @@ doom_boolean ST_Responder(event_t* ev)
                 for (i = 0; i < NUMCARDS; i++)
                     plyr->cards[i] = true;
 
-                plyr->message = STSTR_KFAADDED;
+                plyr->message = D_Text(TXT_STSTR_KFAADDED);
             }
             // 'mus' cheat for changing music
             else if (cht_CheckCheat(&cheat_mus, ev->data1))
@@ -43833,7 +43198,7 @@ doom_boolean ST_Responder(event_t* ev)
                 char buf[3];
                 int musnum;
 
-                plyr->message = STSTR_MUS;
+                plyr->message = D_Text(TXT_STSTR_MUS);
                 cht_GetParam(&cheat_mus, buf);
 
                 if (gamemode == commercial)
@@ -43841,7 +43206,7 @@ doom_boolean ST_Responder(event_t* ev)
                     musnum = mus_runnin + (buf[0] - '0') * 10 + buf[1] - '0' - 1;
 
                     if (((buf[0] - '0') * 10 + buf[1] - '0') > 35)
-                        plyr->message = STSTR_NOMUS;
+                        plyr->message = D_Text(TXT_STSTR_NOMUS);
                     else
                         S_ChangeMusic(musnum, 1);
                 }
@@ -43850,7 +43215,7 @@ doom_boolean ST_Responder(event_t* ev)
                     musnum = mus_e1m1 + (buf[0] - '1') * 9 + (buf[1] - '1');
 
                     if (((buf[0] - '1') * 9 + buf[1] - '1') > 31)
-                        plyr->message = STSTR_NOMUS;
+                        plyr->message = D_Text(TXT_STSTR_NOMUS);
                     else
                         S_ChangeMusic(musnum, 1);
                 }
@@ -43863,9 +43228,9 @@ doom_boolean ST_Responder(event_t* ev)
                 plyr->cheats ^= CF_NOCLIP;
 
                 if (plyr->cheats & CF_NOCLIP)
-                    plyr->message = STSTR_NCON;
+                    plyr->message = D_Text(TXT_STSTR_NCON);
                 else
-                    plyr->message = STSTR_NCOFF;
+                    plyr->message = D_Text(TXT_STSTR_NCOFF);
             }
             // 'behold?' power-up cheats
             for (i = 0; i < 6; i++)
@@ -43879,21 +43244,21 @@ doom_boolean ST_Responder(event_t* ev)
                     else
                         plyr->powers[i] = 0;
 
-                    plyr->message = STSTR_BEHOLDX;
+                    plyr->message = D_Text(TXT_STSTR_BEHOLDX);
                 }
             }
 
             // 'behold' power-up menu
             if (cht_CheckCheat(&cheat_powerup[6], ev->data1))
             {
-                plyr->message = STSTR_BEHOLD;
+                plyr->message = D_Text(TXT_STSTR_BEHOLD);
             }
             // 'choppers' invulnerability & chainsaw
             else if (cht_CheckCheat(&cheat_choppers, ev->data1))
             {
                 plyr->weaponowned[wp_chainsaw] = true;
                 plyr->powers[pw_invulnerability] = true;
-                plyr->message = STSTR_CHOPPERS;
+                plyr->message = D_Text(TXT_STSTR_CHOPPERS);
             }
             // 'mypos' for player position
             else if (cht_CheckCheat(&cheat_mypos, ev->data1))
@@ -43959,7 +43324,7 @@ doom_boolean ST_Responder(event_t* ev)
                 return false;
 
             // So be it.
-            plyr->message = STSTR_CLEV;
+            plyr->message = D_Text(TXT_STSTR_CLEV);
             G_DeferedInitNew(gameskill, epsd, map);
         }
     }
