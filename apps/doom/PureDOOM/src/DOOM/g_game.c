@@ -46,6 +46,7 @@
 #include "s_sound.h"
 #include "dstrings.h" // Data.
 #include "m_scoreboard.h"
+#include "v_text.h"
 #include "sounds.h"
 #include "r_data.h" // SKY handling - still the wrong place.
 #include "r_sky.h"
@@ -53,7 +54,6 @@
 
 
 #define SAVEGAMESIZE    0x2c000
-#define SAVESTRINGSIZE  24
 #define MAXPLMOVE       (forwardmove[1])
 #define TURBOTHRESHOLD  0x32
 #define SLOWTURNTICS    6
@@ -185,7 +185,7 @@ doom_boolean joyarray[5];
 doom_boolean* joybuttons = &joyarray[1]; // allow [-1] 
 
 int savegameslot;
-char savedescription[32];
+static doom_char_t savedescription[SAVESTRINGSIZE];
 
 mobj_t* bodyque[BODYQUESIZE];
 int bodyqueslot;
@@ -833,7 +833,7 @@ void G_Ticker(void)
 
                     case BTS_SAVEGAME:
                         if (!savedescription[0])
-                            doom_strcpy(savedescription, NET_SAVE_DESCRIPTION);
+                            D_CopyAscii(savedescription, SAVESTRINGSIZE, NET_SAVE_DESCRIPTION);
                         savegameslot =
                             (players[i].cmd.buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT;
                         gameaction = ga_savegame;
@@ -1348,20 +1348,43 @@ void G_DoLoadGame(void)
 //
 // G_SaveGame
 // Called by the menu task.
-// Description is a 24 byte text string 
 //
-void G_SaveGame(int slot, char* description)
+void G_SaveGame(int slot, const doom_char_t* description)
 {
     savegameslot = slot;
-    doom_strcpy(savedescription, description);
+    D_CopyText(savedescription, SAVESTRINGSIZE, description);
     sendsave = true;
+}
+
+// 세이브 본문 뒤에 UTF-16 이름을 두면 둠의 24바이트 제목과 본문 형식을 그대로 읽을 수 있다.
+static const char save_name_tag[] = "PDNAME1";
+enum { SAVE_NAME_BYTES = 2 * SAVESTRINGSIZE };
+
+void G_ReadSaveName(void* file, doom_char_t* name)
+{
+    char description[SAVESTRINGSIZE + 1] = {0};
+    doom_read(file, description, SAVESTRINGSIZE);
+    D_CopyAscii(name, SAVESTRINGSIZE, description);
+
+    unsigned char trailer[1 + SAVE_NAME_BYTES + sizeof(save_name_tag)];
+    if (doom_seek(file, -(int)sizeof(trailer), DOOM_SEEK_END) ||
+        doom_read(file, trailer, sizeof(trailer)) != sizeof(trailer) ||
+        trailer[0] != 0x1d)
+        return;
+
+    for (unsigned i = 0; i < sizeof(save_name_tag); ++i)
+        if (trailer[1 + SAVE_NAME_BYTES + i] != (unsigned char)save_name_tag[i])
+            return;
+
+    D_ReadTextLE(name, SAVESTRINGSIZE, trailer + 1);
 }
 
 void G_DoSaveGame(void)
 {
     char  name[100];
     char  name2[VERSIONSIZE];
-    char* description;
+    char description[SAVESTRINGSIZE] = {0};
+    doom_boolean has_wide_name = false;
     int   length;
     int   i;
 
@@ -1376,7 +1399,21 @@ void G_DoSaveGame(void)
         doom_concat(name, doom_itoa(savegameslot, 10));
         doom_concat(name, ".dsg");
     }
-    description = savedescription;
+    for (i = 0; i + 1 < SAVESTRINGSIZE && savedescription[i]; ++i)
+    {
+#ifdef DOOM_USE_VGA_SIZE
+        unsigned int unit = savedescription[i];
+#else
+        unsigned int unit = (unsigned char)savedescription[i];
+#endif
+        if (unit > 0xff)
+        {
+            has_wide_name = true;
+            description[i] = '?';
+        }
+        else
+            description[i] = (char)unit;
+    }
 
     save_p = savebuffer = screens[1] + 0x4000;
 
@@ -1406,8 +1443,15 @@ void G_DoSaveGame(void)
     *save_p++ = 0x1d;                // consistancy marker 
 
     length = (int)(save_p - savebuffer);
+    if (has_wide_name)
+        length += SAVE_NAME_BYTES + sizeof(save_name_tag);
     if (length > SAVEGAMESIZE)
         I_Error("Error: Savegame buffer overrun");
+    if (has_wide_name)
+    {
+        D_WriteTextLE(save_p, SAVESTRINGSIZE, savedescription);
+        doom_memcpy(save_p + SAVE_NAME_BYTES, save_name_tag, sizeof(save_name_tag));
+    }
     M_WriteFile(name, savebuffer, length);
     gameaction = ga_nothing;
     savedescription[0] = 0;

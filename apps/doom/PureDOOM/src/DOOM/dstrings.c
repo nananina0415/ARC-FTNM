@@ -51,6 +51,11 @@ int D_LanguageIndex(void)
     return doom_language_index;
 }
 
+const char* D_LanguageId(void)
+{
+    return doom_languages[doom_language_index].id;
+}
+
 const doom_char_t* D_SkillName(skill_t skill)
 {
     static const doom_text_id_t labels[] = {

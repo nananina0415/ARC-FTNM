@@ -46,6 +46,7 @@ void M_Ticker(void);
 void M_Drawer(void);
 void M_WriteText(int x, int y, const doom_char_t* string);
 int M_StringWidth(const doom_char_t* string);
+doom_boolean M_SetSaveName(const doom_char_t* name);
 
 // Called by D_DoomMain,
 // loads the config file.

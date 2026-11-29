@@ -26,6 +26,7 @@
 #include "doomdef.h"
 #include "d_event.h"
 
+#define SAVESTRINGSIZE 24
 
 //
 // GAME
@@ -48,7 +49,8 @@ void G_LoadGame(char* name);
 void G_DoLoadGame(void);
 
 // Called by M_Responder.
-void G_SaveGame(int slot, char* description);
+void G_SaveGame(int slot, const doom_char_t* description);
+void G_ReadSaveName(void* file, doom_char_t* name);
 
 // Only called by startup code.
 void G_RecordDemo(char* name);

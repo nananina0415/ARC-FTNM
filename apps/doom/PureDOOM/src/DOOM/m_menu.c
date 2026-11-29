@@ -48,7 +48,6 @@
 #include "m_menu.h"
 
 
-#define SAVESTRINGSIZE 24
 #define SKULLXOFF -32
 #define LINEHEIGHT 16
 
@@ -895,16 +894,14 @@ void M_ReadSaveStrings(void)
             doom_concat(name, ".dsg");
         }
 
-        handle = doom_open(name, "r");
+        handle = doom_open(name, "rb");
         if (handle == 0)
         {
             savegamestrings[i][0] = 0;
             DOOM_LoadMenu[i].status = 0;
             continue;
         }
-        char description[SAVESTRINGSIZE + 1] = {0};
-        doom_read(handle, description, SAVESTRINGSIZE);
-        D_CopyAscii(savegamestrings[i], SAVESTRINGSIZE, description);
+        G_ReadSaveName(handle, savegamestrings[i]);
         doom_close(handle);
         DOOM_LoadMenu[i].status = 1;
     }
@@ -1015,10 +1012,7 @@ void M_DrawSave(void)
 //
 void M_DoSave(int slot)
 {
-    char description[SAVESTRINGSIZE] = {0};
-    for (int i = 0; i < SAVESTRINGSIZE - 1 && savegamestrings[slot][i]; ++i)
-        description[i] = (char)savegamestrings[slot][i];
-    G_SaveGame(slot, description);
+    G_SaveGame(slot, savegamestrings[slot]);
     M_ClearMenus();
 
     // PICK QUICKSAVE SLOT YET?
@@ -1038,6 +1032,16 @@ void M_SaveSelect(int choice)
     saveSlot = choice;
     D_CopyText(saveOldString, SAVESTRINGSIZE, savegamestrings[choice]);
     saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);
+}
+
+doom_boolean M_SetSaveName(const doom_char_t* name)
+{
+    int length = D_TextUnits(name);
+    if (length >= SAVESTRINGSIZE || M_StringWidth(name) > (SAVESTRINGSIZE - 2) * 8)
+        return false;
+    D_CopyText(savegamestrings[saveSlot], SAVESTRINGSIZE, name);
+    saveCharIndex = length;
+    return true;
 }
 
 
@@ -1910,10 +1914,8 @@ doom_boolean M_Responder(event_t* ev)
 
             default:
                 ch = doom_toupper(ch);
-                if (ch != 32)
-                    if (ch - HU_FONTSTART < 0 || ch - HU_FONTSTART >= HU_FONTSIZE)
-                        break;
-                if (ch >= 32 && ch <= 127 &&
+                if ((ch == ' ' || (ch >= HU_FONTSTART && ch < HU_FONTSTART + HU_FONTSIZE) ||
+                     D_IsWideTextKey(ch)) &&
                     saveCharIndex < SAVESTRINGSIZE - 1 &&
                     M_StringWidth(savegamestrings[saveSlot]) <
                     (SAVESTRINGSIZE - 2) * 8)

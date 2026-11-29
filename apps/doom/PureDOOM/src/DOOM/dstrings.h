@@ -38,6 +38,7 @@
 const doom_char_t* D_Text(doom_text_id_t id);
 const doom_char_t* D_SkillName(skill_t skill);
 int D_LanguageIndex(void);
+const char* D_LanguageId(void);
 const doom_char_t* D_LanguageName(void);
 void D_SetLanguage(int index);
 void D_LoadLanguage(void);

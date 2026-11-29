@@ -795,7 +795,7 @@ DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 #define SCOREBOARD_SKILL DOOM_TEXT("Skill")
 #define SCOREBOARD_POINTS DOOM_TEXT("Score")
 #define SCOREBOARD_SCROLL DOOM_TEXT("Up/Down: scroll rankings")
-#define SCOREBOARD_EMPTY DOOM_TEXT("No records yet.")
+#define SCOREBOARD_EMPTY DOOM_TEXT("No records.")
 #define SCOREBOARD_NEW DOOM_TEXT("New Record")
 #define SCOREBOARD_WRITE_FAILED DOOM_TEXT("Could not save the record.")
 

@@ -561,6 +561,23 @@ void P_GroupLines(void)
 }
 
 
+void P_MapLumpName(char* name, int episode, int map)
+{
+    if (gamemode == commercial)
+    {
+        doom_strcpy(name, map < 10 ? "MAP0" : "MAP");
+        doom_concat(name, doom_itoa(map, 10));
+    }
+    else
+    {
+        name[0] = 'E';
+        name[1] = '0' + episode;
+        name[2] = 'M';
+        name[3] = '0' + map;
+        name[4] = 0;
+    }
+}
+
 //
 // P_SetupLevel
 //
@@ -593,31 +610,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     // if working with a devlopment map, reload it
     W_Reload();
 
-    // find map name
-    if (gamemode == commercial)
-    {
-        if (map < 10)
-        {
-            //doom_sprintf(lumpname, "map0%i", map);
-            doom_strcpy(lumpname, "map0");
-            doom_concat(lumpname, doom_itoa(map, 10));
-        }
-        else
-        {
-            //doom_sprintf(lumpname, "map%i", map);
-            doom_strcpy(lumpname, "map");
-            doom_concat(lumpname, doom_itoa(map, 10));
-        }
-    }
-    else
-    {
-        lumpname[0] = 'E';
-        lumpname[1] = '0' + episode;
-        lumpname[2] = 'M';
-        lumpname[3] = '0' + map;
-        lumpname[4] = 0;
-    }
-
+    P_MapLumpName(lumpname, episode, map);
     lumpnum = W_GetNumForName(lumpname);
 
     leveltime = 0;

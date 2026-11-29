@@ -739,7 +739,7 @@ DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
 #define SCOREBOARD_SKILL DOOM_TEXT("난이도")
 #define SCOREBOARD_POINTS DOOM_TEXT("점수")
 #define SCOREBOARD_SCROLL DOOM_TEXT("상하: 순위 스크롤")
-#define SCOREBOARD_EMPTY DOOM_TEXT("아직 기록이 없습니다.")
+#define SCOREBOARD_EMPTY DOOM_TEXT("기록이 없습니다")
 #define SCOREBOARD_NEW DOOM_TEXT("새 기록")
 #define SCOREBOARD_WRITE_FAILED DOOM_TEXT("기록을 저장할 수 없습니다.")
 

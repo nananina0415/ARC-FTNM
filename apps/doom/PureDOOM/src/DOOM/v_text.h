@@ -5,6 +5,53 @@
 
 #define DOOM_TEXT_CAPACITY(array) (sizeof(array) / sizeof((array)[0]))
 
+static inline int D_IsWideTextKey(int key)
+{
+#ifdef DOOM_USE_VGA_SIZE
+    return key >= 0x100 && key <= 0xfffd && (key < 0xd800 || key > 0xdfff);
+#else
+    (void)key;
+    return 0;
+#endif
+}
+
+static inline void D_ReadTextLE(doom_char_t* dest, int capacity, const unsigned char* src)
+{
+    int i = 0;
+    while (i + 1 < capacity)
+    {
+        unsigned int unit = src[2 * i] | (src[2 * i + 1] << 8);
+        if (!unit)
+            break;
+#ifdef DOOM_USE_VGA_SIZE
+        dest[i++] = (doom_char_t)unit;
+#else
+        dest[i++] = unit < 0x80 ? (doom_char_t)unit : '?';
+#endif
+    }
+    dest[i] = 0;
+}
+
+static inline void D_WriteTextLE(unsigned char* dest, int capacity, const doom_char_t* src)
+{
+    int i = 0;
+    for (; i + 1 < capacity && src[i]; ++i)
+    {
+#ifdef DOOM_USE_VGA_SIZE
+        unsigned int unit = src[i];
+#else
+        unsigned int unit = (unsigned char)src[i];
+#endif
+        dest[2 * i] = (unsigned char)unit;
+        dest[2 * i + 1] = (unsigned char)(unit >> 8);
+    }
+    for (; i < capacity; ++i)
+    {
+        dest[2 * i] = 0;
+        dest[2 * i + 1] = 0;
+    }
+}
+
 static inline int D_TextUnits(const doom_char_t* text)
 {
     int length = 0;

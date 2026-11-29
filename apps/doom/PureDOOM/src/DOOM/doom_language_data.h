@@ -682,11 +682,11 @@ typedef enum
     DOOM_TEXT("fuck you, pussy!\nget the fuck out!"), /* QUITMSG_VULGAR_DISMISSAL */ \
     DOOM_TEXT("you quit and i'll jizz\nin your cystholes!"), /* QUITMSG_VULGAR_THREAT */ \
     DOOM_TEXT("you can't save if you aren't playing!\n\n") DOOM_TEXT("press a key."), /* SAVEDEAD */ \
-    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("No records yet.")) /* SCOREBOARD_EMPTY */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("No records.")) /* SCOREBOARD_EMPTY */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Name")) /* SCOREBOARD_NAME */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Enter: save   Backspace: erase   Esc: cancel")) /* SCOREBOARD_NAME_KEYS */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("New Record")) /* SCOREBOARD_NEW */ \
-    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Left/Right: records   Esc: menu")) /* SCOREBOARD_OPEN_MENU */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Left/Right: change map   Esc: menu")) /* SCOREBOARD_OPEN_MENU */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Score")) /* SCOREBOARD_POINTS */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Up/Down: scroll rankings")) /* SCOREBOARD_SCROLL */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Skill")) /* SCOREBOARD_SKILL */ \
