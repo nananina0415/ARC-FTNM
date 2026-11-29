@@ -31,11 +31,12 @@
 // Language selection (message strings).
 // Use -DFRENCH etc.
 
-#ifdef FRENCH
+#if defined(FRENCH) && !defined(DOOM_LANGUAGE_KOREAN)
 // 단일 헤더 생성기는 아래 공백 두 칸으로 프랑스어 헤더를 의존성 목록에서 제외한다.
 #include  "d_french.h"
 #endif
 #include "l_english.h"
+#include "l_korean.h"
 
 
 // Misc. other strings.

@@ -20,7 +20,7 @@
 //
 //-----------------------------------------------------------------------------
 
-#ifndef L_ENGLISH_H
+#if !defined(L_ENGLISH_H) && !defined(DOOM_LANGUAGE_KOREAN)
 #define L_ENGLISH_H
 
 #ifndef __D_FRENCH__

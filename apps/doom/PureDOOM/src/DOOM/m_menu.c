@@ -798,6 +798,32 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 
 
 //
+static void M_DrawMenuLabel(char* name, int x, int y)
+{
+#ifdef DOOM_LANGUAGE_KOREAN
+    static const struct
+    {
+        const char* name;
+        const doom_char_t* label;
+    } labels[] = { KOREAN_MENU_LABELS };
+
+    for (unsigned i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
+    {
+        if (doom_strcmp(name, labels[i].name) == 0)
+        {
+            M_WriteText(x, y, labels[i].label);
+            return;
+        }
+    }
+#endif
+    if (doom_strncmp(name, "TXT_", 4) == 0)
+        M_DrawCustomMenuText(name, x, y);
+    else
+        V_DrawPatchDirect(x, y, 0, W_CacheLumpName(name, PU_CACHE));
+}
+
+
+
 // M_ReadSaveStrings
 //  read the strings from the savegame files
 //
@@ -844,7 +870,7 @@ void M_DrawLoad(void)
 {
     int i;
 
-    V_DrawPatchDirect(72, 28, 0, W_CacheLumpName("M_LOADG", PU_CACHE));
+    M_DrawMenuLabel("M_LOADG", 72, 28);
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
@@ -918,7 +944,7 @@ void M_DrawSave(void)
 {
     int i;
 
-    V_DrawPatchDirect(72, 28, 0, W_CacheLumpName("M_SAVEG", PU_CACHE));
+    M_DrawMenuLabel("M_SAVEG", 72, 28);
     for (i = 0; i < load_end; i++)
     {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
@@ -1123,7 +1149,7 @@ void M_DrawReadThis2(void)
 //
 void M_DrawSound(void)
 {
-    V_DrawPatchDirect(60, 38, 0, W_CacheLumpName("M_SVOL", PU_CACHE));
+    M_DrawMenuLabel("M_SVOL", 60, 38);
 
     if (!(doom_flags & DOOM_FLAG_HIDE_SOUND_OPTIONS))
     {
@@ -1203,8 +1229,8 @@ void M_DrawMainMenu(void)
 //
 void M_DrawNewGame(void)
 {
-    V_DrawPatchDirect(96, 14, 0, W_CacheLumpName("M_NEWG", PU_CACHE));
-    V_DrawPatchDirect(54, 38, 0, W_CacheLumpName("M_SKILL", PU_CACHE));
+    M_DrawMenuLabel("M_NEWG", 96, 14);
+    M_DrawMenuLabel("M_SKILL", 54, 38);
 }
 
 
@@ -1228,7 +1254,7 @@ void M_NewGame(int choice)
 //
 void M_DrawEpisode(void)
 {
-    V_DrawPatchDirect(54, 38, 0, W_CacheLumpName("M_EPISOD", PU_CACHE));
+    M_DrawMenuLabel("M_EPISOD", 54, 38);
 }
 
 void M_VerifyNightmare(int ch)
@@ -1281,21 +1307,18 @@ void M_Episode(int choice)
 //
 void M_DrawOptions(void)
 {
-    V_DrawPatchDirect(108, 15, 0, W_CacheLumpName("M_OPTTTL", PU_CACHE));
+    M_DrawMenuLabel("M_OPTTTL", 108, 15);
 
     //V_DrawPatchDirect (OptionsDef.x + 175,OptionsDef.y+LINEHEIGHT*detail,0,
     //                W_CacheLumpName(detailNames[detailLevel],PU_CACHE)); // Details do nothing?
 
-    V_DrawPatchDirect(OptionsDef.x + 120, OptionsDef.y + LINEHEIGHT * messages, 0,
-                      W_CacheLumpName(msgNames[showMessages], PU_CACHE));
+    M_DrawMenuLabel(msgNames[showMessages], OptionsDef.x + 120, OptionsDef.y + LINEHEIGHT * messages);
 
     extern int crosshair;
-    V_DrawPatchDirect(OptionsDef.x + 131, OptionsDef.y + LINEHEIGHT * crosshair_opt, 0,
-                      W_CacheLumpName(msgNames[crosshair], PU_CACHE));
+    M_DrawMenuLabel(msgNames[crosshair], OptionsDef.x + 131, OptionsDef.y + LINEHEIGHT * crosshair_opt);
 
     extern int always_run;
-    V_DrawPatchDirect(OptionsDef.x + 147, OptionsDef.y + LINEHEIGHT * always_run_opt, 0,
-                      W_CacheLumpName(msgNames[always_run], PU_CACHE));
+    M_DrawMenuLabel(msgNames[always_run], OptionsDef.x + 147, OptionsDef.y + LINEHEIGHT * always_run_opt);
 
     M_DrawThermo(OptionsDef.x, OptionsDef.y + LINEHEIGHT * (scrnsize + 1),
                  9, screenSize);
@@ -1304,10 +1327,9 @@ void M_DrawOptions(void)
 
 void M_DrawMouseOptions(void)
 {
-    M_DrawCustomMenuText("TXT_MOPT", 74, 45);
+    M_DrawMenuLabel("TXT_MOPT", 74, 45);
 
-    V_DrawPatchDirect(MouseOptionsDef.x + 149, MouseOptionsDef.y + LINEHEIGHT * mousemov, 0,
-                      W_CacheLumpName(msgNames[mousemove], PU_CACHE));
+    M_DrawMenuLabel(msgNames[mousemove], MouseOptionsDef.x + 149, MouseOptionsDef.y + LINEHEIGHT * mousemov);
 
     M_DrawThermo(MouseOptionsDef.x, MouseOptionsDef.y + LINEHEIGHT * (mousesens + 1),
                  10, mouseSensitivity);
@@ -2178,16 +2200,7 @@ void M_Drawer(void)
     {
         menuitem_t* menuitem = currentMenu->menuitems + i;
         if (menuitem->name[0])
-        {
-            if (doom_strncmp(menuitem->name, "TXT_", 4) == 0)
-            {
-                M_DrawCustomMenuText(menuitem->name, x, y);
-            }
-            else
-            {
-                V_DrawPatchDirect(x, y, 0, W_CacheLumpName(menuitem->name, PU_CACHE));
-            }
-        }
+            M_DrawMenuLabel(menuitem->name, x, y);
         y += LINEHEIGHT;
     }
 
