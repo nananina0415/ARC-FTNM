@@ -201,10 +201,130 @@ Uint32 SDLCALL tick_midi(void *param, SDL_TimerID timerID, Uint32 interval)
 }
 
 
+extern int key_up, key_down, key_strafeleft, key_straferight, key_left, key_right;
+extern int key_fire, key_speed, key_use, messageToPrint;
+#if !defined(DOOM_EXAMPLE_USE_SINGLE_HEADER)
+#include "DOOM/doomtype.h"
+extern doom_boolean menuactive, automapactive;
+#endif
+
+static SDL_Joystick* controller;
+static bool keyboard_keys[256];
+static bool controller_keys[256];
+
+static void set_input_key(bool* source, const bool* other, doom_key_t key, bool down)
+{
+    if ((unsigned)key >= 256 || key == DOOM_KEY_UNKNOWN || source[key] == down)
+        return;
+    source[key] = down;
+    if (!other[key])
+    {
+        if (down) doom_key_down(key);
+        else doom_key_up(key);
+    }
+}
+
+static void open_controller(SDL_JoystickID id)
+{
+    if (controller || SDL_GetJoystickVendorForID(id) != 0x0079 ||
+        SDL_GetJoystickProductForID(id) != 0x0006)
+        return;
+    controller = SDL_OpenJoystick(id);
+    if (controller)
+    {
+        printf("Joystick: %s (0079:0006, %d buttons, %d axes, %d hats)\n",
+               SDL_GetJoystickName(controller), SDL_GetNumJoystickButtons(controller),
+               SDL_GetNumJoystickAxes(controller), SDL_GetNumJoystickHats(controller));
+        fflush(stdout);
+    }
+}
+
+enum joystick_input
+{
+    JOY_A, JOY_B, JOY_C, JOY_D, JOY_W, JOY_X, JOY_Y, JOY_Z, JOY_M, JOY_P,
+    JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT
+};
+
+static void update_controller(bool focused)
+{
+    static unsigned ignored, previous;
+    static int previous_mode = -1;
+    unsigned input = 0;
+    if (controller && focused)
+    {
+        for (int button = JOY_A; button <= JOY_P; ++button)
+            if (SDL_GetJoystickButton(controller, button))
+                input |= 1u << button;
+
+        const int deadzone = 12000;
+        // 아케이드 패널의 HID X축은 위로 밀면 증가하고 Y축은 오른쪽으로 밀면 증가한다.
+        int vertical = SDL_GetJoystickAxis(controller, 0);
+        int horizontal = SDL_GetJoystickAxis(controller, 1);
+        if (horizontal < -deadzone) input |= 1u << JOY_LEFT;
+        if (horizontal >  deadzone) input |= 1u << JOY_RIGHT;
+        if (vertical >  deadzone) input |= 1u << JOY_UP;
+        if (vertical < -deadzone) input |= 1u << JOY_DOWN;
+    }
+
+    enum { GAME, MAP, MENU, PROMPT };
+    int mode = messageToPrint ? PROMPT : menuactive ? MENU : automapactive ? MAP : GAME;
+    // 화면이 바뀔 때 눌려 있던 버튼은 뗄 때까지 새 동작을 실행하지 않는다.
+    if (previous_mode != mode)
+    {
+        ignored |= previous;
+        previous_mode = mode;
+    }
+    previous = input;
+    ignored &= input;
+    input &= ~ignored;
+
+    bool wanted[256] = {false};
+    const int common[] = {
+        [JOY_P] = DOOM_KEY_ESCAPE,
+        [JOY_M] = mode == GAME || mode == MAP ? DOOM_KEY_TAB : 0,
+        [JOY_UP] = mode == GAME ? key_up : DOOM_KEY_UP_ARROW,
+        [JOY_DOWN] = mode == GAME ? key_down : DOOM_KEY_DOWN_ARROW,
+        [JOY_LEFT] = mode != GAME ? DOOM_KEY_LEFT_ARROW :
+                     input & (1u << JOY_X) ? key_strafeleft : key_left,
+        [JOY_RIGHT] = mode != GAME ? DOOM_KEY_RIGHT_ARROW :
+                      input & (1u << JOY_X) ? key_straferight : key_right
+    };
+    const int gameplay[] = {key_fire, key_speed, key_strafeleft, key_straferight, key_use,
+                            0, DOOM_KEY_LEFT_BRACKET, DOOM_KEY_RIGHT_BRACKET};
+    const int automap[] = {DOOM_KEY_EQUALS, DOOM_KEY_MINUS, DOOM_KEY_0, 0,
+                           DOOM_KEY_G, DOOM_KEY_M, DOOM_KEY_C, 0};
+    for (unsigned i = 0; i < SDL_arraysize(common); ++i)
+    {
+        if (!(input & (1u << i)))
+            continue;
+        int key = common[i];
+        if (i < SDL_arraysize(gameplay))
+        {
+            if (mode == GAME) key = gameplay[i];
+            if (mode == MAP) key = automap[i];
+            if (mode == MENU) key = i == JOY_A ? DOOM_KEY_ENTER : i == JOY_B ? DOOM_KEY_BACKSPACE : 0;
+            if (mode == PROMPT) key = i == JOY_A ? DOOM_KEY_Y : i == JOY_B ? DOOM_KEY_N : 0;
+        }
+        if (key > 0 && key < 256)
+            wanted[key] = true;
+    }
+    for (int key = 1; key < 256; ++key)
+        set_input_key(controller_keys, keyboard_keys, (doom_key_t)key, wanted[key]);
+}
+
 int main(int argc, char** argv)
 {
     // Init SDL
-    SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO);
+    if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK))
+    {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    int joystick_count = 0;
+    SDL_JoystickID* joystick_ids = SDL_GetJoysticks(&joystick_count);
+    for (int i = 0; i < joystick_count; ++i)
+        open_controller(joystick_ids[i]);
+    SDL_free(joystick_ids);
     SDL_Window* window = SDL_CreateWindow("Pure DOOM - SDL Example", 
                                           FULL_WIDTH, FULL_HEIGHT, 
                                           SDL_WINDOW_RESIZABLE);
@@ -233,7 +353,7 @@ int main(int argc, char** argv)
     }
 
     // Capture mouse
-    SDL_SetWindowRelativeMouseMode(window, true);
+    SDL_SetWindowRelativeMouseMode(window, !controller);
 
     //-----------------------------------------------------------------------
     // Setup DOOM
@@ -280,7 +400,7 @@ int main(int argc, char** argv)
     // Main loop
     SDL_ResumeAudioStreamDevice(audio_stream);
     int done = 0;
-    int active_mouse = 1; // Dev allow us to take mouse out of window
+    int active_mouse = !controller; // Dev allow us to take mouse out of window
     while (!done)
     {
         SDL_Event e;
@@ -302,12 +422,29 @@ int main(int argc, char** argv)
                     }
 
                     if (!e.key.repeat)
-                        doom_key_down(sdl_scancode_to_doom_key(e.key.scancode));
+                        set_input_key(keyboard_keys, controller_keys, sdl_scancode_to_doom_key(e.key.scancode), true);
                     break;
 
                 case SDL_EVENT_KEY_UP:
                     if (!e.key.repeat)
-                        doom_key_up(sdl_scancode_to_doom_key(e.key.scancode));
+                        set_input_key(keyboard_keys, controller_keys, sdl_scancode_to_doom_key(e.key.scancode), false);
+                    break;
+
+                case SDL_EVENT_JOYSTICK_ADDED:
+                    open_controller(e.jdevice.which);
+                    break;
+
+                case SDL_EVENT_JOYSTICK_REMOVED:
+                    if (controller && SDL_GetJoystickID(controller) == e.jdevice.which)
+                    {
+                        SDL_CloseJoystick(controller);
+                        controller = NULL;
+                    }
+                    break;
+
+                case SDL_EVENT_WINDOW_FOCUS_LOST:
+                    for (int key = 1; key < 256; ++key)
+                        set_input_key(keyboard_keys, controller_keys, (doom_key_t)key, false);
                     break;
 
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -333,6 +470,7 @@ int main(int argc, char** argv)
         if (mouse_motion_x || mouse_motion_y)
             doom_mouse_move(mouse_motion_x * 4, mouse_motion_y * 4);
         
+        update_controller((SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0);
         SDL_LockMutex(audio_lock);
         doom_update();
         SDL_UnlockMutex(audio_lock);
@@ -525,6 +663,7 @@ int main(int argc, char** argv)
     SDL_DestroyTexture(render_target);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    if (controller) SDL_CloseJoystick(controller);
     SDL_Quit();
 
     return 0;
