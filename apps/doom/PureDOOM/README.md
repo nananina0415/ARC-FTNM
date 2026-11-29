@@ -16,7 +16,7 @@ PureDOOM의 다국어 지원 기반을 마련하고, 기능이 부족한 CPU, MP
   - 폰트 레이어만 640x480이며, 그 외 그래픽은 320x200에서 업스케일링
   - [x] UTF-16 문자열 부분 지원. 2바이트짜리만 사용. 서로게이트 문자는 무시됨.
 - [ ] 다국어 번역을 위한 기반
-  - [ ] 소스코드 내부 상수가 아닌 외부 파일 파싱으로 로드
+  - [x] 한국어 번역
   - [x] 여러 번역본 파일 중 하나만 포함하는 빌드
   - [ ] 여러 번역본을 포함하여 게임 내에서 언어 선택 가능한 빌드
 
@@ -65,4 +65,3 @@ doom_push_textbox(&box);
 글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 서로게이트 코드 단위는 폭과 엔딩 표시 시간에 포함하지 않고 건너뜁니다. BMP에서 글꼴에 없는 문자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
 
 [BDF 원본](res/unifont-17.0.05.bdf)은 `res/`에 있습니다. PureDOOM 루트에서 `python3 tools/gen_text_font.py`를 실행하면 원본으로부터 `src/DOOM/v_font_data.c`를 생성합니다.
-

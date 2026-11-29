@@ -32,7 +32,6 @@
     {"M_OPTION", DOOM_TEXT("설정")}, \
     {"M_LOADG", DOOM_TEXT("불러오기")}, \
     {"M_SAVEG", DOOM_TEXT("저장하기")}, \
-    {"M_RDTHIS", DOOM_TEXT("도움말")}, \
     {"M_QUITG", DOOM_TEXT("게임 종료")}, \
     {"M_EPI1", DOOM_TEXT("죽은 자들의 무릎까지")}, \
     {"M_EPI2", DOOM_TEXT("지옥의 해안")}, \
@@ -43,7 +42,6 @@
     {"M_HURT", DOOM_TEXT("아프게 해 주세요")}, \
     {"M_ULTRA", DOOM_TEXT("극한의 폭력")}, \
     {"M_NMARE", DOOM_TEXT("악몽")}, \
-    {"M_ENDGAM", DOOM_TEXT("게임 끝내기")}, \
     {"M_MESSG", DOOM_TEXT("메시지")}, \
     {"TXT_CROS", DOOM_TEXT("조준점")}, \
     {"TXT_ARUN", DOOM_TEXT("항상 달리기")}, \
@@ -61,7 +59,6 @@
     {"M_MSGON", DOOM_TEXT("켬")}, \
     {"M_MSGOFF", DOOM_TEXT("끔")},
 
-#define KOREAN_TITLE_PROMPT DOOM_TEXT("메뉴를 열려면 P 버튼을 누르세요.")
 
 // 화면 표시 및 게임 메시지
 //
@@ -76,8 +73,6 @@
 //
 //        M_Menu.C
 //
-#define PRESSKEY DOOM_TEXT("계속하려면 A 버튼을 누르세요.")
-#define PRESSYN DOOM_TEXT("A: 확인  B: 취소")
 #define QUITMSG DOOM_TEXT("이 멋진 게임을\n정말 끝내시겠습니까?")
 #define LOADNET DOOM_TEXT("네트워크 게임 중에는 불러올 수 없습니다.\n\n") PRESSKEY
 #define QLOADNET DOOM_TEXT("네트워크 게임 중에는 빠른 불러오기를 할 수 없습니다.\n\n") PRESSKEY
@@ -104,9 +99,8 @@
 #define ALWAYSRUNOFF DOOM_TEXT("항상 달리기 끔")
 #define ALWAYSRUNON DOOM_TEXT("항상 달리기 켬")
 #define NETEND DOOM_TEXT("네트워크 게임은 끝낼 수 없습니다.\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("정말 게임을 끝내시겠습니까?\n\n") PRESSYN
+#define ENDGAME DOOM_TEXT("타이틀 화면으로 돌아가시겠습니까?\n\n") PRESSYN
 
-#define DOSY DOOM_TEXT("A: 종료  B: 취소")
 
 #define DETAILHI DOOM_TEXT("고화질")
 #define DETAILLO DOOM_TEXT("저화질")

@@ -417,10 +417,10 @@ void D_PageTicker(void)
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#ifdef DOOM_LANGUAGE_KOREAN
+#if defined(DOOM_USE_VGA_SIZE) && defined(DOOM_TITLE_PROMPT)
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
-        const doom_char_t* text = KOREAN_TITLE_PROMPT;
+        const doom_char_t* text = DOOM_TITLE_PROMPT;
         int columns = V_TextColumns(text, D_TextUnits(text));
         doom_textbox_t prompt = {
             text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,

@@ -39,8 +39,6 @@
 //
 //        M_Menu.C
 //
-#define PRESSKEY DOOM_TEXT("press a key.")
-#define PRESSYN DOOM_TEXT("press y or n.")
 #define QUITMSG DOOM_TEXT("are you sure you want to\nquit this great game?")
 #define LOADNET DOOM_TEXT("you can't do load while in a net game!\n\n") PRESSKEY
 #define QLOADNET DOOM_TEXT("you can't quickload during a netgame!\n\n") PRESSKEY
@@ -73,9 +71,8 @@ DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
 #define ALWAYSRUNOFF DOOM_TEXT("Always run OFF")
 #define ALWAYSRUNON DOOM_TEXT("Always run ON")
 #define NETEND DOOM_TEXT("you can't end a netgame!\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("are you sure you want to end the game?\n\n") PRESSYN
+#define ENDGAME DOOM_TEXT("Return to the title screen?\n\n") PRESSYN
 
-#define DOSY DOOM_TEXT("(press y to quit)")
 
 #define DETAILHI DOOM_TEXT("High detail")
 #define DETAILLO DOOM_TEXT("Low detail")

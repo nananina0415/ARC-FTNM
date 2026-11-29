@@ -37,6 +37,7 @@
 #endif
 #include "l_english.h"
 #include "l_korean.h"
+#include "l_controls.h"
 
 
 // Misc. other strings.

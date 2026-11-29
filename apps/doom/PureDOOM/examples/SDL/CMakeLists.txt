@@ -20,6 +20,7 @@ add_definitions(
 file(GLOB dpsdl_src_files sdl_example.c)
 if (DOOM_USE_SINGLE_HEADER)
     add_definitions(-DDOOM_EXAMPLE_USE_SINGLE_HEADER)
+    list(APPEND dpsdl_includes PUBLIC ../../)
 else()
     file(GLOB dpsdl_doom_src_files ../../src/DOOM/*.*)
     list(APPEND dpsdl_includes PUBLIC ../../src/)

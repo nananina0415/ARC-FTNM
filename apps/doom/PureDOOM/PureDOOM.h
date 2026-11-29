@@ -292,8 +292,6 @@ void doom_mouse_move(int delta_x, int delta_y);
 //
 //        M_Menu.C
 //
-#define PRESSKEY DOOM_TEXT("press a key.")
-#define PRESSYN DOOM_TEXT("press y or n.")
 #define QUITMSG DOOM_TEXT("are you sure you want to\nquit this great game?")
 #define LOADNET DOOM_TEXT("you can't do load while in a net game!\n\n") PRESSKEY
 #define QLOADNET DOOM_TEXT("you can't quickload during a netgame!\n\n") PRESSKEY
@@ -326,9 +324,8 @@ DOOM_TEXT("you need to order the entire trilogy.\n\n") PRESSKEY
 #define ALWAYSRUNOFF DOOM_TEXT("Always run OFF")
 #define ALWAYSRUNON DOOM_TEXT("Always run ON")
 #define NETEND DOOM_TEXT("you can't end a netgame!\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("are you sure you want to end the game?\n\n") PRESSYN
+#define ENDGAME DOOM_TEXT("Return to the title screen?\n\n") PRESSYN
 
-#define DOSY DOOM_TEXT("(press y to quit)")
 
 #define DETAILHI DOOM_TEXT("High detail")
 #define DETAILLO DOOM_TEXT("Low detail")
@@ -3408,6 +3405,72 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
 #endif
 
 
+#ifndef L_CONTROLS_H
+#define L_CONTROLS_H
+
+#define DOOM_PC_CONTROL_BINDINGS
+
+#if defined(DOOM_LANGUAGE_KOREAN)
+#define PRESSKEY DOOM_TEXT("아무 키나 누르세요.")
+#define PRESSYN DOOM_TEXT("Y: 확인  N: 취소")
+#define DOSY DOOM_TEXT("Y: 종료  N: 취소")
+#define DOOM_TITLE_PROMPT DOOM_TEXT("메뉴를 열려면 Esc를 누르세요.")
+#define DOOM_RETURN_TO_TITLE DOOM_TEXT("타이틀로 돌아가기")
+#define DOOM_CONTROLS_TITLE DOOM_TEXT("조작법")
+#define DOOM_CONTROL_MOVE DOOM_TEXT("전진 / 후진")
+#define DOOM_CONTROL_TURN DOOM_TEXT("좌회전 / 우회전")
+#define DOOM_CONTROL_STRAFE DOOM_TEXT("좌우 이동")
+#define DOOM_CONTROL_FIRE DOOM_TEXT("발사")
+#define DOOM_CONTROL_USE DOOM_TEXT("문 열기 / 스위치 사용")
+#define DOOM_CONTROL_RUN DOOM_TEXT("달리기")
+#define DOOM_CONTROL_WEAPON DOOM_TEXT("이전 / 다음 무기")
+#define DOOM_CONTROLS_ROWS \
+    {DOOM_TEXT("마우스: 조준 및 발사"), 0}, \
+    {DOOM_TEXT("1~7: 무기 선택  Tab: 지도"), 0}, \
+    {DOOM_TEXT("Esc: 메뉴 열기 / 닫기"), 0}, \
+    {DOOM_TEXT("Enter: 선택  Backspace: 뒤로"), 0}, \
+    {DOOM_TEXT("Y: 확인  N: 취소"), 0}
+#elif defined(FRENCH)
+#define PRESSKEY DOOM_TEXT("APPUYEZ SUR UNE TOUCHE.")
+#define PRESSYN DOOM_TEXT("Y : OUI  N : NON")
+#define DOSY DOOM_TEXT("Y : QUITTER  N : ANNULER")
+#define DOOM_RETURN_TO_TITLE DOOM_TEXT("RETOUR AU TITRE")
+#define DOOM_CONTROLS_TITLE DOOM_TEXT("COMMANDES")
+#define DOOM_CONTROL_MOVE DOOM_TEXT("AVANCER / RECULER")
+#define DOOM_CONTROL_TURN DOOM_TEXT("TOURNER")
+#define DOOM_CONTROL_STRAFE DOOM_TEXT("PAS DE COTE")
+#define DOOM_CONTROL_FIRE DOOM_TEXT("TIRER")
+#define DOOM_CONTROL_USE DOOM_TEXT("OUVRIR / ACTIVER")
+#define DOOM_CONTROL_RUN DOOM_TEXT("COURIR")
+#define DOOM_CONTROL_WEAPON DOOM_TEXT("ARME PRECEDENTE / SUIVANTE")
+#define DOOM_CONTROLS_ROWS \
+    {DOOM_TEXT("SOURIS : VISER ET TIRER"), 0}, \
+    {DOOM_TEXT("1-7 : ARMES  TAB : CARTE"), 0}, \
+    {DOOM_TEXT("ESC : OUVRIR / FERMER LE MENU"), 0}, \
+    {DOOM_TEXT("ENTER : CHOISIR  BACKSPACE : RETOUR"), 0}, \
+    {DOOM_TEXT("Y : OUI  N : NON"), 0}
+#else
+#define PRESSKEY DOOM_TEXT("press a key.")
+#define PRESSYN DOOM_TEXT("press y or n.")
+#define DOSY DOOM_TEXT("(press y to quit)")
+#define DOOM_RETURN_TO_TITLE DOOM_TEXT("RETURN TO TITLE")
+#define DOOM_CONTROLS_TITLE DOOM_TEXT("CONTROLS")
+#define DOOM_CONTROL_MOVE DOOM_TEXT("Move forward / back")
+#define DOOM_CONTROL_TURN DOOM_TEXT("Turn left / right")
+#define DOOM_CONTROL_STRAFE DOOM_TEXT("Strafe left / right")
+#define DOOM_CONTROL_FIRE DOOM_TEXT("Fire")
+#define DOOM_CONTROL_USE DOOM_TEXT("Open doors / use switches")
+#define DOOM_CONTROL_RUN DOOM_TEXT("Run")
+#define DOOM_CONTROL_WEAPON DOOM_TEXT("Previous / next weapon")
+#define DOOM_CONTROLS_ROWS \
+    {DOOM_TEXT("Mouse: aim and fire"), 0}, \
+    {DOOM_TEXT("1-7: weapons  Tab: map"), 0}, \
+    {DOOM_TEXT("Esc: open / close menu"), 0}, \
+    {DOOM_TEXT("Enter: select  Backspace: back"), 0}, \
+    {DOOM_TEXT("Y: confirm  N: cancel"), 0}
+#endif
+
+#endif
 #if !defined(L_KOREAN_H) && defined(DOOM_LANGUAGE_KOREAN)
 #define L_KOREAN_H
 
@@ -3421,7 +3484,6 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
     {"M_OPTION", DOOM_TEXT("설정")}, \
     {"M_LOADG", DOOM_TEXT("불러오기")}, \
     {"M_SAVEG", DOOM_TEXT("저장하기")}, \
-    {"M_RDTHIS", DOOM_TEXT("도움말")}, \
     {"M_QUITG", DOOM_TEXT("게임 종료")}, \
     {"M_EPI1", DOOM_TEXT("죽은 자들의 무릎까지")}, \
     {"M_EPI2", DOOM_TEXT("지옥의 해안")}, \
@@ -3432,7 +3494,6 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
     {"M_HURT", DOOM_TEXT("아프게 해 주세요")}, \
     {"M_ULTRA", DOOM_TEXT("극한의 폭력")}, \
     {"M_NMARE", DOOM_TEXT("악몽")}, \
-    {"M_ENDGAM", DOOM_TEXT("게임 끝내기")}, \
     {"M_MESSG", DOOM_TEXT("메시지")}, \
     {"TXT_CROS", DOOM_TEXT("조준점")}, \
     {"TXT_ARUN", DOOM_TEXT("항상 달리기")}, \
@@ -3450,7 +3511,6 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
     {"M_MSGON", DOOM_TEXT("켬")}, \
     {"M_MSGOFF", DOOM_TEXT("끔")},
 
-#define KOREAN_TITLE_PROMPT DOOM_TEXT("메뉴를 열려면 P 버튼을 누르세요.")
 
 // 화면 표시 및 게임 메시지
 //
@@ -3465,8 +3525,6 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
 //
 //        M_Menu.C
 //
-#define PRESSKEY DOOM_TEXT("계속하려면 A 버튼을 누르세요.")
-#define PRESSYN DOOM_TEXT("A: 확인  B: 취소")
 #define QUITMSG DOOM_TEXT("이 멋진 게임을\n정말 끝내시겠습니까?")
 #define LOADNET DOOM_TEXT("네트워크 게임 중에는 불러올 수 없습니다.\n\n") PRESSKEY
 #define QLOADNET DOOM_TEXT("네트워크 게임 중에는 빠른 불러오기를 할 수 없습니다.\n\n") PRESSKEY
@@ -3493,9 +3551,8 @@ extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
 #define ALWAYSRUNOFF DOOM_TEXT("항상 달리기 끔")
 #define ALWAYSRUNON DOOM_TEXT("항상 달리기 켬")
 #define NETEND DOOM_TEXT("네트워크 게임은 끝낼 수 없습니다.\n\n") PRESSKEY
-#define ENDGAME DOOM_TEXT("정말 게임을 끝내시겠습니까?\n\n") PRESSYN
+#define ENDGAME DOOM_TEXT("타이틀 화면으로 돌아가시겠습니까?\n\n") PRESSYN
 
-#define DOSY DOOM_TEXT("A: 종료  B: 취소")
 
 #define DETAILHI DOOM_TEXT("고화질")
 #define DETAILLO DOOM_TEXT("저화질")
@@ -4162,6 +4219,7 @@ DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
 #endif
 //#include "l_english.h"
 //#include "l_korean.h"
+//#include "l_controls.h"
 
 
 // Misc. other strings.
@@ -10509,10 +10567,10 @@ void D_PageTicker(void)
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#ifdef DOOM_LANGUAGE_KOREAN
+#if defined(DOOM_USE_VGA_SIZE) && defined(DOOM_TITLE_PROMPT)
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
-        const doom_char_t* text = KOREAN_TITLE_PROMPT;
+        const doom_char_t* text = DOOM_TITLE_PROMPT;
         int columns = V_TextColumns(text, D_TextUnits(text));
         doom_textbox_t prompt = {
             text, (DOOM_FRAMEBUFFER_WIDTH - columns * DOOM_TEXT_CELL_WIDTH) / 2,
@@ -22643,7 +22701,6 @@ void M_SaveGame(int choice);
 void M_Options(int choice);
 void M_EndGame(int choice);
 void M_ReadThis(int choice);
-void M_ReadThis2(int choice);
 void M_QuitDOOM(int choice);
 
 void M_ChangeMessages(int choice);
@@ -22669,7 +22726,6 @@ void M_QuickLoad(void);
 
 void M_DrawMainMenu(void);
 void M_DrawReadThis1(void);
-void M_DrawReadThis2(void);
 void M_DrawNewGame(void);
 void M_DrawEpisode(void);
 void M_DrawOptions(void);
@@ -22695,33 +22751,31 @@ void M_DrawMouseOptions(void);
 //
 // DOOM MENU
 //
-enum
-{
-    newgame = 0,
-    options,
-    loadgame,
-    savegame,
-    readthis,
-    quitdoom,
-    main_end
-} main_e;
-
-menuitem_t MainMenu[] =
+static menuitem_t TitleMenu[] =
 {
     {1,"M_NGAME",M_NewGame,'n'},
+    {1,"M_LOADG",M_LoadGame,'l'},
+    {1,"M_RDTHIS",M_ReadThis,'r'},
     {1,"M_OPTION",M_Options,'o'},
+    {1,"M_QUITG",M_QuitDOOM,'q'}
+};
+
+static menuitem_t PauseMenu[] =
+{
+    {1,"M_NGAME",M_NewGame,'n'},
     {1,"M_LOADG",M_LoadGame,'l'},
     {1,"M_SAVEG",M_SaveGame,'s'},
-    // Another hickup with Special edition.
     {1,"M_RDTHIS",M_ReadThis,'r'},
+    {1,"M_OPTION",M_Options,'o'},
+    {1,"TXT_TITL",M_EndGame,0},
     {1,"M_QUITG",M_QuitDOOM,'q'}
 };
 
 menu_t  MainDef =
 {
-    main_end,
+    sizeof(TitleMenu) / sizeof(TitleMenu[0]),
     0,
-    MainMenu,
+    TitleMenu,
     M_DrawMainMenu,
     97,64,
     0
@@ -22799,7 +22853,6 @@ menuitem_t* OptionsMenu;
 
 enum
 {
-    endgame,
     messages,
     crosshair_opt,
     always_run_opt,
@@ -22813,7 +22866,6 @@ enum
 
 menuitem_t OptionsMenuFull[] =
 {
-    {1,"M_ENDGAM",  M_EndGame,'e'},
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22837,7 +22889,6 @@ menu_t  OptionsDef =
 
 enum
 {
-    endgame_no_mouse,
     messages_no_mouse,
     crosshair_opt_no_mouse,
     always_run_opt_no_mouse,
@@ -22850,7 +22901,6 @@ enum
 
 menuitem_t OptionsMenuNoMouse[] =
 {
-    {1,"M_ENDGAM",  M_EndGame,'e'},
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22873,7 +22923,6 @@ menu_t  OptionsNoMouseDef =
 
 enum
 {
-    endgame_no_sound,
     messages_no_sound,
     crosshair_opt_no_sound,
     always_run_opt_no_sound,
@@ -22886,7 +22935,6 @@ enum
 
 menuitem_t OptionsMenuNoSound[] =
 {
-    {1,"M_ENDGAM",  M_EndGame,'e'},
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22909,7 +22957,6 @@ menu_t OptionsNoSoundDef =
 
 enum
 {
-    endgame_no_sound_no_mouse,
     messages_no_sound_no_mouse,
     crosshair_opt_no_sound_no_mouse,
     always_run_top_no_sound_no_mouse,
@@ -22921,7 +22968,6 @@ enum
 
 menuitem_t OptionsMenuNoSoundNoMouse[] =
 {
-    {1,"M_ENDGAM",  M_EndGame,'e'},
     {1,"M_MESSG",   M_ChangeMessages,'m'},
     {1,"TXT_CROS",  M_ChangeCrosshair,'c'},
     {1,"TXT_ARUN",  M_ChangeAlwaysRun,'r'},
@@ -22970,48 +23016,18 @@ menu_t  MouseOptionsDef =
 };
 
 
-//
-// Read This! MENU 1 & 2
-//
-enum
-{
-    rdthsempty1,
-    read1_end
-} read_e;
-
-menuitem_t ReadMenu1[] =
-{
-    {1,"",M_ReadThis2,0}
-};
-
-menu_t  ReadDef1 =
-{
-    read1_end,
-    &MainDef,
-    ReadMenu1,
-    M_DrawReadThis1,
-    280,185,
-    0
-};
-
-enum
-{
-    rdthsempty2,
-    read2_end
-} read_e2;
-
-menuitem_t ReadMenu2[] =
+menuitem_t ReadMenu[] =
 {
     {1,"",M_FinishReadThis,0}
 };
 
-menu_t  ReadDef2 =
+menu_t ReadDef =
 {
-    read2_end,
-    &ReadDef1,
-    ReadMenu2,
-    M_DrawReadThis2,
-    330,175,
+    1,
+    &MainDef,
+    ReadMenu,
+    M_DrawReadThis1,
+    0,0,
     0
 };
 
@@ -23181,6 +23197,16 @@ void M_DrawCustomMenuText(char* name, int x, int y)
 //
 static void M_DrawMenuLabel(char* name, int x, int y)
 {
+    if (doom_strcmp(name, "TXT_TITL") == 0)
+    {
+        M_WriteText(x, y, DOOM_RETURN_TO_TITLE);
+        return;
+    }
+    if (doom_strcmp(name, "M_RDTHIS") == 0)
+    {
+        M_WriteText(x, y, DOOM_CONTROLS_TITLE);
+        return;
+    }
 #ifdef DOOM_LANGUAGE_KOREAN
     static const struct
     {
@@ -23477,53 +23503,96 @@ void M_QuickLoad(void)
 }
 
 
-//
-// Read This Menus
-// Had a "quick hack to fix romero bug"
-//
+#ifdef DOOM_PC_CONTROL_BINDINGS
+static const char* M_ControlKeyName(int key, char letter[2])
+{
+    switch (key)
+    {
+        case KEY_UPARROW: return "Up";
+        case KEY_DOWNARROW: return "Down";
+        case KEY_LEFTARROW: return "Left";
+        case KEY_RIGHTARROW: return "Right";
+        case KEY_RCTRL: return "Ctrl";
+        case KEY_RSHIFT: return "Shift";
+        case KEY_RALT: return "Alt";
+        case KEY_ENTER: return "Enter";
+        case KEY_ESCAPE: return "Esc";
+        case KEY_TAB: return "Tab";
+        case KEY_BACKSPACE: return "Backspace";
+        case ' ': return "Space";
+    }
+
+    letter[0] = key >= '!' && key <= '~' ? doom_toupper(key) : '?';
+    letter[1] = 0;
+    return letter;
+}
+
+static void M_DrawControlBinding(int y, const doom_char_t* action, int key, int second_key)
+{
+    doom_char_t line[80];
+    char letter[2];
+    D_CopyAscii(line, DOOM_TEXT_CAPACITY(line), M_ControlKeyName(key, letter));
+    if (second_key)
+    {
+        D_AppendAscii(line, DOOM_TEXT_CAPACITY(line), " / ");
+        D_AppendAscii(line, DOOM_TEXT_CAPACITY(line), M_ControlKeyName(second_key, letter));
+    }
+    D_AppendAscii(line, DOOM_TEXT_CAPACITY(line), ": ");
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), action);
+    M_WriteText(24, y, line);
+}
+#endif
+
 void M_DrawReadThis1(void)
 {
     inhelpscreens = true;
-    switch (gamemode)
+#ifdef DOOM_USE_VGA_SIZE
+    V_ClearTextBoxes();
+#endif
+    doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+    M_WriteText(24, 10, DOOM_CONTROLS_TITLE);
+
+    int y = 29;
+#ifdef DOOM_PC_CONTROL_BINDINGS
+    extern int key_up, key_down, key_left, key_right, key_strafeleft, key_straferight;
+    extern int key_fire, key_use, key_speed;
+#ifdef DOOM_WEAPON_CYCLE
+    extern int key_prevweapon, key_nextweapon;
+#endif
+    const struct
     {
-        case commercial:
-            V_DrawPatchDirect(0, 0, 0, W_CacheLumpName("HELP", PU_CACHE));
-            break;
-        case shareware:
-        case registered:
-        case retail:
-            V_DrawPatchDirect(0, 0, 0, W_CacheLumpName("HELP1", PU_CACHE));
-            break;
-        default:
-            break;
-    }
-    return;
-}
+        const doom_char_t* action;
+        int key;
+        int second_key;
+    } bindings[] = {
+        {DOOM_CONTROL_MOVE, key_up, key_down},
+        {DOOM_CONTROL_TURN, key_left, key_right},
+        {DOOM_CONTROL_STRAFE, key_strafeleft, key_straferight},
+        {DOOM_CONTROL_FIRE, key_fire, 0},
+        {DOOM_CONTROL_USE, key_use, 0},
+        {DOOM_CONTROL_RUN, key_speed, 0},
+#ifdef DOOM_WEAPON_CYCLE
+        {DOOM_CONTROL_WEAPON, key_prevweapon, key_nextweapon},
+#endif
+    };
+    for (unsigned i = 0; i < sizeof(bindings) / sizeof(bindings[0]); ++i, y += 12)
+        M_DrawControlBinding(y, bindings[i].action, bindings[i].key, bindings[i].second_key);
+#endif
 
-
-//
-// Read This Menus - optional second page.
-//
-void M_DrawReadThis2(void)
-{
-    inhelpscreens = true;
-    switch (gamemode)
+    const struct
     {
-        case retail:
-        case commercial:
-            // This hack keeps us from having to change menus.
-            V_DrawPatchDirect(0, 0, 0, W_CacheLumpName("CREDIT", PU_CACHE));
-            break;
-        case shareware:
-        case registered:
-            V_DrawPatchDirect(0, 0, 0, W_CacheLumpName("HELP2", PU_CACHE));
-            break;
-        default:
-            break;
-    }
-    return;
-}
+        const doom_char_t* left;
+        const doom_char_t* right;
+    } rows[] = { DOOM_CONTROLS_ROWS };
 
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i, y += 12)
+    {
+        if (rows[i].left)
+            M_WriteText(24, y, rows[i].left);
+        if (rows[i].right)
+            M_WriteText(DOOM_RENDER_WIDTH / 2 + 4, y, rows[i].right);
+    }
+}
 
 //
 // Change Sfx & Music volumes
@@ -23665,7 +23734,7 @@ void M_Episode(int choice)
         && choice)
     {
         M_StartMessage(SWSTRING, 0, false);
-        M_SetupNextMenu(&ReadDef1);
+        M_SetupNextMenu(&ReadDef);
         return;
     }
 
@@ -23820,14 +23889,7 @@ void M_EndGame(int choice)
 void M_ReadThis(int choice)
 {
     choice = 0;
-    M_SetupNextMenu(&ReadDef1);
-}
-
-
-void M_ReadThis2(int choice)
-{
-    choice = 0;
-    M_SetupNextMenu(&ReadDef2);
+    M_SetupNextMenu(&ReadDef);
 }
 
 
@@ -24250,7 +24312,8 @@ doom_boolean M_Responder(event_t* ev)
         if (messageRoutine)
             messageRoutine(ch);
 
-        menuactive = false;
+        if (messageRoutine != M_EndGameResponse)
+            menuactive = false;
         S_StartSound(0, sfx_swtchx);
         return true;
     }
@@ -24283,12 +24346,7 @@ doom_boolean M_Responder(event_t* ev)
             case KEY_F1:            // Help key
                 M_StartControlPanel();
 
-                if (gamemode == retail)
-                    currentMenu = &ReadDef2;
-                else
-                    currentMenu = &ReadDef1;
-
-                itemOn = 0;
+                M_SetupNextMenu(&ReadDef);
                 S_StartSound(0, sfx_swtchn);
                 return true;
 
@@ -24443,6 +24501,11 @@ doom_boolean M_Responder(event_t* ev)
                 itemOn = currentMenu->lastOn;
                 S_StartSound(0, sfx_swtchn);
             }
+            else if (currentMenu->menuitems == PauseMenu)
+            {
+                M_ClearMenus();
+                S_StartSound(0, sfx_swtchx);
+            }
             return true;
 
         default:
@@ -24478,8 +24541,16 @@ void M_StartControlPanel(void)
         return;
 
     menuactive = 1;
-    currentMenu = &MainDef;         // JDC
-    itemOn = currentMenu->lastOn;   // JDC
+    doom_boolean in_game = usergame && gamestate == GS_LEVEL;
+    menuitem_t* menuitems = in_game ? PauseMenu : TitleMenu;
+    if (MainDef.menuitems != menuitems)
+    {
+        MainDef.menuitems = menuitems;
+        MainDef.numitems = in_game ? sizeof(PauseMenu) / sizeof(PauseMenu[0])
+                                   : sizeof(TitleMenu) / sizeof(TitleMenu[0]);
+        MainDef.lastOn = 0;
+    }
+    M_SetupNextMenu(&MainDef);
 }
 
 
@@ -24571,6 +24642,9 @@ void M_Drawer(void)
 
     if (currentMenu->routine)
         currentMenu->routine();         // call Draw routine
+
+    if (inhelpscreens)
+        return;
 
     // DRAW MENU
     x = currentMenu->x;
@@ -24679,17 +24753,7 @@ void M_Init(void)
     switch (gamemode)
     {
         case commercial:
-            // This is used because DOOM 2 had only one HELP
-            //  page. I use CREDIT as second page now, but
-            //  kept this hack for educational purposes.
-            MainMenu[readthis] = MainMenu[quitdoom];
-            MainDef.numitems--;
-            MainDef.y += 8;
             NewDef.prevMenu = &MainDef;
-            ReadDef1.routine = M_DrawReadThis1;
-            ReadDef1.x = 330;
-            ReadDef1.y = 165;
-            ReadMenu1[0].routine = M_FinishReadThis;
             break;
         case shareware:
             // Episode 2 and 3 are handled,
