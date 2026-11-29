@@ -6,6 +6,7 @@
 // 리셋: MIG 리셋(memory.reset)은 전원 회로, USB HID, 클럭 생성기만 받는다. CPU와 나머지 장치, Dma의 AXI 쪽은
 // PowerControl.run_reset(MIG 리셋, 꺼짐, 폴트 재시작)을, OPL3와 믹서는 audio_reset(run_reset 또는 폴트)을 받는다.
 // 7세그먼트(보드 기능 seven_segment)가 있으면 폴트 에러 코드를 표시한다.
+// 디버그 빌드(보드 기능 debug_panel)는 DIP 스위치와 키를 조이스틱 입력으로 쓰고, nRST(sys_rstn)를 보드 리셋 대신 P로 쓴다.
 alias Cpu = cpu::Cpu
 alias Dma = dma::Dma
 alias SdSpi = sd::SdSpi
@@ -16,6 +17,7 @@ alias BootRomDevice = boot::BootRomDevice
 alias SysControl = boot::SysControl
 alias UsbHid = usb::UsbHid
 alias Timer = timer::Timer
+alias DebugPanel = debug::DebugPanel
 alias PowerControl = power::PowerControl
 alias FaultBeep = power::FaultBeep
 alias FaultDisplay = power::FaultDisplay
@@ -24,7 +26,11 @@ alias FaultDisplay = power::FaultDisplay
 seq System {
     pin sys_clk_p: In<bit,1>   // 200 MHz 차동 입력
     pin sys_clk_n: In<bit,1>
-    pin sys_rstn: In<bit,1>    // 보드 리셋, active-low
+    pin sys_rstn: In<bit,1>    // nRST. 보드 리셋(디버그 빌드에서는 P), active-low
+    when debug_panel {
+        pin debug_sw: In<bit,16>   // SW1~SW16, 0이 ON
+        pin debug_key: In<bit,3>   // KEY1~KEY3, 0이 눌림
+    }
     pin ddr3: dma::Ddr3Pins
     pin sd_clk: Out<bit,1>
     pin sd_cmd: Out<bit,1>     // MOSI
@@ -59,13 +65,18 @@ seq System {
     mut usb_clock: UsbClock    // 200 MHz에서 USB 12 MHz
     mut usb: UsbHid
     mut timer: Timer
+    when debug_panel {
+        mut panel: DebugPanel
+    }
 }
 wire System {
     sys_clk_p -> sys_clk.p
     sys_clk_n -> sys_clk.n
     sys_clk.out => { memory.sys_clk, usb_clock.in }
-    usb_clock.reset <- not(sys_rstn)
-    sys_rstn -> memory.reset_n
+    when !debug_panel {
+        usb_clock.reset <- not(sys_rstn)
+        sys_rstn -> memory.reset_n
+    }
     memory.clock -> core.clock
     memory.calibrated -> core.init_calib_complete
 
@@ -83,6 +94,23 @@ wire System {
     sys.off -> power.sw_off
     usb.p_pressed -> power.p_pressed
     power.p_release -> usb.p_release
+    when debug_panel {
+        usb_clock.reset <- 0
+        memory.reset_n <- 1
+        memory.clock -> panel.clock
+        memory.reset -> panel.reset   // 꺼짐에서도 P를 받는다
+        debug_sw -> panel.switches
+        debug_key -> panel.keys
+        sys_rstn -> panel.nrst
+        usb.extra_present <- 1
+        panel.axes -> usb.extra_axes
+        panel.buttons -> usb.extra_buttons
+    }
+    when !debug_panel {
+        usb.extra_present <- 0
+        usb.extra_axes <- 0
+        usb.extra_buttons <- 0
+    }
     clocks.pixel -> beep.clock
     power.faulted -> beep.faulted
     when seven_segment {

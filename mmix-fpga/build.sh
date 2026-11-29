@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 사용법: build.sh [보드명] [cpu|system] [--rebuild-rom]
+# 사용법: build.sh [보드명] [cpu|system] [--rebuild-rom] [--debug]
 #   build.sh                  — 보드가 하나면 자동 선택, 대상은 cpu
 #   build.sh PA100T-EDU       — 보드 지정 (앞부분 일치도 허용)
 #   build.sh system           — 보드 자동 선택, 대상 system
@@ -11,6 +11,7 @@
 #         (설정이 같으면 건너뜀)·합성·배치·배선·비트스트림을 build/system/에 낸다.
 #         부트 ROM 내용은 nnix-os/build/rom/rom.bin이다. 없을 때만 nnix-os/rom/build.sh로 만들고,
 #         --rebuild-rom이면 항상 다시 만든다(MMIX 툴체인 필요, nnix-os/rom/build.sh 참고).
+#         --debug이면 board.tcl의 DEBUG_FEATURES(디버그 빌드 전용 보드 기능)도 켠다.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,11 +19,13 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 TARGET="cpu"
 REBUILD_ROM=0
+DEBUG_BUILD=0
 ARGS=()
 for arg in "$@"; do
     case "$arg" in
         cpu|system) TARGET="$arg" ;;
         --rebuild-rom) REBUILD_ROM=1 ;;
+        --debug) DEBUG_BUILD=1 ;;
         *) ARGS+=("$arg") ;;
     esac
 done
@@ -87,6 +90,11 @@ fi
 # 보드 기능: board.tcl의 `set FEATURES {이름 ...}` 줄
 FEATURE_ARGS=()
 FEATURES_LINE=$(sed -n 's/^[[:space:]]*set[[:space:]]\+FEATURES[[:space:]]\+{\(.*\)}.*$/\1/p' "$SCRIPT_DIR/board/$BOARD/board.tcl")
+# 디버그 빌드는 set DEBUG_FEATURES {이름 ...} 줄의 기능도 켠다
+if [ $DEBUG_BUILD -eq 1 ]; then
+    DEBUG_LINE=$(sed -n 's/^[[:space:]]*set[[:space:]]\+DEBUG_FEATURES[[:space:]]\+{\(.*\)}.*$/\1/p' "$SCRIPT_DIR/board/$BOARD/board.tcl")
+    FEATURES_LINE="$FEATURES_LINE $DEBUG_LINE"
+fi
 for feature in $FEATURES_LINE; do
     FEATURE_ARGS+=(--feature "$feature")
 done

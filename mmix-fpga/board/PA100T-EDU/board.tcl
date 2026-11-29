@@ -11,3 +11,6 @@ set MIG_PRJ   [file join [file dirname [file normalize [info script]]] mig.prj]
 # 보드 기능: 의사코드의 `when <기능> { ... }` 블록을 켠다. build.sh가 이 줄을 읽어 crosscompiler --feature로 넘긴다
 #   seven_segment: 4자리 7세그먼트(SEG1, pins.xdc의 seg1_led·seg1_sel)
 set FEATURES  {seven_segment}
+# 디버그 빌드(build.sh --debug)에서만 켜는 보드 기능
+#   debug_panel: DIP 스위치 SW1~SW16·KEY1~KEY3·nRST를 조이스틱 입력으로 쓴다(pins.xdc의 debug_sw·debug_key, nRST는 P)
+set DEBUG_FEATURES {debug_panel}

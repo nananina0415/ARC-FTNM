@@ -8,6 +8,7 @@
 //   0x20 DEVICE   열거 때 읽은 [0..16] VID, [16..32] PID, [32..40] 인터페이스 class, [40..48] subclass, [48..56] protocol
 // AXES와 BUTTONS는 조이스틱 0079:0006의 리포트 배치(drivers/usb-joystick-arc-968/README.md)로 해석한다.
 // 장치 종류가 게임패드가 아니거나 리포트가 모두 0(연결 직후 코어가 내는 빈 리포트)이면 둘 다 0이다.
+// extra_*(디버그 조작판)는 USB 입력과 OR로 합친다. extra_present이면 STATUS 장치 종류를 게임패드(3)로 낸다.
 //
 // 코어는 usb_clock(12 MHz, low-speed) 도메인이다. 리포트를 받은 클록에 리포트·장치 정보·종류를 담고 toggle을
 // 뒤집는다. 레지스터 쪽(clock)은 toggle을 2단 동기화해 바뀐 클록에 담아 둔 값을 옮겨 온다. 담아 둔 값은
@@ -22,6 +23,9 @@ seq UsbHid {
     pub usb_dm: InOut<bit,1>
     pub p_pressed: Out<bit,1>   // clock 도메인. P를 누르고 있다
     pub p_release: In<bit,1>    // clock 도메인. OS에 전달할 P 뗌 (한 클록)
+    pub extra_present: In<bit,1>     // clock 도메인. 다른 조이스틱 입력이 있다
+    pub extra_axes: In<bit,4>        // [0] 왼쪽 [1] 오른쪽 [2] 위 [3] 아래
+    pub extra_buttons: In<bit,10>    // a b c d w x y z p m. p는 누름 상태
 
     // usb_clock 도메인
     mut usb_reset_meta: cpu::reg::ValueReg<1>
@@ -86,37 +90,38 @@ wire UsbHid {
     // 1바이트 X(위 0xFF, 아래 0x00), 2바이트 Y(왼쪽 0x00, 오른쪽 0xFF), 6바이트 [4..8] a b c d, 7바이트 [0..6] w x y z m p
     alias r = report.out
     alias pad = and(typ.out[0], typ.out[1], or(r[0..64]))
-    p_pressed <- and(pad, r[53])
+    p_pressed <- or(and(pad, r[53]), extra_buttons[8])
 
     // ── 레지스터 ──
     alias in_range = and(not(or(io.address[6..12])), not(and(io.address[5], or(io.address[3], io.address[4]))))
     io.req -> io.ack
     io.error <- and(io.req, not(in_range))
     read_mux.select <- io.address[3..6]
-    read_mux.option[0][0..2] <- typ.out
+    read_mux.option[0][0] <- or(typ.out[0], extra_present)
+    read_mux.option[0][1] <- or(typ.out[1], extra_present)
     read_mux.option[0][2] <- connerr.out
     read_mux.option[0][3] <- busy.out
     read_mux.option[0][4..WORD_SIZE] <- 0
-    read_mux.option[1][0] <- and(pad, not(r[14]), not(r[15]))
-    read_mux.option[1][1] <- and(pad, r[14], r[15])
+    read_mux.option[1][0] <- or(and(pad, not(r[14]), not(r[15])), extra_axes[0])
+    read_mux.option[1][1] <- or(and(pad, r[14], r[15]), extra_axes[1])
     read_mux.option[1][2..8] <- 0
-    read_mux.option[1][8] <- and(pad, r[6], r[7])
-    read_mux.option[1][9] <- and(pad, not(r[6]), not(r[7]))
+    read_mux.option[1][8] <- or(and(pad, r[6], r[7]), extra_axes[2])
+    read_mux.option[1][9] <- or(and(pad, not(r[6]), not(r[7])), extra_axes[3])
     read_mux.option[1][10..WORD_SIZE] <- 0
-    read_mux.option[2][0] <- and(pad, r[44])
-    read_mux.option[2][1] <- and(pad, r[45])
-    read_mux.option[2][2] <- and(pad, r[46])
-    read_mux.option[2][3] <- and(pad, r[47])
-    read_mux.option[2][4] <- and(pad, r[48])
-    read_mux.option[2][5] <- and(pad, r[49])
-    read_mux.option[2][6] <- and(pad, r[50])
-    read_mux.option[2][7] <- and(pad, r[51])
+    read_mux.option[2][0] <- or(and(pad, r[44]), extra_buttons[0])
+    read_mux.option[2][1] <- or(and(pad, r[45]), extra_buttons[1])
+    read_mux.option[2][2] <- or(and(pad, r[46]), extra_buttons[2])
+    read_mux.option[2][3] <- or(and(pad, r[47]), extra_buttons[3])
+    read_mux.option[2][4] <- or(and(pad, r[48]), extra_buttons[4])
+    read_mux.option[2][5] <- or(and(pad, r[49]), extra_buttons[5])
+    read_mux.option[2][6] <- or(and(pad, r[50]), extra_buttons[6])
+    read_mux.option[2][7] <- or(and(pad, r[51]), extra_buttons[7])
     // P 뗌 표시: 뗀 클록에 켜고, BUTTONS를 읽은 클록에 끈다(같은 클록이면 켠다)
     alias read_buttons = and(io.req, not(io.write), in_range, not(io.address[3]), io.address[4], not(io.address[5]))
     p_released.w_en <- or(p_release, read_buttons)
     p_released.in <- p_release
     read_mux.option[2][8] <- p_released.out
-    read_mux.option[2][9] <- and(pad, r[52])
+    read_mux.option[2][9] <- or(and(pad, r[52]), extra_buttons[9])
     read_mux.option[2][10..WORD_SIZE] <- 0
     read_mux.option[3] <- r
     read_mux.option[4] <- device.out

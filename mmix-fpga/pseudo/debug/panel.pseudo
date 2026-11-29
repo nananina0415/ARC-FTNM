@@ -1,0 +1,52 @@
+// 디버그 조작판. 보드 DIP 스위치 16개와 키 4개(KEY1~3, nRST)를 조이스틱 입력으로 바꾼다.
+// 보드 기능 debug_panel(build.sh --debug)일 때만 System에 들어가고, UsbHid가 USB 조이스틱 입력과 OR로 합친다.
+// 입력은 모두 풀업이라 눌림·ON이 0이다. 2단 동기화한 뒤 2^20 클록(약 10 ms)마다 표본을 떠서 튐을 거른다.
+//
+// 배치(board/PA100T-EDU/pins.xdc DEBUG):
+//   SW1~SW8 (J9)   큰 버튼 a b c d w x y z
+//   SW9~SW14 (J10) 위, 아래, 왼쪽, 오른쪽, p, m.  SW15, SW16은 쓰지 않는다
+//   KEY1 왼쪽, KEY2 위(앞), KEY3 오른쪽, nRST p
+seq DebugPanel {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub switches: In<bit,16>   // SW1~SW16, 0이 ON
+    pub keys: In<bit,3>        // KEY1~KEY3, 0이 눌림
+    pub nrst: In<bit,1>        // nRST, 0이 눌림
+    pub axes: Out<bit,4>       // [0] 왼쪽 [1] 오른쪽 [2] 위 [3] 아래
+    pub buttons: Out<bit,10>   // a b c d w x y z p m (UsbHid BUTTONS 순서)
+    mut meta: cpu::reg::ValueReg<20>
+    mut sync: cpu::reg::ValueReg<20>
+    mut pressed: cpu::reg::ValueReg<20>  // 표본. 1이 눌림·ON
+    mut period: cpu::reg::ValueReg<20>
+    period_next: Adder<20>
+}
+wire DebugPanel {
+    clock => { meta.clock, sync.clock, pressed.clock, period.clock }
+    { meta.reset, sync.reset } <= 0
+    { pressed.reset, period.reset } <= reset
+    { meta.w_en, sync.w_en, period.w_en } <= 1
+
+    // [0..16] SW1~SW16, [16..19] KEY1~KEY3, [19] nRST
+    meta.in[0..16] <- switches
+    meta.in[16..19] <- keys
+    meta.in[19] <- nrst
+    meta.out -> sync.in
+
+    period.out -> period_next.a
+    period_next.b <- 0
+    period_next.c_in <- 1
+    period_next.sum -> period.in
+    period_next.c_out -> OPENED
+    pressed.w_en <- and(period.out[0..20])
+    pressed.in <- not(sync.out)
+
+    alias n = pressed.out
+    buttons[0..8] <- n[0..8]
+    buttons[8] <- or(n[12], n[19])
+    buttons[9] <- n[13]
+    axes[0] <- or(n[10], n[16])
+    axes[1] <- or(n[11], n[18])
+    axes[2] <- or(n[8], n[17])
+    axes[3] <- n[9]
+    n[14..16] -> OPENED
+}

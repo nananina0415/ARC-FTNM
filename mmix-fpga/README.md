@@ -63,8 +63,19 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | 타이머 (`timer::Timer`) | 리셋 이후 µs (ui_clk 100분주) | 없음 |
 | 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭, USB 12 MHz(200 MHz에서 PLL) | `sys_clk_p`, `sys_rstn` |
 
-보드의 7세그먼트는 폴트 에러 코드 표시에만 쓴다(아래 "전원과 폴트"). UART, 버튼, LED는 쓰지 않는다.
+보드의 7세그먼트는 폴트 에러 코드 표시에만 쓴다(아래 "전원과 폴트"). UART와 LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
+
+디버그 빌드(`build.sh [보드명] system --debug`)는 `board.tcl`의 `DEBUG_FEATURES`(`debug_panel`)를 켠다. `debug::DebugPanel`(`pseudo/debug/panel.pseudo`)이 보드 DIP 스위치와 키를 조이스틱 입력으로 바꾸고, `UsbHid`가 USB 조이스틱 입력과 OR로 합친다. STATUS 장치 종류는 게임패드로 나가므로 드라이버와 OS는 그대로다. 이 빌드에서 nRST(R14)는 보드 리셋 대신 P이고, MIG 리셋 입력은 쓰지 않는다.
+
+| 보드 입력 | 조이스틱 |
+|---|---|
+| SW1~SW8 (J9) | 큰 버튼 a b c d w x y z |
+| SW9~SW14 (J10) | 위, 아래, 왼쪽, 오른쪽, p, m (SW15·SW16 없음) |
+| KEY1 / KEY2 / KEY3 | 왼쪽 / 위(앞) / 오른쪽 |
+| nRST | p |
+
+스위치는 ON이 눌림이다. 입력은 약 10 ms마다 표본을 떠서 튐을 거른다.
 
 ## 전원과 폴트
 
