@@ -10,6 +10,6 @@ static void M_PanelStick(int choice)
 
 static void M_DrawPanelStick(int x, int y)
 {
-    M_WriteText(x, y, PANEL_STICK_SETTING);
-    M_WriteText(x + 112, y, doom_panel_stick_strafe ? PANEL_STICK_STRAFE : PANEL_STICK_TURN);
+    M_WriteText(x, y, D_Text(TXT_PANEL_STICK_SETTING));
+    M_WriteText(x + 112, y, doom_panel_stick_strafe ? D_Text(TXT_PANEL_STICK_STRAFE) : D_Text(TXT_PANEL_STICK_TURN));
 }

@@ -1,11 +1,16 @@
 """Windows용 한글 둠포트를 빌드하고 실행한다."""
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--languages", default="korean,english",
+                        help="쉼표로 나눈 언어 목록 또는 all")
+    args = parser.parse_args()
     doom_dir = Path(__file__).resolve().parent
     workspace = doom_dir.parents[2]
     build_dir = workspace / "build" / "doom-desktop"
@@ -15,7 +20,7 @@ def main():
     subprocess.run(
         [
             "cmake", "-S", doom_dir / "desktop", "-B", build_dir, "-G", "Ninja",
-            "-DDOOM_LANGUAGE_KOREAN=ON",
+            f"-DDOOM_LANGUAGES={args.languages}",
             "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
             f"-DPython3_EXECUTABLE={sys.executable}",
         ],

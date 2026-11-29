@@ -1,0 +1,122 @@
+#ifndef DOOM_CONTROL_TEXT_H
+#define DOOM_CONTROL_TEXT_H
+
+#define DOOM_CONTROLS_ROWS \
+    {D_Text(TXT_CONTROL_ROW_1), D_Text(TXT_CONTROL_ROW_2)}, \
+    {doom_panel_stick_strafe ? D_Text(TXT_CONTROL_ROW_3) : D_Text(TXT_CONTROL_ROW_4), D_Text(TXT_CONTROL_ROW_5)}, \
+    {doom_panel_stick_strafe ? D_Text(TXT_CONTROL_ROW_6) : D_Text(TXT_CONTROL_ROW_7), D_Text(TXT_CONTROL_ROW_8)}, \
+    {D_Text(TXT_CONTROL_ROW_9), D_Text(TXT_CONTROL_ROW_10)}, \
+    {D_Text(TXT_CONTROL_ROW_11), D_Text(TXT_CONTROL_ROW_12)}, \
+    {0, 0}, \
+    {D_Text(TXT_CONTROL_ROW_13), 0}, \
+    {D_Text(TXT_CONTROL_ROW_14), D_Text(TXT_CONTROL_ROW_15)}, \
+    {D_Text(TXT_CONTROL_ROW_16), D_Text(TXT_CONTROL_ROW_17)}, \
+    {D_Text(TXT_CONTROL_ROW_18), D_Text(TXT_CONTROL_ROW_19)}, \
+    {0, 0}, \
+    {D_Text(TXT_CONTROL_ROW_20), 0}, \
+    {D_Text(TXT_CONTROL_ROW_21), D_Text(TXT_CONTROL_ROW_22)}, \
+    {D_Text(TXT_CONTROL_ROW_23), D_Text(TXT_CONTROL_ROW_24)}
+
+#endif
+
+#ifdef DOOM_CONTROL
+DOOM_CONTROL(korean, PRESSKEY, "계속하려면 A 버튼을 누르세요.")
+DOOM_CONTROL(korean, PRESSYN, "A: 확인  B: 취소")
+DOOM_CONTROL(korean, DOSY, "A: 종료  B: 취소")
+DOOM_CONTROL(korean, DOOM_TITLE_PROMPT, "메뉴를 열려면 P 버튼을 누르세요.")
+DOOM_CONTROL(korean, DOOM_RETURN_TO_TITLE, "타이틀로 돌아가기")
+DOOM_CONTROL(korean, DOOM_CONTROLS_TITLE, "조작법")
+DOOM_CONTROL(korean, PANEL_STICK_SETTING, "스틱 좌우 동작")
+DOOM_CONTROL(korean, PANEL_STICK_TURN, "회전")
+DOOM_CONTROL(korean, PANEL_STICK_STRAFE, "좌우 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_1, "스틱 상하: 전진 / 후진")
+DOOM_CONTROL(korean, CONTROL_ROW_2, "A: 발사")
+DOOM_CONTROL(korean, CONTROL_ROW_3, "스틱 좌우: 좌우 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_4, "스틱 좌우: 회전")
+DOOM_CONTROL(korean, CONTROL_ROW_5, "B: 달리기")
+DOOM_CONTROL(korean, CONTROL_ROW_6, "X + 스틱 좌우: 회전")
+DOOM_CONTROL(korean, CONTROL_ROW_7, "X + 스틱 좌우: 좌우 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_8, "W: 상호작용")
+DOOM_CONTROL(korean, CONTROL_ROW_9, "C / D: 좌우 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_10, "Y / Z: 이전 / 다음 무기")
+DOOM_CONTROL(korean, CONTROL_ROW_11, "M: 지도")
+DOOM_CONTROL(korean, CONTROL_ROW_12, "P: 메뉴")
+DOOM_CONTROL(korean, CONTROL_ROW_13, "지도")
+DOOM_CONTROL(korean, CONTROL_ROW_14, "스틱: 지도 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_15, "A / B: 확대 / 축소")
+DOOM_CONTROL(korean, CONTROL_ROW_16, "C: 전체 지도")
+DOOM_CONTROL(korean, CONTROL_ROW_17, "W: 격자")
+DOOM_CONTROL(korean, CONTROL_ROW_18, "X / Y: 표시 / 지우기")
+DOOM_CONTROL(korean, CONTROL_ROW_19, "M: 지도 닫기")
+DOOM_CONTROL(korean, CONTROL_ROW_20, "메뉴")
+DOOM_CONTROL(korean, CONTROL_ROW_21, "스틱 상하: 항목 이동")
+DOOM_CONTROL(korean, CONTROL_ROW_22, "A: 선택 / 확인")
+DOOM_CONTROL(korean, CONTROL_ROW_23, "스틱 좌우: 설정 변경")
+DOOM_CONTROL(korean, CONTROL_ROW_24, "B: 뒤로 / 취소  P: 닫기")
+DOOM_CONTROL(french, PRESSKEY, "APPUYEZ SUR A POUR CONTINUER.")
+DOOM_CONTROL(french, PRESSYN, "A : OUI  B : NON")
+DOOM_CONTROL(french, DOSY, "A : QUITTER  B : ANNULER")
+DOOM_CONTROL(french, DOOM_TITLE_PROMPT, "P : OUVRIR LE MENU")
+DOOM_CONTROL(french, DOOM_RETURN_TO_TITLE, "RETOUR AU TITRE")
+DOOM_CONTROL(french, DOOM_CONTROLS_TITLE, "COMMANDES")
+DOOM_CONTROL(french, PANEL_STICK_SETTING, "LEVIER HORIZONTAL")
+DOOM_CONTROL(french, PANEL_STICK_TURN, "ROTATION")
+DOOM_CONTROL(french, PANEL_STICK_STRAFE, "PAS DE COTE")
+DOOM_CONTROL(french, CONTROL_ROW_1, "HAUT / BAS : AVANCER / RECULER")
+DOOM_CONTROL(french, CONTROL_ROW_2, "A : TIRER")
+DOOM_CONTROL(french, CONTROL_ROW_3, "LEVIER HORIZONTAL : PAS DE COTE")
+DOOM_CONTROL(french, CONTROL_ROW_4, "LEVIER HORIZONTAL : ROTATION")
+DOOM_CONTROL(french, CONTROL_ROW_5, "B : COURIR")
+DOOM_CONTROL(french, CONTROL_ROW_6, "X + LEVIER : ROTATION")
+DOOM_CONTROL(french, CONTROL_ROW_7, "X + LEVIER : PAS DE COTE")
+DOOM_CONTROL(french, CONTROL_ROW_8, "W : UTILISER")
+DOOM_CONTROL(french, CONTROL_ROW_9, "C / D : PAS DE COTE")
+DOOM_CONTROL(french, CONTROL_ROW_10, "Y / Z : CHANGER D'ARME")
+DOOM_CONTROL(french, CONTROL_ROW_11, "M : CARTE")
+DOOM_CONTROL(french, CONTROL_ROW_12, "P : MENU")
+DOOM_CONTROL(french, CONTROL_ROW_13, "CARTE")
+DOOM_CONTROL(french, CONTROL_ROW_14, "LEVIER : DEPLACER")
+DOOM_CONTROL(french, CONTROL_ROW_15, "A / B : ZOOM + / -")
+DOOM_CONTROL(french, CONTROL_ROW_16, "C : CARTE ENTIERE")
+DOOM_CONTROL(french, CONTROL_ROW_17, "W : GRILLE")
+DOOM_CONTROL(french, CONTROL_ROW_18, "X / Y : POSER / EFFACER")
+DOOM_CONTROL(french, CONTROL_ROW_19, "M : FERMER LA CARTE")
+DOOM_CONTROL(french, CONTROL_ROW_20, "MENU")
+DOOM_CONTROL(french, CONTROL_ROW_21, "HAUT / BAS : CHOISIR")
+DOOM_CONTROL(french, CONTROL_ROW_22, "A : VALIDER")
+DOOM_CONTROL(french, CONTROL_ROW_23, "GAUCHE / DROITE : REGLER")
+DOOM_CONTROL(french, CONTROL_ROW_24, "B : ANNULER  P : FERMER")
+DOOM_CONTROL(english, PRESSKEY, "Press A to continue.")
+DOOM_CONTROL(english, PRESSYN, "A: confirm  B: cancel")
+DOOM_CONTROL(english, DOSY, "A: quit  B: cancel")
+DOOM_CONTROL(english, DOOM_TITLE_PROMPT, "Press P to open the menu.")
+DOOM_CONTROL(english, DOOM_RETURN_TO_TITLE, "RETURN TO TITLE")
+DOOM_CONTROL(english, DOOM_CONTROLS_TITLE, "CONTROLS")
+DOOM_CONTROL(english, PANEL_STICK_SETTING, "STICK LEFT / RIGHT")
+DOOM_CONTROL(english, PANEL_STICK_TURN, "TURN")
+DOOM_CONTROL(english, PANEL_STICK_STRAFE, "STRAFE")
+DOOM_CONTROL(english, CONTROL_ROW_1, "Stick up/down: forward / back")
+DOOM_CONTROL(english, CONTROL_ROW_2, "A: fire")
+DOOM_CONTROL(english, CONTROL_ROW_3, "Stick left/right: strafe")
+DOOM_CONTROL(english, CONTROL_ROW_4, "Stick left/right: turn")
+DOOM_CONTROL(english, CONTROL_ROW_5, "B: run")
+DOOM_CONTROL(english, CONTROL_ROW_6, "X + stick left/right: turn")
+DOOM_CONTROL(english, CONTROL_ROW_7, "X + stick left/right: strafe")
+DOOM_CONTROL(english, CONTROL_ROW_8, "W: use")
+DOOM_CONTROL(english, CONTROL_ROW_9, "C / D: strafe")
+DOOM_CONTROL(english, CONTROL_ROW_10, "Y / Z: previous / next weapon")
+DOOM_CONTROL(english, CONTROL_ROW_11, "M: map")
+DOOM_CONTROL(english, CONTROL_ROW_12, "P: menu")
+DOOM_CONTROL(english, CONTROL_ROW_13, "MAP")
+DOOM_CONTROL(english, CONTROL_ROW_14, "Stick: pan")
+DOOM_CONTROL(english, CONTROL_ROW_15, "A / B: zoom in / out")
+DOOM_CONTROL(english, CONTROL_ROW_16, "C: full map")
+DOOM_CONTROL(english, CONTROL_ROW_17, "W: grid")
+DOOM_CONTROL(english, CONTROL_ROW_18, "X / Y: mark / clear")
+DOOM_CONTROL(english, CONTROL_ROW_19, "M: close map")
+DOOM_CONTROL(english, CONTROL_ROW_20, "MENU")
+DOOM_CONTROL(english, CONTROL_ROW_21, "Stick up/down: select")
+DOOM_CONTROL(english, CONTROL_ROW_22, "A: select / confirm")
+DOOM_CONTROL(english, CONTROL_ROW_23, "Stick left/right: adjust")
+DOOM_CONTROL(english, CONTROL_ROW_24, "B: back / cancel  P: close")
+#endif

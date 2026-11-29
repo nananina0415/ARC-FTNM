@@ -7,6 +7,11 @@ import argparse
 import glob
 import re
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "PureDOOM" / "tools"))
+from gen_languages import generate_language_data
 
 
 DOOM_SRC   = "PureDOOM/src/DOOM"
@@ -15,6 +20,7 @@ PATCH_FILE = "src/patch_puredoom.h"
 parser = argparse.ArgumentParser()
 parser.add_argument("output", nargs="?", default="src/PureDOOM.h")
 parser.add_argument("--panel", action="store_true")
+parser.add_argument("--languages", default="english")
 args = parser.parse_args()
 DOOM_OUT = args.output
 
@@ -27,7 +33,7 @@ final:str = ""
 def resolve(filename):
     """src/ 에 동명 파일이 있으면 그것을, 없으면 원본 경로를 반환."""
     override = os.path.join(OUR_SRC, os.path.basename(filename))
-    if os.path.basename(filename) == "l_controls.h" and not args.panel:
+    if os.path.basename(filename) == "control_text.h" and not args.panel:
         return filename
     if os.path.exists(override):
         print("Override: " + os.path.basename(filename))
@@ -74,8 +80,13 @@ def patch_panel(source, name):
 class File:
     def __init__(self, filename) -> None:
         filename = resolve(filename)
-        with open(filename, "r", encoding="utf-8") as file:
-            self.content = file.read()
+        if Path(filename).name == "doom_language_data.h":
+            self.content = generate_language_data(
+                Path(DOOM_SRC), Path(resolve(DOOM_SRC + "/control_text.h")), args.languages
+            )
+        else:
+            with open(filename, "r", encoding="utf-8") as file:
+                self.content = file.read()
         if args.panel:
             self.content = patch_panel(self.content, os.path.basename(filename))
 
@@ -108,11 +119,10 @@ class File:
 
 # 헤더 파일 수집 (DOOM.h, d_french.h는 별도 처리)
 headers = glob.glob(DOOM_SRC + "/*.h")
-# 언어 매크로를 게임 헤더보다 먼저 배치한다.
-headers.sort(key=lambda path: (os.path.basename(path) != "l_english.h", path))
+headers.sort()
 for header in headers:
-    if header.endswith("DOOM.h") or header.endswith("d_french.h"):
-        continue # DOOM.h는 아래서 수동으로 먼저 추가, d_french.h는 스킵
+    if Path(header).name in {"DOOM.h", "d_french.h"} or Path(header).name.startswith("l_"):
+        continue
     files.append(File(header))
 
 # 구현 파일 수집

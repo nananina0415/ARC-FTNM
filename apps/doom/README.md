@@ -61,7 +61,7 @@ cmake --build apps/doom/build-sim
 git submodule update --init -- apps/doom/PureDOOM/thirdparty/SDL
 ```
 
-PureDOOM-NoFloat의 CMake 설정에서 `PUREDOOM_BUILD_SDL_EXAMPLE=ON`으로 예제를 활성화한다.
+키보드·마우스로 셰어웨어를 실행하려면 저장소 루트에서 `python apps/doom/PureDOOM/run.py`를 사용한다. 조이스틱을 사용하는 Windows 빌드는 [Windows에서 조이스틱 포트 실행](#windows에서-조이스틱-포트-실행)을 참고한다.
 
 ### PureDOOM.h 재생성
 
@@ -163,7 +163,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 | `C` / `D` | 좌우 이동 | `C`: 전체 지도 | |
 | `A` | 발사 | 확대 | 선택·확인 |
 | `B` | 달리기 | 축소 | 뒤로·취소 |
-| `W` | 문 열기·스위치 사용 | 격자 | |
+| `W` | 상호작용 | 격자 | |
 | `X` | 누르고 있는 동안 스틱 좌우 동작 전환 | 위치 표시 | |
 | `Y` / `Z` | 이전·다음 무기 | `Y`: 표시 지우기 | |
 | `M` | 지도 열기 | 지도 닫기 | |
@@ -181,11 +181,13 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 Windows SDL 빌드는 FPGA 포트와 같은 설정과 조작법을 사용한다. 저장소 루트에서 다음 명령으로 한국어 빌드를 만든다.
 
 ```pwsh
-cmake -S apps/doom/desktop -B build/doom-desktop -DDOOM_LANGUAGE_KOREAN=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake -S apps/doom/desktop -B build/doom-desktop -DDOOM_LANGUAGES=korean,english -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build build/doom-desktop
 ```
 
-빌드한 `pd_sdl_example.exe`에 `-iwad <WAD 경로>`를 넘겨 실행한다. FPGA 빌드도 `-DDOOM_LANGUAGE_KOREAN=ON`으로 한국어를 선택할 수 있다.
+빌드한 `pd_sdl_example.exe`에 `-iwad <WAD 경로>`를 넘겨 실행한다. FPGA 빌드도 같은 `DOOM_LANGUAGES` 옵션을 쓴다. 목록의 첫 언어가 기본 언어이며, `all`은 등록된 모든 언어를 포함한다. 두 언어 이상 포함하면 **설정 → 언어**에서 바꿀 수 있다.
+
+`python apps/doom/run.py --languages all`로도 언어 목록을 지정해 Windows 포트를 빌드하고 실행할 수 있다.
 
 ## WAD 파일
 

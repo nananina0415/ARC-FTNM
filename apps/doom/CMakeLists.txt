@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 project(mmix_doom C ASM)
 
 option(MMIX_SIM "mmixware 시뮬레이터용 빌드" OFF)
-option(DOOM_LANGUAGE_KOREAN "둠을 한국어로 표시" OFF)
+set(DOOM_LANGUAGES "english" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all")
 
 add_custom_target(notice_doom ALL
     COMMAND python3
@@ -48,7 +48,7 @@ if(NOT MMIX_SIM)
     set(DOOM_PANEL_ARG --panel)
 endif()
 add_custom_target(puredoom_header
-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/gen_puredoom_h.py ${PUREDOOM_H_OUT} ${DOOM_PANEL_ARG}
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/gen_puredoom_h.py ${PUREDOOM_H_OUT} ${DOOM_PANEL_ARG} --languages "${DOOM_LANGUAGES}"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     BYPRODUCTS ${PUREDOOM_H_OUT}
     COMMENT "PureDOOM.h 재생성 (MMIX 엔디언 패치 포함)"
@@ -64,7 +64,6 @@ target_include_directories(doom PRIVATE
 
 target_compile_definitions(doom PRIVATE
     $<$<BOOL:${MMIX_SIM}>:MMIX_SIM>
-    $<$<BOOL:${DOOM_LANGUAGE_KOREAN}>:DOOM_LANGUAGE_KOREAN>
     __BIG_ENDIAN__          # MMIX는 빅엔디언; patch_puredoom.h의 #ifdef 가드에 사용
     # PureDOOM 선택 기능 (PureDOOM/src/DOOM/doom_config.h 설명). 정의하지 않으면 원본 동작.
     DOOM_AUTOMAP_NO_FOLLOW  # 자동 지도 따라가기를 쓰지 않고 직접 이동만
