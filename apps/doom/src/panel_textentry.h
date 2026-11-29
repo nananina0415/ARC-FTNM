@@ -1,13 +1,14 @@
+// 저장과 기록 이름에 사용할 수 있는 ASCII 문자만 제공한다.
+static const char panel_text_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_";
+
 enum
 {
     PANEL_TEXT_COLUMNS = 10,
-    PANEL_TEXT_ROWS = 4,
-    PANEL_TEXT_DONE = PANEL_TEXT_COLUMNS * PANEL_TEXT_ROWS - 1
+    PANEL_TEXT_KEY_COUNT = sizeof(panel_text_keys) - 1,
+    PANEL_TEXT_ROWS = (PANEL_TEXT_KEY_COUNT + PANEL_TEXT_COLUMNS - 1) / PANEL_TEXT_COLUMNS,
+    PANEL_TEXT_SELECT_KEY = 0x80
 };
 
-// 저장과 기록 이름에 사용할 수 있는 ASCII 문자만 제공한다.
-static const char panel_text_keys[PANEL_TEXT_DONE + 1] =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_";
 static int panel_text_selection;
 
 static void PanelTextEntry_Begin(void)
@@ -17,11 +18,16 @@ static void PanelTextEntry_Begin(void)
 
 static void PanelTextEntry_Move(int horizontal, int vertical)
 {
-    int column = (panel_text_selection % PANEL_TEXT_COLUMNS + horizontal + PANEL_TEXT_COLUMNS) %
-                 PANEL_TEXT_COLUMNS;
     int row = (panel_text_selection / PANEL_TEXT_COLUMNS + vertical + PANEL_TEXT_ROWS) %
               PANEL_TEXT_ROWS;
-    panel_text_selection = row * PANEL_TEXT_COLUMNS + column;
+    int first = row * PANEL_TEXT_COLUMNS;
+    int columns = PANEL_TEXT_KEY_COUNT - first;
+    if (columns > PANEL_TEXT_COLUMNS)
+        columns = PANEL_TEXT_COLUMNS;
+    int column = panel_text_selection % PANEL_TEXT_COLUMNS;
+    if (column >= columns)
+        column = columns - 1;
+    panel_text_selection = first + (column + horizontal + columns) % columns;
 }
 
 static int PanelTextEntry_Key(int key, const doom_char_t* text)
@@ -40,10 +46,9 @@ static int PanelTextEntry_Key(int key, const doom_char_t* text)
         case KEY_DOWNARROW:
             PanelTextEntry_Move(0, 1);
             return 0;
+        case PANEL_TEXT_SELECT_KEY:
+            return panel_text_keys[panel_text_selection];
         case KEY_ENTER:
-            if (panel_text_selection != PANEL_TEXT_DONE)
-                return panel_text_keys[panel_text_selection];
-
             while (*text == ' ')
                 ++text;
             return *text ? KEY_ENTER : 0;
@@ -74,13 +79,11 @@ static void PanelTextEntry_Draw(const doom_char_t* text, const doom_char_t* titl
     D_AppendText(name, DOOM_TEXT_CAPACITY(name), DOOM_TEXT("_"));
     PanelTextEntry_DrawCentered(name, center, 42);
 
-    for (int i = 0; i <= PANEL_TEXT_DONE; ++i)
+    for (int i = 0; i < PANEL_TEXT_KEY_COUNT; ++i)
     {
         doom_char_t ascii_label[] = {panel_text_keys[i], 0};
         const doom_char_t* label = ascii_label;
-        if (i == PANEL_TEXT_DONE)
-            label = D_Text(TXT_TEXTENTRY_DONE);
-        else if (panel_text_keys[i] == ' ')
+        if (panel_text_keys[i] == ' ')
             label = D_Text(TXT_TEXTENTRY_SPACE);
 
         if (i == panel_text_selection)
