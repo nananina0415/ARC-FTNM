@@ -4,15 +4,15 @@
 #ifdef DOOM_SCOREBOARD
 
 #include "DOOM.h"
-#include "doomdef.h"
+#include "doomtype.h"
 
 void SB_Init(const char* config, char* const* wad_paths);
-void SB_OfferRecord(int episode, int map, skill_t skill, int ticks);
+void SB_OfferRecord(int par_seconds);
 doom_boolean SB_EnteringName(void);
 const doom_char_t* SB_Name(void);
 doom_boolean SB_NameKey(int key);
 void SB_DrawBoard(void);
-void SB_CycleGroup(int step);
+doom_boolean SB_BoardKey(int key);
 void SB_DrawName(void);
 void SB_DrawError(void);
 

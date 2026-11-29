@@ -51,6 +51,14 @@ int D_LanguageIndex(void)
     return doom_language_index;
 }
 
+const doom_char_t* D_SkillName(skill_t skill)
+{
+    static const doom_text_id_t labels[] = {
+        TXT_SKILL_EASY, TXT_SKILL_NORMAL, TXT_SKILL_HARD, TXT_SKILL_VERY_HARD, TXT_SKILL_NIGHTMARE
+    };
+    return (unsigned)skill < sizeof(labels) / sizeof(labels[0]) ? D_Text(labels[skill]) : D_Text(TXT_NONE);
+}
+
 const doom_char_t* D_LanguageName(void)
 {
     return doom_languages[doom_language_index].name;

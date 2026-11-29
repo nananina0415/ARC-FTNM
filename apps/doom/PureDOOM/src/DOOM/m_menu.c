@@ -832,11 +832,6 @@ static void M_DrawMenuLabel(char* name, int x, int y)
         {"M_EPI2", TXT_MENU_M_EPI2},
         {"M_EPI3", TXT_MENU_M_EPI3},
         {"M_EPI4", TXT_MENU_M_EPI4},
-        {"M_JKILL", TXT_MENU_M_JKILL},
-        {"M_ROUGH", TXT_MENU_M_ROUGH},
-        {"M_HURT", TXT_MENU_M_HURT},
-        {"M_ULTRA", TXT_MENU_M_ULTRA},
-        {"M_NMARE", TXT_MENU_M_NMARE},
         {"M_MESSG", TXT_MENU_M_MESSG},
         {"TXT_CROS", TXT_MENU_TXT_CROS},
         {"TXT_ARUN", TXT_MENU_TXT_ARUN},
@@ -1885,11 +1880,8 @@ doom_boolean M_Responder(event_t* ev)
     if (SB_EnteringName())
         return SB_NameKey(ch);
 
-    if (D_ShowingScoreboard() && (ch == KEY_LEFTARROW || ch == KEY_RIGHTARROW))
-    {
-        SB_CycleGroup(ch == KEY_LEFTARROW ? -1 : 1);
+    if (D_ShowingScoreboard() && SB_BoardKey(ch))
         return true;
-    }
 #endif
 
     // Save Game string input
@@ -2291,7 +2283,21 @@ void M_Drawer(void)
     for (i = 0; i < max; i++)
     {
         menuitem_t* menuitem = currentMenu->menuitems + i;
-        if (menuitem->name[0])
+        if (currentMenu == &NewDef)
+        {
+            static const doom_text_id_t descriptions[] = {
+                TXT_MENU_M_JKILL, TXT_MENU_M_ROUGH, TXT_MENU_M_HURT, TXT_MENU_M_ULTRA
+            };
+            doom_char_t label[64];
+            D_CopyText(label, DOOM_TEXT_CAPACITY(label), D_SkillName((skill_t)i));
+            if (i < sk_nightmare)
+            {
+                D_AppendText(label, DOOM_TEXT_CAPACITY(label), DOOM_TEXT(" - "));
+                D_AppendText(label, DOOM_TEXT_CAPACITY(label), D_Text(descriptions[i]));
+            }
+            M_WriteText(x, y, label);
+        }
+        else if (menuitem->name[0])
             M_DrawMenuLabel(menuitem->name, x, y);
         y += LINEHEIGHT;
     }

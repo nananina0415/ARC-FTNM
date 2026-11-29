@@ -210,6 +210,19 @@ int cpars[32] =
     120,30                                      // 31-32
 };
 
+static int G_LevelParSeconds(void)
+{
+    if (gamemode == commercial)
+        return gamemap >= 1 && gamemap <= sizeof(cpars) / sizeof(cpars[0])
+            ? cpars[gamemap - 1] : 0;
+
+    if (gameepisode >= 1 && gameepisode < sizeof(pars) / sizeof(pars[0]) &&
+        gamemap >= 1 && gamemap < sizeof(pars[0]) / sizeof(pars[0][0]))
+        return pars[gameepisode][gamemap];
+
+    return 0;
+}
+
 doom_boolean secretexit;
 
 char savename[256];
@@ -1104,11 +1117,12 @@ void G_SecretExitLevel(void)
 void G_DoCompleted(void)
 {
     int i;
+    int par_seconds = G_LevelParSeconds();
 
     gameaction = ga_nothing;
 #ifdef DOOM_SCOREBOARD
     if (usergame && !netgame && !demoplayback && !demorecording)
-        SB_OfferRecord(gameepisode, gamemap, gameskill, leveltime);
+        SB_OfferRecord(par_seconds);
 #endif
 
     for (i = 0; i < MAXPLAYERS; i++)
@@ -1199,10 +1213,7 @@ void G_DoCompleted(void)
     wminfo.maxitems = totalitems;
     wminfo.maxsecret = totalsecret;
     wminfo.maxfrags = 0;
-    if (gamemode == commercial)
-        wminfo.partime = 35 * cpars[gamemap - 1];
-    else
-        wminfo.partime = 35 * pars[gameepisode][gamemap];
+    wminfo.partime = 35 * par_seconds;
     wminfo.pnum = consoleplayer;
 
     for (i = 0; i < MAXPLAYERS; i++)

@@ -45,7 +45,7 @@ SDL 예제는 기본적으로 VGA 출력과 Unifont를 사용합니다. 영어 �
 | `DOOM_AUTOMAP_PAUSE` | 싱글플레이에서 자동 지도가 열려 있는 동안 게임 진행을 멈춥니다. 지도 이동·확대는 계속 동작합니다. |
 | `DOOM_AUTOMAP_NO_FOLLOW` | 자동 지도 따라가기 모드를 쓰지 않습니다(`f` 키 무시). 지도는 열 때 플레이어 위치에서 시작하고 직접 이동합니다. |
 | `DOOM_WEAPON_CYCLE` | 이전/다음 무기 전환 키를 추가합니다. 설정 이름은 `key_prevweapon`/`key_nextweapon`, 기본 키는 `[`/`]`입니다. |
-| `DOOM_SCOREBOARD` | 타이틀과 자동 데모에 스코어보드를 표시하고 레벨 클리어 시간 기록을 저장합니다. SDL 예제에서는 CMake의 `-DDOOM_SCOREBOARD=ON`으로 켭니다. |
+| `DOOM_SCOREBOARD` | 타이틀과 자동 데모에 맵별 상위 10개 클리어 점수를 표시합니다. SDL 예제에서는 CMake의 `-DDOOM_SCOREBOARD=ON`으로 켭니다. |
 
 `DOOM_WEAPON_CYCLE`의 전환 순서는 주먹, 전기톱, 권총, 샷건, 슈퍼샷건, 체인건, 로켓, 플라즈마, BFG이며 끝에서 처음으로 돌아갑니다.
 갖고 있지 않은 무기, 한 발 쏠 탄약이 없는 무기(BFG 40, 슈퍼샷건 2, 나머지 1), 숫자키로도 고를 수 없는 무기는 건너뜁니다.

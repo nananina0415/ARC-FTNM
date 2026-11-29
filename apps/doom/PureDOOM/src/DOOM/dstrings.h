@@ -25,6 +25,7 @@
 #ifndef __DSTRINGS__
 #define __DSTRINGS__
 #include "DOOM.h"
+#include "doomdef.h"
 
 
 #ifdef DOOM_CONFIGURED_LANGUAGES
@@ -35,6 +36,7 @@
 #include "control_text.h"
 
 const doom_char_t* D_Text(doom_text_id_t id);
+const doom_char_t* D_SkillName(skill_t skill);
 int D_LanguageIndex(void);
 const doom_char_t* D_LanguageName(void);
 void D_SetLanguage(int index);

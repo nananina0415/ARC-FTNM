@@ -776,9 +776,17 @@ typedef enum
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NAME_KEYS)
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NEW)
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_OPEN_MENU)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_POINTS)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_SCROLL)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_SKILL)
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TIME)
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TITLE)
     DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_WRITE_FAILED)
+    TXT_SKILL_EASY,
+    TXT_SKILL_HARD,
+    TXT_SKILL_NIGHTMARE,
+    TXT_SKILL_NORMAL,
+    TXT_SKILL_VERY_HARD,
     TXT_STSTR_BEHOLD,
     TXT_STSTR_BEHOLDX,
     TXT_STSTR_CHOPPERS,
@@ -1139,9 +1147,17 @@ typedef enum
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Enter: save   Backspace: erase   Esc: cancel")) /* SCOREBOARD_NAME_KEYS */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("New Record")) /* SCOREBOARD_NEW */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Left/Right: records   Esc: menu")) /* SCOREBOARD_OPEN_MENU */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Score")) /* SCOREBOARD_POINTS */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Up/Down: scroll rankings")) /* SCOREBOARD_SCROLL */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Skill")) /* SCOREBOARD_SKILL */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Time")) /* SCOREBOARD_TIME */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Scoreboard")) /* SCOREBOARD_TITLE */ \
     DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Could not save the record.")) /* SCOREBOARD_WRITE_FAILED */ \
+    DOOM_TEXT("Easy"), /* SKILL_EASY */ \
+    DOOM_TEXT("Hard"), /* SKILL_HARD */ \
+    DOOM_TEXT("Nightmare"), /* SKILL_NIGHTMARE */ \
+    DOOM_TEXT("Normal"), /* SKILL_NORMAL */ \
+    DOOM_TEXT("Very Hard"), /* SKILL_VERY_HARD */ \
     DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp"), /* STSTR_BEHOLD */ \
     DOOM_TEXT("Power-up Toggled"), /* STSTR_BEHOLDX */ \
     DOOM_TEXT("... doesn't suck - GM"), /* STSTR_CHOPPERS */ \
@@ -1904,6 +1920,7 @@ typedef struct
 #ifndef __DSTRINGS__
 #define __DSTRINGS__
 //#include "DOOM.h"
+//#include "doomdef.h"
 
 
 #ifdef DOOM_CONFIGURED_LANGUAGES
@@ -1914,6 +1931,7 @@ typedef struct
 //#include "control_text.h"
 
 const doom_char_t* D_Text(doom_text_id_t id);
+const doom_char_t* D_SkillName(skill_t skill);
 int D_LanguageIndex(void);
 const doom_char_t* D_LanguageName(void);
 void D_SetLanguage(int index);
@@ -3733,15 +3751,15 @@ void M_ClearRandom(void);
 #ifdef DOOM_SCOREBOARD
 
 //#include "DOOM.h"
-//#include "doomdef.h"
+//#include "doomtype.h"
 
 void SB_Init(const char* config, char* const* wad_paths);
-void SB_OfferRecord(int episode, int map, skill_t skill, int ticks);
+void SB_OfferRecord(int par_seconds);
 doom_boolean SB_EnteringName(void);
 const doom_char_t* SB_Name(void);
 doom_boolean SB_NameKey(int key);
 void SB_DrawBoard(void);
-void SB_CycleGroup(int step);
+doom_boolean SB_BoardKey(int key);
 void SB_DrawName(void);
 void SB_DrawError(void);
 
@@ -11645,6 +11663,14 @@ int D_LanguageIndex(void)
     return doom_language_index;
 }
 
+const doom_char_t* D_SkillName(skill_t skill)
+{
+    static const doom_text_id_t labels[] = {
+        TXT_SKILL_EASY, TXT_SKILL_NORMAL, TXT_SKILL_HARD, TXT_SKILL_VERY_HARD, TXT_SKILL_NIGHTMARE
+    };
+    return (unsigned)skill < sizeof(labels) / sizeof(labels[0]) ? D_Text(labels[skill]) : D_Text(TXT_NONE);
+}
+
 const doom_char_t* D_LanguageName(void)
 {
     return doom_languages[doom_language_index].name;
@@ -12756,6 +12782,19 @@ int cpars[32] =
     120,30                                      // 31-32
 };
 
+static int G_LevelParSeconds(void)
+{
+    if (gamemode == commercial)
+        return gamemap >= 1 && gamemap <= sizeof(cpars) / sizeof(cpars[0])
+            ? cpars[gamemap - 1] : 0;
+
+    if (gameepisode >= 1 && gameepisode < sizeof(pars) / sizeof(pars[0]) &&
+        gamemap >= 1 && gamemap < sizeof(pars[0]) / sizeof(pars[0][0]))
+        return pars[gameepisode][gamemap];
+
+    return 0;
+}
+
 doom_boolean secretexit;
 
 char savename[256];
@@ -13650,11 +13689,12 @@ void G_SecretExitLevel(void)
 void G_DoCompleted(void)
 {
     int i;
+    int par_seconds = G_LevelParSeconds();
 
     gameaction = ga_nothing;
 #ifdef DOOM_SCOREBOARD
     if (usergame && !netgame && !demoplayback && !demorecording)
-        SB_OfferRecord(gameepisode, gamemap, gameskill, leveltime);
+        SB_OfferRecord(par_seconds);
 #endif
 
     for (i = 0; i < MAXPLAYERS; i++)
@@ -13745,10 +13785,7 @@ void G_DoCompleted(void)
     wminfo.maxitems = totalitems;
     wminfo.maxsecret = totalsecret;
     wminfo.maxfrags = 0;
-    if (gamemode == commercial)
-        wminfo.partime = 35 * cpars[gamemap - 1];
-    else
-        wminfo.partime = 35 * pars[gameepisode][gamemap];
+    wminfo.partime = 35 * par_seconds;
     wminfo.pnum = consoleplayer;
 
     for (i = 0; i < MAXPLAYERS; i++)
@@ -22663,11 +22700,6 @@ static void M_DrawMenuLabel(char* name, int x, int y)
         {"M_EPI2", TXT_MENU_M_EPI2},
         {"M_EPI3", TXT_MENU_M_EPI3},
         {"M_EPI4", TXT_MENU_M_EPI4},
-        {"M_JKILL", TXT_MENU_M_JKILL},
-        {"M_ROUGH", TXT_MENU_M_ROUGH},
-        {"M_HURT", TXT_MENU_M_HURT},
-        {"M_ULTRA", TXT_MENU_M_ULTRA},
-        {"M_NMARE", TXT_MENU_M_NMARE},
         {"M_MESSG", TXT_MENU_M_MESSG},
         {"TXT_CROS", TXT_MENU_TXT_CROS},
         {"TXT_ARUN", TXT_MENU_TXT_ARUN},
@@ -23716,11 +23748,8 @@ doom_boolean M_Responder(event_t* ev)
     if (SB_EnteringName())
         return SB_NameKey(ch);
 
-    if (D_ShowingScoreboard() && (ch == KEY_LEFTARROW || ch == KEY_RIGHTARROW))
-    {
-        SB_CycleGroup(ch == KEY_LEFTARROW ? -1 : 1);
+    if (D_ShowingScoreboard() && SB_BoardKey(ch))
         return true;
-    }
 #endif
 
     // Save Game string input
@@ -24122,7 +24151,21 @@ void M_Drawer(void)
     for (i = 0; i < max; i++)
     {
         menuitem_t* menuitem = currentMenu->menuitems + i;
-        if (menuitem->name[0])
+        if (currentMenu == &NewDef)
+        {
+            static const doom_text_id_t descriptions[] = {
+                TXT_MENU_M_JKILL, TXT_MENU_M_ROUGH, TXT_MENU_M_HURT, TXT_MENU_M_ULTRA
+            };
+            doom_char_t label[64];
+            D_CopyText(label, DOOM_TEXT_CAPACITY(label), D_SkillName((skill_t)i));
+            if (i < sk_nightmare)
+            {
+                D_AppendText(label, DOOM_TEXT_CAPACITY(label), DOOM_TEXT(" - "));
+                D_AppendText(label, DOOM_TEXT_CAPACITY(label), D_Text(descriptions[i]));
+            }
+            M_WriteText(x, y, label);
+        }
+        else if (menuitem->name[0])
             M_DrawMenuLabel(menuitem->name, x, y);
         y += LINEHEIGHT;
     }
@@ -24801,6 +24844,7 @@ void M_ClearRandom(void)
 #ifdef DOOM_SCOREBOARD
 
 //#include "m_scoreboard.h"
+//#include "doom_config.h"
 //#include "doomdef.h"
 //#include "doomstat.h"
 //#include "dstrings.h"
@@ -24812,24 +24856,33 @@ enum
 {
     SCOREBOARD_TOP = 75,
     SCORE_LEVELS = 36,
-    SCORE_SKILLS = 5,
-    SCORE_GROUPS = SCORE_LEVELS * SCORE_SKILLS,
-    SCORE_ROWS = 5,
-    SCORE_NAME_CAPACITY = 13,
+    SCORE_ROWS = 10,
+    SCORE_VISIBLE_ROWS = 5,
+    SCORE_NAME_CAPACITY = 11,
+    SCORE_FALLBACK_PAR_SECONDS = 120,
+    SCORE_MILLISECONDS_PER_SECOND = 1000,
+    SCORE_ACHIEVEMENT_POINTS = 10000,
     SCORE_HEADER_SIZE = 16,
-    SCORE_RECORD_SIZE = 4 + SCORE_NAME_CAPACITY,
-    SCORE_FILE_SIZE = SCORE_HEADER_SIZE + SCORE_GROUPS * SCORE_ROWS * SCORE_RECORD_SIZE
+    SCORE_POINTS_OFFSET = 4,
+    SCORE_SKILL_OFFSET = 8,
+    SCORE_NAME_OFFSET = 9,
+    SCORE_RECORD_SIZE = SCORE_NAME_OFFSET + SCORE_NAME_CAPACITY,
+    SCORE_FILE_SIZE = SCORE_HEADER_SIZE + SCORE_LEVELS * SCORE_ROWS * SCORE_RECORD_SIZE
 };
 
+static const char score_extension[] = ".points0";
 static unsigned char scoreboard[SCORE_FILE_SIZE];
 static unsigned char next_scoreboard[SCORE_FILE_SIZE];
 static char score_path[1060];
 static int score_path_suffix;
 static int score_bank = -1;
-static int displayed_group;
-static int pending_group;
+static int displayed_map;
+static int first_visible_row;
+static int pending_map;
 static int pending_rank;
 static int pending_ticks;
+static unsigned int pending_points;
+static skill_t pending_skill;
 static doom_char_t score_name[SCORE_NAME_CAPACITY];
 static int score_name_length;
 static doom_boolean entering_score_name;
@@ -24856,9 +24909,9 @@ static unsigned int SB_Checksum(const unsigned char* bytes)
     return hash;
 }
 
-static unsigned char* SB_Record(unsigned char* data, int group, int row)
+static unsigned char* SB_Record(unsigned char* data, int map_index, int row)
 {
-    return data + SCORE_HEADER_SIZE + (group * SCORE_ROWS + row) * SCORE_RECORD_SIZE;
+    return data + SCORE_HEADER_SIZE + (map_index * SCORE_ROWS + row) * SCORE_RECORD_SIZE;
 }
 
 static unsigned int SB_HashWads(char* const* wad_paths)
@@ -24890,19 +24943,19 @@ void SB_Init(const char* config, char* const* wad_paths)
     score_bank = -1;
     score_path_suffix = 0;
     doom_memset(scoreboard, 0, sizeof(scoreboard));
-    doom_memcpy(scoreboard, "DSC1", 4);
-    displayed_group = sk_medium * SCORE_LEVELS;
-    SB_WriteNumber(scoreboard + 8, displayed_group);
+    doom_memcpy(scoreboard, "DSC2", 4);
+    displayed_map = 0;
+    first_visible_row = 0;
 
-    if (length + sizeof(".00000000.scores0") > sizeof(score_path))
+    if (length + sizeof(".00000000") - 1 + sizeof(score_extension) > sizeof(score_path))
         return;
 
     doom_strcpy(score_path, config);
     score_path[length++] = '.';
     for (int shift = 28; shift >= 0; shift -= 4)
         score_path[length++] = hex[(wad_hash >> shift) & 15];
-    doom_strcpy(score_path + length, ".scores0");
-    score_path_suffix = length + (int)sizeof(".scores0") - 2;
+    doom_strcpy(score_path + length, score_extension);
+    score_path_suffix = length + (int)sizeof(score_extension) - 2;
 
     for (int bank = 0; bank < 2; ++bank)
     {
@@ -24914,8 +24967,8 @@ void SB_Init(const char* config, char* const* wad_paths)
         doom_close(file);
         if (size != sizeof(next_scoreboard) ||
             next_scoreboard[0] != 'D' || next_scoreboard[1] != 'S' ||
-            next_scoreboard[2] != 'C' || next_scoreboard[3] != '1' ||
-            SB_ReadNumber(next_scoreboard + 8) >= SCORE_GROUPS ||
+            next_scoreboard[2] != 'C' || next_scoreboard[3] != '2' ||
+            SB_ReadNumber(next_scoreboard + 8) >= SCORE_LEVELS ||
             SB_ReadNumber(next_scoreboard + 12) != SB_Checksum(next_scoreboard))
             continue;
 
@@ -24927,25 +24980,63 @@ void SB_Init(const char* config, char* const* wad_paths)
             score_bank = bank;
         }
     }
-    displayed_group = SB_ReadNumber(scoreboard + 8);
+    displayed_map = SB_ReadNumber(scoreboard + 8);
 }
 
-void SB_OfferRecord(int episode, int map, skill_t skill, int ticks)
+static unsigned long long SB_AchievementPoints(int completed, int total)
 {
-    int level = gamemode == commercial ? map - 1 : (episode - 1) * 9 + map - 1;
-    if (!score_path_suffix || ticks <= 0 || (unsigned)skill >= SCORE_SKILLS ||
-        (unsigned)level >= SCORE_LEVELS)
+    if (completed <= 0 || total <= 0)
+        return 0;
+
+    return (unsigned long long)completed * SCORE_ACHIEVEMENT_POINTS / total;
+}
+
+static unsigned long long SB_TimeMilliseconds(unsigned int ticks)
+{
+    return (unsigned long long)ticks * SCORE_MILLISECONDS_PER_SECOND / TICRATE;
+}
+
+static unsigned int SB_CalculatePoints(int par_seconds)
+{
+    static const int skill_percent[] = {
+        [sk_baby] = 70, [sk_easy] = 85, [sk_medium] = 100, [sk_hard] = 120, [sk_nightmare] = 150
+    };
+    const player_t* player = &players[consoleplayer];
+    unsigned long long points = SB_AchievementPoints(player->killcount, totalkills)
+                              + SB_AchievementPoints(player->itemcount, totalitems)
+                              + SB_AchievementPoints(player->secretcount, totalsecret);
+    if (par_seconds <= 0)
+        par_seconds = SCORE_FALLBACK_PAR_SECONDS;
+    unsigned long long time_limit = (unsigned long long)par_seconds * SCORE_MILLISECONDS_PER_SECOND;
+    unsigned long long elapsed = SB_TimeMilliseconds(leveltime);
+    if (elapsed < time_limit)
+        points += time_limit - elapsed;
+
+    points = points * skill_percent[gameskill] / 100;
+    return points > DOOM_MAXINT ? DOOM_MAXINT : (unsigned int)points;
+}
+
+void SB_OfferRecord(int par_seconds)
+{
+    int map_index = gamemode == commercial ? gamemap - 1 : (gameepisode - 1) * 9 + gamemap - 1;
+    if (!score_path_suffix || leveltime <= 0 || (unsigned int)gameskill > sk_nightmare ||
+        (unsigned int)map_index >= SCORE_LEVELS)
         return;
 
-    int group = skill * SCORE_LEVELS + level;
+    unsigned int points = SB_CalculatePoints(par_seconds);
     for (int rank = 0; rank < SCORE_ROWS; ++rank)
     {
-        unsigned int saved_ticks = SB_ReadNumber(SB_Record(scoreboard, group, rank));
-        if (!saved_ticks || (unsigned int)ticks < saved_ticks)
+        const unsigned char* record = SB_Record(scoreboard, map_index, rank);
+        unsigned int saved_ticks = SB_ReadNumber(record);
+        unsigned int saved_points = SB_ReadNumber(record + SCORE_POINTS_OFFSET);
+        if (!saved_ticks || points > saved_points ||
+            (points == saved_points && (unsigned int)leveltime < saved_ticks))
         {
-            pending_group = group;
+            pending_map = map_index;
             pending_rank = rank;
-            pending_ticks = ticks;
+            pending_ticks = leveltime;
+            pending_points = points;
+            pending_skill = gameskill;
             entering_score_name = true;
             score_name[0] = 0;
             score_name_length = 0;
@@ -24997,16 +25088,18 @@ static doom_boolean SB_Save(void)
 {
     doom_memcpy(next_scoreboard, scoreboard, sizeof(next_scoreboard));
     for (int row = SCORE_ROWS - 1; row > pending_rank; --row)
-        doom_memcpy(SB_Record(next_scoreboard, pending_group, row),
-                    SB_Record(next_scoreboard, pending_group, row - 1), SCORE_RECORD_SIZE);
+        doom_memcpy(SB_Record(next_scoreboard, pending_map, row),
+                    SB_Record(next_scoreboard, pending_map, row - 1), SCORE_RECORD_SIZE);
 
-    unsigned char* record = SB_Record(next_scoreboard, pending_group, pending_rank);
+    unsigned char* record = SB_Record(next_scoreboard, pending_map, pending_rank);
     doom_memset(record, 0, SCORE_RECORD_SIZE);
     SB_WriteNumber(record, pending_ticks);
+    SB_WriteNumber(record + SCORE_POINTS_OFFSET, pending_points);
+    record[SCORE_SKILL_OFFSET] = pending_skill;
     for (int i = 0; i < score_name_length; ++i)
-        record[4 + i] = (unsigned char)score_name[i];
+        record[SCORE_NAME_OFFSET + i] = (unsigned char)score_name[i];
     SB_WriteNumber(next_scoreboard + 4, SB_ReadNumber(scoreboard + 4) + 1);
-    SB_WriteNumber(next_scoreboard + 8, pending_group);
+    SB_WriteNumber(next_scoreboard + 8, pending_map);
     SB_WriteNumber(next_scoreboard + 12, SB_Checksum(next_scoreboard));
 
     // 직전 기록 파일을 남겨 두어 전원 차단이나 쓰기 실패 후 다시 읽을 수 있다.
@@ -25022,7 +25115,8 @@ static doom_boolean SB_Save(void)
 
     doom_memcpy(scoreboard, next_scoreboard, sizeof(scoreboard));
     score_bank = bank;
-    displayed_group = pending_group;
+    displayed_map = pending_map;
+    first_visible_row = 0;
     return true;
 }
 
@@ -25071,89 +25165,127 @@ static void SB_AppendNumber(doom_char_t* text, int size, int value)
     D_AppendAscii(text, size, doom_itoa(value, 10));
 }
 
-static void SB_FormatCategory(doom_char_t* text, int size, int group)
+static void SB_FormatMap(doom_char_t* text, int size, int map_index)
 {
-    static const doom_text_id_t skills[SCORE_SKILLS] = {
-        TXT_MENU_M_JKILL, TXT_MENU_M_ROUGH, TXT_MENU_M_HURT, TXT_MENU_M_ULTRA, TXT_MENU_M_NMARE
-    };
-    int level = group % SCORE_LEVELS;
     if (gamemode == commercial)
     {
         D_CopyText(text, size, DOOM_TEXT("MAP"));
-        if (level < 9)
+        if (map_index < 9)
             D_AppendText(text, size, DOOM_TEXT("0"));
-        SB_AppendNumber(text, size, level + 1);
+        SB_AppendNumber(text, size, map_index + 1);
     }
     else
     {
         D_CopyText(text, size, DOOM_TEXT("E"));
-        SB_AppendNumber(text, size, level / 9 + 1);
+        SB_AppendNumber(text, size, map_index / 9 + 1);
         D_AppendText(text, size, DOOM_TEXT("M"));
-        SB_AppendNumber(text, size, level % 9 + 1);
+        SB_AppendNumber(text, size, map_index % 9 + 1);
     }
-    D_AppendText(text, size, DOOM_TEXT(" / "));
-    D_AppendText(text, size, D_Text(skills[group / SCORE_LEVELS]));
 }
 
 static void SB_FormatTime(doom_char_t* text, int size, unsigned int ticks)
 {
     int seconds = ticks / TICRATE;
-    int fractional = (ticks % TICRATE) * 100 / TICRATE;
+    int fractional = SB_TimeMilliseconds(ticks % TICRATE);
     D_CopyAscii(text, size, doom_itoa(seconds / 60, 10));
     D_AppendText(text, size, seconds % 60 < 10 ? DOOM_TEXT(":0") : DOOM_TEXT(":"));
     SB_AppendNumber(text, size, seconds % 60);
-    D_AppendText(text, size, fractional < 10 ? DOOM_TEXT(".0") : DOOM_TEXT("."));
+    D_AppendText(text, size, DOOM_TEXT("."));
+    if (fractional < 100)
+        D_AppendText(text, size, DOOM_TEXT("0"));
+    if (fractional < 10)
+        D_AppendText(text, size, DOOM_TEXT("0"));
     SB_AppendNumber(text, size, fractional);
 }
 
-void SB_CycleGroup(int step)
+static void SB_CycleMap(int step)
 {
-    int group = displayed_group;
+    int map_index = displayed_map;
     do
     {
-        group = (group + step + SCORE_GROUPS) % SCORE_GROUPS;
-        if (SB_ReadNumber(SB_Record(scoreboard, group, 0)))
+        map_index = (map_index + step + SCORE_LEVELS) % SCORE_LEVELS;
+        if (map_index != displayed_map && SB_ReadNumber(SB_Record(scoreboard, map_index, 0)))
         {
-            displayed_group = group;
+            displayed_map = map_index;
+            first_visible_row = 0;
             return;
         }
-    } while (group != displayed_group);
+    } while (map_index != displayed_map);
+}
+
+static doom_boolean SB_CanScrollDown(void)
+{
+    int next_row = first_visible_row + SCORE_VISIBLE_ROWS;
+    return next_row < SCORE_ROWS && SB_ReadNumber(SB_Record(scoreboard, displayed_map, next_row));
+}
+
+doom_boolean SB_BoardKey(int key)
+{
+    switch (key)
+    {
+        case KEY_LEFTARROW:
+            SB_CycleMap(-1);
+            return true;
+        case KEY_RIGHTARROW:
+            SB_CycleMap(1);
+            return true;
+        case KEY_UPARROW:
+            if (first_visible_row > 0)
+                --first_visible_row;
+            return true;
+        case KEY_DOWNARROW:
+            if (SB_CanScrollDown())
+                ++first_visible_row;
+            return true;
+        default:
+            return false;
+    }
 }
 
 void SB_DrawBoard(void)
 {
+    enum { RANK_X = 12, NAME_X = 32, SKILL_X = 128, TIME_X = 200, POINTS_RIGHT = SCREENWIDTH - 12 };
     doom_char_t line[64];
-    int group = displayed_group;
 
     V_DarkenScreen(SCOREBOARD_TOP);
-    M_WriteText(36, 80, D_Text(TXT_SCOREBOARD_TITLE));
-    M_WriteText(36, 186, D_Text(TXT_SCOREBOARD_OPEN_MENU));
+    M_WriteText(NAME_X, 80, D_Text(TXT_SCOREBOARD_TITLE));
+    M_WriteText(NAME_X, 187, D_Text(TXT_SCOREBOARD_OPEN_MENU));
 
-    if (!SB_ReadNumber(SB_Record(scoreboard, group, 0)))
+    if (!SB_ReadNumber(SB_Record(scoreboard, displayed_map, 0)))
     {
         const doom_char_t* message = D_Text(TXT_SCOREBOARD_EMPTY);
         M_WriteText((SCREENWIDTH - M_StringWidth(message)) / 2, 128, message);
         return;
     }
 
-    SB_FormatCategory(line, DOOM_TEXT_CAPACITY(line), group);
-    M_WriteText(36, 93, line);
-    M_WriteText(67, 107, D_Text(TXT_SCOREBOARD_NAME));
-    M_WriteText(224, 107, D_Text(TXT_SCOREBOARD_TIME));
+    SB_FormatMap(line, DOOM_TEXT_CAPACITY(line), displayed_map);
+    M_WriteText(TIME_X, 80, line);
+    M_WriteText(NAME_X, 98, D_Text(TXT_SCOREBOARD_NAME));
+    M_WriteText(SKILL_X, 98, D_Text(TXT_SCOREBOARD_SKILL));
+    M_WriteText(TIME_X, 98, D_Text(TXT_SCOREBOARD_TIME));
 
-    for (int row = 0; row < SCORE_ROWS; ++row)
+    const doom_char_t* points_label = D_Text(TXT_SCOREBOARD_POINTS);
+    M_WriteText(POINTS_RIGHT - M_StringWidth(points_label), 98, points_label);
+    if (first_visible_row > 0 || SB_CanScrollDown())
+        M_WriteText(NAME_X, 174, D_Text(TXT_SCOREBOARD_SCROLL));
+
+    for (int i = 0; i < SCORE_VISIBLE_ROWS; ++i)
     {
-        unsigned char* record = SB_Record(scoreboard, group, row);
+        int row = first_visible_row + i;
+        const unsigned char* record = SB_Record(scoreboard, displayed_map, row);
         unsigned int ticks = SB_ReadNumber(record);
         if (!ticks)
             break;
-        int y = 120 + row * 12;
+        int y = 111 + i * 12;
         D_CopyAscii(line, DOOM_TEXT_CAPACITY(line), doom_itoa(row + 1, 10));
-        M_WriteText(36, y, line);
-        D_CopyAscii(line, SCORE_NAME_CAPACITY, (const char*)record + 4);
-        M_WriteText(67, y, line);
+        M_WriteText(RANK_X, y, line);
+        D_CopyAscii(line, SCORE_NAME_CAPACITY, (const char*)record + SCORE_NAME_OFFSET);
+        M_WriteText(NAME_X, y, line);
+        M_WriteText(SKILL_X, y, D_SkillName((skill_t)record[SCORE_SKILL_OFFSET]));
         SB_FormatTime(line, DOOM_TEXT_CAPACITY(line), ticks);
-        M_WriteText(224, y, line);
+        M_WriteText(TIME_X, y, line);
+        D_CopyAscii(line, DOOM_TEXT_CAPACITY(line), doom_itoa(SB_ReadNumber(record + SCORE_POINTS_OFFSET), 10));
+        M_WriteText(POINTS_RIGHT - M_StringWidth(line), y, line);
     }
 }
 
@@ -25167,7 +25299,13 @@ void SB_DrawName(void)
     D_AppendText(title, DOOM_TEXT_CAPACITY(title), line);
     M_WriteText(36, 30, title);
 
-    SB_FormatCategory(line, DOOM_TEXT_CAPACITY(line), pending_group);
+    SB_FormatMap(line, DOOM_TEXT_CAPACITY(line), pending_map);
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), DOOM_TEXT(" / "));
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), D_SkillName(pending_skill));
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), DOOM_TEXT(" / "));
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), D_Text(TXT_SCOREBOARD_POINTS));
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), DOOM_TEXT(" "));
+    SB_AppendNumber(line, DOOM_TEXT_CAPACITY(line), pending_points);
     M_WriteText(36, 49, line);
     M_WriteText(36, 76, D_Text(TXT_SCOREBOARD_NAME));
     D_CopyText(line, DOOM_TEXT_CAPACITY(line), score_name);
