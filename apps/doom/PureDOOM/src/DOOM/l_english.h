@@ -784,6 +784,12 @@ DOOM_TEXT("the stomp of a cyberdemon's iron shoe.")
 #define QUITMSG_STILL_SPENDING DOOM_TEXT("don't quit now! we're \nstill spending your money!")
 #define QUITMSG_INTERNAL DOOM_TEXT("THIS IS NO MESSAGE!\nPage intentionally left blank.")
 #define MENU_LANGUAGE DOOM_TEXT("Language")
+#define SCOREBOARD_TITLE DOOM_TEXT("Scoreboard")
+#define SCOREBOARD_NAME DOOM_TEXT("Name")
+#define SCOREBOARD_TIME DOOM_TEXT("Time")
+#define SCOREBOARD_EMPTY DOOM_TEXT("No records yet.")
+#define SCOREBOARD_NEW DOOM_TEXT("New Record")
+#define SCOREBOARD_WRITE_FAILED DOOM_TEXT("Could not save the record.")
 
 #endif
 

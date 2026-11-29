@@ -3,6 +3,12 @@
 
 #define DOOM_LANGUAGE_COUNT 1
 
+#ifdef DOOM_SCOREBOARD
+#define DOOM_SCOREBOARD_TEXT(value) value,
+#else
+#define DOOM_SCOREBOARD_TEXT(value)
+#endif
+
 typedef enum
 {
     TXT_NONE,
@@ -305,6 +311,14 @@ typedef enum
     TXT_QUITMSG_VULGAR_DISMISSAL,
     TXT_QUITMSG_VULGAR_THREAT,
     TXT_SAVEDEAD,
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_EMPTY)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NAME)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NAME_KEYS)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NEW)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_OPEN_MENU)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TIME)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TITLE)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_WRITE_FAILED)
     TXT_STSTR_BEHOLD,
     TXT_STSTR_BEHOLDX,
     TXT_STSTR_CHOPPERS,
@@ -660,6 +674,14 @@ typedef enum
     DOOM_TEXT("fuck you, pussy!\nget the fuck out!"), /* QUITMSG_VULGAR_DISMISSAL */ \
     DOOM_TEXT("you quit and i'll jizz\nin your cystholes!"), /* QUITMSG_VULGAR_THREAT */ \
     DOOM_TEXT("you can't save if you aren't playing!\n\n") DOOM_TEXT("press a key."), /* SAVEDEAD */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("No records yet.")) /* SCOREBOARD_EMPTY */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Name")) /* SCOREBOARD_NAME */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Enter: save   Backspace: erase   Esc: cancel")) /* SCOREBOARD_NAME_KEYS */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("New Record")) /* SCOREBOARD_NEW */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Left/Right: records   Esc: menu")) /* SCOREBOARD_OPEN_MENU */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Time")) /* SCOREBOARD_TIME */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Scoreboard")) /* SCOREBOARD_TITLE */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Could not save the record.")) /* SCOREBOARD_WRITE_FAILED */ \
     DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp"), /* STSTR_BEHOLD */ \
     DOOM_TEXT("Power-up Toggled"), /* STSTR_BEHOLDX */ \
     DOOM_TEXT("... doesn't suck - GM"), /* STSTR_CHOPPERS */ \

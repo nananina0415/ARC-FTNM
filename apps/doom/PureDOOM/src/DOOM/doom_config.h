@@ -24,6 +24,7 @@
 //   DOOM_AUTOMAP_NO_FOLLOW 자동 지도 따라가기 모드를 쓰지 않는다(f 키 무시). 지도는 직접 이동한다.
 //   DOOM_WEAPON_CYCLE      이전/다음 무기 전환 키 key_prevweapon('['), key_nextweapon(']')를 쓴다.
 //                          갖고 있지 않거나 한 발 쏠 탄약이 없는 무기는 건너뛴다.
+//   DOOM_SCOREBOARD       타이틀과 자동 데모에 스코어보드를 표시하고 클리어 시간 기록을 저장한다.
 
 
 #define doom_abs(x) ((x) < 0 ? -(x) : (x))

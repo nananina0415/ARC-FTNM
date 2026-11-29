@@ -44,6 +44,8 @@ void M_Ticker(void);
 // Called by main loop,
 // draws the menus directly into the screen buffer.
 void M_Drawer(void);
+void M_WriteText(int x, int y, const doom_char_t* string);
+int M_StringWidth(const doom_char_t* string);
 
 // Called by D_DoomMain,
 // loads the config file.

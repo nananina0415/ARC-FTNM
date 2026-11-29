@@ -45,6 +45,7 @@
 #include "p_local.h" 
 #include "s_sound.h"
 #include "dstrings.h" // Data.
+#include "m_scoreboard.h"
 #include "sounds.h"
 #include "r_data.h" // SKY handling - still the wrong place.
 #include "r_sky.h"
@@ -696,6 +697,11 @@ doom_boolean G_Responder(event_t* ev)
 //
 void G_Ticker(void)
 {
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+        return;
+#endif
+
     int         i;
     int         buf;
     ticcmd_t*   cmd;
@@ -1100,6 +1106,10 @@ void G_DoCompleted(void)
     int i;
 
     gameaction = ga_nothing;
+#ifdef DOOM_SCOREBOARD
+    if (usergame && !netgame && !demoplayback && !demorecording)
+        SB_OfferRecord(gameepisode, gamemap, gameskill, leveltime);
+#endif
 
     for (i = 0; i < MAXPLAYERS; i++)
         if (playeringame[i])

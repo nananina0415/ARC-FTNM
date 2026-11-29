@@ -28,6 +28,7 @@
 
 #include "doomdef.h"
 #include "dstrings.h"
+#include "m_scoreboard.h"
 #include "m_misc.h"
 #include "d_main.h"
 #include "i_system.h"
@@ -302,7 +303,6 @@ void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 void M_DrawEmptyCell(menu_t* menu, int item);
 void M_DrawSelCell(menu_t* menu, int item);
 void M_WriteText(int x, int y, const doom_char_t* string);
-int  M_StringWidth(const doom_char_t* string);
 int  M_StringHeight(const doom_char_t* string);
 void M_StartControlPanel(void);
 void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input);
@@ -1881,6 +1881,17 @@ doom_boolean M_Responder(event_t* ev)
         return false;
 
 
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+        return SB_NameKey(ch);
+
+    if (D_ShowingScoreboard() && (ch == KEY_LEFTARROW || ch == KEY_RIGHTARROW))
+    {
+        SB_CycleGroup(ch == KEY_LEFTARROW ? -1 : 1);
+        return true;
+    }
+#endif
+
     // Save Game string input
     if (saveStringEnter)
     {
@@ -2195,6 +2206,19 @@ void M_Drawer(void)
 
     inhelpscreens = false;
 
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+    {
+        inhelpscreens = true;
+#ifdef DOOM_USE_VGA_SIZE
+        V_ClearTextBoxes();
+#endif
+        doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+        SB_DrawName();
+        return;
+    }
+#endif
+
     // Horiz. & Vertically center string and print it.
     if (messageToPrint)
     {
@@ -2251,17 +2275,7 @@ void M_Drawer(void)
 
     // Darken background so the menu is more readable.
     if (doom_flags & DOOM_FLAG_MENU_DARKEN_BG)
-    {
-        extern byte* screens[5];
-        extern unsigned char screen_palette[256 * 3];
-        extern lighttable_t* colormaps;
-        for (int j = 0, len = SCREENWIDTH * SCREENHEIGHT; j < len; ++j)
-        {
-            byte color = screens[0][j];
-            color = colormaps[color + (20 * 256)];
-            screens[0][j] = color;
-        }
-    }
+        V_DarkenScreen(0);
 
     if (currentMenu->routine)
         currentMenu->routine();         // call Draw routine

@@ -728,6 +728,12 @@ DOOM_TEXT("사이버데몬의 쇠신발 소리가 쿵 하고 울린다.")
 #define QUITMSG_STILL_SPENDING DOOM_TEXT("아직 나가지 마! 네 돈을 쓰는 중이야!")
 #define QUITMSG_INTERNAL DOOM_TEXT("표시할 메시지가 없습니다.\n이 페이지는 비어 있습니다.")
 #define MENU_LANGUAGE DOOM_TEXT("언어")
+#define SCOREBOARD_TITLE DOOM_TEXT("스코어보드")
+#define SCOREBOARD_NAME DOOM_TEXT("이름")
+#define SCOREBOARD_TIME DOOM_TEXT("시간")
+#define SCOREBOARD_EMPTY DOOM_TEXT("아직 기록이 없습니다.")
+#define SCOREBOARD_NEW DOOM_TEXT("새 기록")
+#define SCOREBOARD_WRITE_FAILED DOOM_TEXT("기록을 저장할 수 없습니다.")
 
 #endif
 

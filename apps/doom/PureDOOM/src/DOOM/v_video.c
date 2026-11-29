@@ -39,6 +39,13 @@ byte* screens[5];
 
 int dirtybox[4];
 
+void V_DarkenScreen(int top)
+{
+    const byte* shades = colormaps + 20 * 256;
+    for (int i = top * SCREENWIDTH; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+        screens[0][i] = shades[screens[0][i]];
+}
+
 // Now where did these came from?
 byte gammatable[5][256] =
 {

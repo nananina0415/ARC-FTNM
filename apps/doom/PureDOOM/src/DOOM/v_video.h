@@ -45,6 +45,7 @@ extern int usegamma;
 
 // Allocates buffer screens, call before R_Init.
 void V_Init(void);
+void V_DarkenScreen(int top);
 
 void V_CopyRect(int srcx,
                 int srcy,

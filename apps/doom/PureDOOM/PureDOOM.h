@@ -292,6 +292,8 @@ DOOM_CONTROL(korean, PRESSKEY, "아무 키나 누르세요.")
 DOOM_CONTROL(korean, PRESSYN, "Y: 확인  N: 취소")
 DOOM_CONTROL(korean, DOSY, "Y: 종료  N: 취소")
 DOOM_CONTROL(korean, DOOM_TITLE_PROMPT, "메뉴를 열려면 Esc를 누르세요.")
+DOOM_CONTROL(korean, SCOREBOARD_OPEN_MENU, "좌우 방향키: 기록 보기   Esc: 메뉴")
+DOOM_CONTROL(korean, SCOREBOARD_NAME_KEYS, "Enter: 저장   Backspace: 지우기   Esc: 취소")
 DOOM_CONTROL(korean, DOOM_RETURN_TO_TITLE, "타이틀로 돌아가기")
 DOOM_CONTROL(korean, DOOM_CONTROLS_TITLE, "조작법")
 DOOM_CONTROL(korean, DOOM_CONTROL_MOVE, "전진 / 후진")
@@ -319,6 +321,8 @@ DOOM_CONTROL(french, DOOM_CONTROL_USE, "OUVRIR / ACTIVER")
 DOOM_CONTROL(french, DOOM_CONTROL_RUN, "COURIR")
 DOOM_CONTROL(french, DOOM_CONTROL_WEAPON, "ARME PRECEDENTE / SUIVANTE")
 DOOM_CONTROL(french, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(french, SCOREBOARD_OPEN_MENU, "GAUCHE/DROITE : RECORDS   ESC : MENU")
+DOOM_CONTROL(french, SCOREBOARD_NAME_KEYS, "ENTREE : SAUVER   RETOUR : EFFACER   ESC : ANNULER")
 DOOM_CONTROL(french, CONTROL_ROW_1, "SOURIS : VISER ET TIRER")
 DOOM_CONTROL(french, CONTROL_ROW_2, "1-7 : ARMES  TAB : CARTE")
 DOOM_CONTROL(french, CONTROL_ROW_3, "ESC : OUVRIR / FERMER LE MENU")
@@ -337,6 +341,8 @@ DOOM_CONTROL(english, DOOM_CONTROL_USE, "Open doors / use switches")
 DOOM_CONTROL(english, DOOM_CONTROL_RUN, "Run")
 DOOM_CONTROL(english, DOOM_CONTROL_WEAPON, "Previous / next weapon")
 DOOM_CONTROL(english, DOOM_TITLE_PROMPT, "")
+DOOM_CONTROL(english, SCOREBOARD_OPEN_MENU, "Left/Right: records   Esc: menu")
+DOOM_CONTROL(english, SCOREBOARD_NAME_KEYS, "Enter: save   Backspace: erase   Esc: cancel")
 DOOM_CONTROL(english, CONTROL_ROW_1, "Mouse: aim and fire")
 DOOM_CONTROL(english, CONTROL_ROW_2, "1-7: weapons  Tab: map")
 DOOM_CONTROL(english, CONTROL_ROW_3, "Esc: open / close menu")
@@ -409,6 +415,7 @@ typedef struct thinker_s
 //   DOOM_AUTOMAP_NO_FOLLOW 자동 지도 따라가기 모드를 쓰지 않는다(f 키 무시). 지도는 직접 이동한다.
 //   DOOM_WEAPON_CYCLE      이전/다음 무기 전환 키 key_prevweapon('['), key_nextweapon(']')를 쓴다.
 //                          갖고 있지 않거나 한 발 쏠 탄약이 없는 무기는 건너뛴다.
+//   DOOM_SCOREBOARD       타이틀과 자동 데모에 스코어보드를 표시하고 클리어 시간 기록을 저장한다.
 
 
 #define doom_abs(x) ((x) < 0 ? -(x) : (x))
@@ -455,6 +462,12 @@ int doom_toupper(int c);
 #define DOOM_LANGUAGE_DATA_H
 
 #define DOOM_LANGUAGE_COUNT 1
+
+#ifdef DOOM_SCOREBOARD
+#define DOOM_SCOREBOARD_TEXT(value) value,
+#else
+#define DOOM_SCOREBOARD_TEXT(value)
+#endif
 
 typedef enum
 {
@@ -758,6 +771,14 @@ typedef enum
     TXT_QUITMSG_VULGAR_DISMISSAL,
     TXT_QUITMSG_VULGAR_THREAT,
     TXT_SAVEDEAD,
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_EMPTY)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NAME)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NAME_KEYS)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_NEW)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_OPEN_MENU)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TIME)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_TITLE)
+    DOOM_SCOREBOARD_TEXT(TXT_SCOREBOARD_WRITE_FAILED)
     TXT_STSTR_BEHOLD,
     TXT_STSTR_BEHOLDX,
     TXT_STSTR_CHOPPERS,
@@ -1113,6 +1134,14 @@ typedef enum
     DOOM_TEXT("fuck you, pussy!\nget the fuck out!"), /* QUITMSG_VULGAR_DISMISSAL */ \
     DOOM_TEXT("you quit and i'll jizz\nin your cystholes!"), /* QUITMSG_VULGAR_THREAT */ \
     DOOM_TEXT("you can't save if you aren't playing!\n\n") DOOM_TEXT("press a key."), /* SAVEDEAD */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("No records yet.")) /* SCOREBOARD_EMPTY */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Name")) /* SCOREBOARD_NAME */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Enter: save   Backspace: erase   Esc: cancel")) /* SCOREBOARD_NAME_KEYS */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("New Record")) /* SCOREBOARD_NEW */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Left/Right: records   Esc: menu")) /* SCOREBOARD_OPEN_MENU */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Time")) /* SCOREBOARD_TIME */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Scoreboard")) /* SCOREBOARD_TITLE */ \
+    DOOM_SCOREBOARD_TEXT(DOOM_TEXT("Could not save the record.")) /* SCOREBOARD_WRITE_FAILED */ \
     DOOM_TEXT("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp"), /* STSTR_BEHOLD */ \
     DOOM_TEXT("Power-up Toggled"), /* STSTR_BEHOLDX */ \
     DOOM_TEXT("... doesn't suck - GM"), /* STSTR_CHOPPERS */ \
@@ -1631,6 +1660,9 @@ void D_PageTicker(void);
 void D_PageDrawer(void);
 void D_AdvanceDemo(void);
 void D_StartTitle(void);
+#ifdef DOOM_SCOREBOARD
+doom_boolean D_ShowingScoreboard(void);
+#endif
 
 
 #endif
@@ -3624,6 +3656,8 @@ void M_Ticker(void);
 // Called by main loop,
 // draws the menus directly into the screen buffer.
 void M_Drawer(void);
+void M_WriteText(int x, int y, const doom_char_t* string);
+int M_StringWidth(const doom_char_t* string);
 
 // Called by D_DoomMain,
 // loads the config file.
@@ -3665,6 +3699,7 @@ int M_ReadFile(char const* name, byte** buffer);
 void M_ScreenShot(void);
 void M_LoadDefaults(void);
 void M_SaveDefaults(void);
+extern char* defaultfile;
 int M_DrawText(int x, int y, doom_boolean direct, const doom_char_t* string);
 
 
@@ -3692,6 +3727,27 @@ void M_ClearRandom(void);
 #endif
 
 
+#ifndef M_SCOREBOARD_H
+#define M_SCOREBOARD_H
+
+#ifdef DOOM_SCOREBOARD
+
+//#include "DOOM.h"
+//#include "doomdef.h"
+
+void SB_Init(const char* config, char* const* wad_paths);
+void SB_OfferRecord(int episode, int map, skill_t skill, int ticks);
+doom_boolean SB_EnteringName(void);
+const doom_char_t* SB_Name(void);
+doom_boolean SB_NameKey(int key);
+void SB_DrawBoard(void);
+void SB_CycleGroup(int step);
+void SB_DrawName(void);
+void SB_DrawError(void);
+
+#endif
+
+#endif
 #ifndef __M_SWAP__
 #define __M_SWAP__
 
@@ -4965,6 +5021,7 @@ extern doom_boolean demorecording;
 
 // Quit after playing a demo from cmdline.
 extern doom_boolean singledemo;
+extern doom_boolean timingdemo;
 
 //?
 extern gamestate_t gamestate;
@@ -7086,6 +7143,7 @@ extern int usegamma;
 
 // Allocates buffer screens, call before R_Init.
 void V_Init(void);
+void V_DarkenScreen(int top);
 
 void V_CopyRect(int srcx,
                 int srcy,
@@ -9454,6 +9512,7 @@ weaponinfo_t weaponinfo[NUMWEAPONS] =
 //#include "doomdef.h"
 //#include "doomstat.h"
 //#include "dstrings.h"
+//#include "m_scoreboard.h"
 //#include "sounds.h"
 //#include "z_zone.h"
 //#include "w_wad.h"
@@ -9590,6 +9649,12 @@ void D_Display(void)
     int y;
     doom_boolean wipe;
     doom_boolean redrawsbar;
+#ifdef DOOM_SCOREBOARD
+    // 데모의 상태 표시줄과 테두리를 다시 그려 배경이 프레임마다 더 어두워지지 않게 한다.
+    const doom_boolean redraw_demo_background = demoplayback && !singledemo && !timingdemo;
+#else
+    const doom_boolean redraw_demo_background = false;
+#endif
 
     if (nodrawers)
         return; // for comparative timing / profiling
@@ -9597,7 +9662,7 @@ void D_Display(void)
 #ifdef DOOM_USE_VGA_SIZE
     V_ClearTextBoxes();
 #endif
-    redrawsbar = false;
+    redrawsbar = redraw_demo_background;
 
     // change the view size if needed
     if (setsizeneeded)
@@ -9672,7 +9737,7 @@ void D_Display(void)
     // see if the border needs to be updated to the screen
     if (gamestate == GS_LEVEL && !automapactive && scaledviewwidth != 320)
     {
-        if (menuactive || menuactivestate || !viewactivestate)
+        if (menuactive || menuactivestate || !viewactivestate || redraw_demo_background)
             borderdrawcount = 3;
         if (borderdrawcount)
         {
@@ -9698,6 +9763,11 @@ void D_Display(void)
                           y, 0, W_CacheLumpName("M_PAUSE", PU_CACHE));
     }
 
+
+#ifdef DOOM_SCOREBOARD
+    if (D_ShowingScoreboard())
+        SB_DrawBoard();
+#endif
 
     // menus go directly to the screen
     M_Drawer();          // menu is drawn even on top of everything
@@ -9822,13 +9892,21 @@ void D_PageTicker(void)
 }
 
 
+#ifdef DOOM_SCOREBOARD
+doom_boolean D_ShowingScoreboard(void)
+{
+    return !menuactive && !singledemo && !timingdemo &&
+           (demoplayback || (gamestate == GS_DEMOSCREEN && pagename));
+}
+#endif
+
 //
 // D_PageDrawer
 //
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#ifdef DOOM_USE_VGA_SIZE
+#if defined(DOOM_USE_VGA_SIZE) && !defined(DOOM_SCOREBOARD)
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
         const doom_char_t* text = D_Text(TXT_DOOM_TITLE_PROMPT);
@@ -9873,10 +9951,11 @@ void D_DoAdvanceDemo(void)
     switch (demosequence)
     {
         case 0:
-            if (gamemode == commercial)
-                pagetic = 35 * 11;
-            else
-                pagetic = 170;
+#ifdef DOOM_SCOREBOARD
+            pagetic = 35 * 11;
+#else
+            pagetic = gamemode == commercial ? 35 * 11 : 170;
+#endif
             gamestate = GS_DEMOSCREEN;
             pagename = "TITLEPIC";
             if (gamemode == commercial)
@@ -10541,6 +10620,9 @@ void D_DoomMain(void)
 
     doom_print("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles(wadfiles);
+#ifdef DOOM_SCOREBOARD
+    SB_Init(defaultfile, wadfiles);
+#endif
 
 
     // Check for -file in shareware
@@ -13161,6 +13243,11 @@ doom_boolean G_Responder(event_t* ev)
 //
 void G_Ticker(void)
 {
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+        return;
+#endif
+
     int         i;
     int         buf;
     ticcmd_t*   cmd;
@@ -13565,6 +13652,10 @@ void G_DoCompleted(void)
     int i;
 
     gameaction = ga_nothing;
+#ifdef DOOM_SCOREBOARD
+    if (usergame && !netgame && !demoplayback && !demorecording)
+        SB_OfferRecord(gameepisode, gamemap, gameskill, leveltime);
+#endif
 
     for (i = 0; i < MAXPLAYERS; i++)
         if (playeringame[i])
@@ -22043,7 +22134,6 @@ void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 void M_DrawEmptyCell(menu_t* menu, int item);
 void M_DrawSelCell(menu_t* menu, int item);
 void M_WriteText(int x, int y, const doom_char_t* string);
-int  M_StringWidth(const doom_char_t* string);
 int  M_StringHeight(const doom_char_t* string);
 void M_StartControlPanel(void);
 void M_StartMessage(const doom_char_t* string, void* routine, doom_boolean input);
@@ -23622,6 +23712,17 @@ doom_boolean M_Responder(event_t* ev)
         return false;
 
 
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+        return SB_NameKey(ch);
+
+    if (D_ShowingScoreboard() && (ch == KEY_LEFTARROW || ch == KEY_RIGHTARROW))
+    {
+        SB_CycleGroup(ch == KEY_LEFTARROW ? -1 : 1);
+        return true;
+    }
+#endif
+
     // Save Game string input
     if (saveStringEnter)
     {
@@ -23936,6 +24037,19 @@ void M_Drawer(void)
 
     inhelpscreens = false;
 
+#ifdef DOOM_SCOREBOARD
+    if (SB_EnteringName())
+    {
+        inhelpscreens = true;
+#ifdef DOOM_USE_VGA_SIZE
+        V_ClearTextBoxes();
+#endif
+        doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+        SB_DrawName();
+        return;
+    }
+#endif
+
     // Horiz. & Vertically center string and print it.
     if (messageToPrint)
     {
@@ -23992,17 +24106,7 @@ void M_Drawer(void)
 
     // Darken background so the menu is more readable.
     if (doom_flags & DOOM_FLAG_MENU_DARKEN_BG)
-    {
-        extern byte* screens[5];
-        extern unsigned char screen_palette[256 * 3];
-        extern lighttable_t* colormaps;
-        for (int j = 0, len = SCREENWIDTH * SCREENHEIGHT; j < len; ++j)
-        {
-            byte color = screens[0][j];
-            color = colormaps[color + (20 * 256)];
-            screens[0][j] = color;
-        }
-    }
+        V_DarkenScreen(0);
 
     if (currentMenu->routine)
         currentMenu->routine();         // call Draw routine
@@ -24694,6 +24798,392 @@ void M_ClearRandom(void)
 {
     rndindex = prndindex = 0;
 }
+#ifdef DOOM_SCOREBOARD
+
+//#include "m_scoreboard.h"
+//#include "doomdef.h"
+//#include "doomstat.h"
+//#include "dstrings.h"
+//#include "m_menu.h"
+//#include "v_text.h"
+//#include "v_video.h"
+
+enum
+{
+    SCOREBOARD_TOP = 75,
+    SCORE_LEVELS = 36,
+    SCORE_SKILLS = 5,
+    SCORE_GROUPS = SCORE_LEVELS * SCORE_SKILLS,
+    SCORE_ROWS = 5,
+    SCORE_NAME_CAPACITY = 13,
+    SCORE_HEADER_SIZE = 16,
+    SCORE_RECORD_SIZE = 4 + SCORE_NAME_CAPACITY,
+    SCORE_FILE_SIZE = SCORE_HEADER_SIZE + SCORE_GROUPS * SCORE_ROWS * SCORE_RECORD_SIZE
+};
+
+static unsigned char scoreboard[SCORE_FILE_SIZE];
+static unsigned char next_scoreboard[SCORE_FILE_SIZE];
+static char score_path[1060];
+static int score_path_suffix;
+static int score_bank = -1;
+static int displayed_group;
+static int pending_group;
+static int pending_rank;
+static int pending_ticks;
+static doom_char_t score_name[SCORE_NAME_CAPACITY];
+static int score_name_length;
+static doom_boolean entering_score_name;
+static doom_boolean score_write_failed;
+
+static unsigned int SB_ReadNumber(const unsigned char* bytes)
+{
+    return (unsigned int)bytes[0] | (unsigned int)bytes[1] << 8 |
+           (unsigned int)bytes[2] << 16 | (unsigned int)bytes[3] << 24;
+}
+
+static void SB_WriteNumber(unsigned char* bytes, unsigned int value)
+{
+    for (int i = 0; i < 4; ++i)
+        bytes[i] = (unsigned char)(value >> (8 * i));
+}
+
+static unsigned int SB_Checksum(const unsigned char* bytes)
+{
+    unsigned int hash = 2166136261U;
+    for (int i = 0; i < SCORE_FILE_SIZE; ++i)
+        if (i < 12 || i >= SCORE_HEADER_SIZE)
+            hash = (hash ^ bytes[i]) * 16777619U;
+    return hash;
+}
+
+static unsigned char* SB_Record(unsigned char* data, int group, int row)
+{
+    return data + SCORE_HEADER_SIZE + (group * SCORE_ROWS + row) * SCORE_RECORD_SIZE;
+}
+
+static unsigned int SB_HashWads(char* const* wad_paths)
+{
+    unsigned int hash = 2166136261U;
+
+    for (int i = 0; wad_paths[i]; ++i)
+    {
+        const char* name = wad_paths[i];
+        for (const char* cursor = name; *cursor; ++cursor)
+            if (*cursor == '/' || *cursor == '\\')
+                name = cursor + 1;
+
+        // WAD를 다른 폴더로 옮겨도 같은 기록 파일을 읽는다.
+        while (*name)
+            hash = (hash ^ (unsigned char)doom_toupper(*name++)) * 16777619U;
+        hash = (hash ^ '/') * 16777619U;
+    }
+    return hash;
+}
+
+void SB_Init(const char* config, char* const* wad_paths)
+{
+    static const char hex[] = "0123456789abcdef";
+    unsigned int wad_hash = SB_HashWads(wad_paths);
+    int length = doom_strlen(config);
+    entering_score_name = false;
+    score_write_failed = false;
+    score_bank = -1;
+    score_path_suffix = 0;
+    doom_memset(scoreboard, 0, sizeof(scoreboard));
+    doom_memcpy(scoreboard, "DSC1", 4);
+    displayed_group = sk_medium * SCORE_LEVELS;
+    SB_WriteNumber(scoreboard + 8, displayed_group);
+
+    if (length + sizeof(".00000000.scores0") > sizeof(score_path))
+        return;
+
+    doom_strcpy(score_path, config);
+    score_path[length++] = '.';
+    for (int shift = 28; shift >= 0; shift -= 4)
+        score_path[length++] = hex[(wad_hash >> shift) & 15];
+    doom_strcpy(score_path + length, ".scores0");
+    score_path_suffix = length + (int)sizeof(".scores0") - 2;
+
+    for (int bank = 0; bank < 2; ++bank)
+    {
+        score_path[score_path_suffix] = '0' + bank;
+        void* file = doom_open(score_path, "rb");
+        if (!file)
+            continue;
+        int size = doom_read(file, next_scoreboard, sizeof(next_scoreboard));
+        doom_close(file);
+        if (size != sizeof(next_scoreboard) ||
+            next_scoreboard[0] != 'D' || next_scoreboard[1] != 'S' ||
+            next_scoreboard[2] != 'C' || next_scoreboard[3] != '1' ||
+            SB_ReadNumber(next_scoreboard + 8) >= SCORE_GROUPS ||
+            SB_ReadNumber(next_scoreboard + 12) != SB_Checksum(next_scoreboard))
+            continue;
+
+        unsigned int delta = SB_ReadNumber(next_scoreboard + 4) -
+                             SB_ReadNumber(scoreboard + 4);
+        if (score_bank < 0 || (delta && delta < 0x80000000U))
+        {
+            doom_memcpy(scoreboard, next_scoreboard, sizeof(scoreboard));
+            score_bank = bank;
+        }
+    }
+    displayed_group = SB_ReadNumber(scoreboard + 8);
+}
+
+void SB_OfferRecord(int episode, int map, skill_t skill, int ticks)
+{
+    int level = gamemode == commercial ? map - 1 : (episode - 1) * 9 + map - 1;
+    if (!score_path_suffix || ticks <= 0 || (unsigned)skill >= SCORE_SKILLS ||
+        (unsigned)level >= SCORE_LEVELS)
+        return;
+
+    int group = skill * SCORE_LEVELS + level;
+    for (int rank = 0; rank < SCORE_ROWS; ++rank)
+    {
+        unsigned int saved_ticks = SB_ReadNumber(SB_Record(scoreboard, group, rank));
+        if (!saved_ticks || (unsigned int)ticks < saved_ticks)
+        {
+            pending_group = group;
+            pending_rank = rank;
+            pending_ticks = ticks;
+            entering_score_name = true;
+            score_name[0] = 0;
+            score_name_length = 0;
+            score_write_failed = false;
+            return;
+        }
+    }
+}
+
+doom_boolean SB_EnteringName(void)
+{
+    return entering_score_name;
+}
+
+const doom_char_t* SB_Name(void)
+{
+    return score_name;
+}
+
+static doom_boolean SB_CheckWrittenFile(void)
+{
+    unsigned char chunk[512];
+    void* file = doom_open(score_path, "rb");
+    if (!file)
+        return false;
+
+    for (int offset = 0; offset < SCORE_FILE_SIZE; offset += sizeof(chunk))
+    {
+        int count = SCORE_FILE_SIZE - offset;
+        if (count > sizeof(chunk))
+            count = sizeof(chunk);
+        if (doom_read(file, chunk, count) != count)
+        {
+            doom_close(file);
+            return false;
+        }
+        for (int i = 0; i < count; ++i)
+            if (chunk[i] != next_scoreboard[offset + i])
+            {
+                doom_close(file);
+                return false;
+            }
+    }
+    doom_close(file);
+    return true;
+}
+
+static doom_boolean SB_Save(void)
+{
+    doom_memcpy(next_scoreboard, scoreboard, sizeof(next_scoreboard));
+    for (int row = SCORE_ROWS - 1; row > pending_rank; --row)
+        doom_memcpy(SB_Record(next_scoreboard, pending_group, row),
+                    SB_Record(next_scoreboard, pending_group, row - 1), SCORE_RECORD_SIZE);
+
+    unsigned char* record = SB_Record(next_scoreboard, pending_group, pending_rank);
+    doom_memset(record, 0, SCORE_RECORD_SIZE);
+    SB_WriteNumber(record, pending_ticks);
+    for (int i = 0; i < score_name_length; ++i)
+        record[4 + i] = (unsigned char)score_name[i];
+    SB_WriteNumber(next_scoreboard + 4, SB_ReadNumber(scoreboard + 4) + 1);
+    SB_WriteNumber(next_scoreboard + 8, pending_group);
+    SB_WriteNumber(next_scoreboard + 12, SB_Checksum(next_scoreboard));
+
+    // 직전 기록 파일을 남겨 두어 전원 차단이나 쓰기 실패 후 다시 읽을 수 있다.
+    int bank = score_bank == 0 ? 1 : 0;
+    score_path[score_path_suffix] = '0' + bank;
+    void* file = doom_open(score_path, "wb");
+    if (!file)
+        return false;
+    int written = doom_write(file, next_scoreboard, sizeof(next_scoreboard));
+    doom_close(file);
+    if (written != sizeof(next_scoreboard) || !SB_CheckWrittenFile())
+        return false;
+
+    doom_memcpy(scoreboard, next_scoreboard, sizeof(scoreboard));
+    score_bank = bank;
+    displayed_group = pending_group;
+    return true;
+}
+
+doom_boolean SB_NameKey(int key)
+{
+    switch (key)
+    {
+        case KEY_ESCAPE:
+            entering_score_name = false;
+            break;
+        case KEY_BACKSPACE:
+            if (score_name_length)
+                score_name[--score_name_length] = 0;
+            score_write_failed = false;
+            break;
+        case KEY_ENTER:
+        {
+            const doom_char_t* text = score_name;
+            while (*text == ' ')
+                ++text;
+            if (*text)
+            {
+                score_write_failed = !SB_Save();
+                entering_score_name = score_write_failed;
+            }
+            break;
+        }
+        default:
+            if (key >= 'a' && key <= 'z')
+                key = doom_toupper(key);
+            if (score_name_length < SCORE_NAME_CAPACITY - 1 &&
+                ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') ||
+                 key == ' ' || key == '-' || key == '_'))
+            {
+                score_name[score_name_length++] = key;
+                score_name[score_name_length] = 0;
+                score_write_failed = false;
+            }
+            break;
+    }
+    return true;
+}
+
+static void SB_AppendNumber(doom_char_t* text, int size, int value)
+{
+    D_AppendAscii(text, size, doom_itoa(value, 10));
+}
+
+static void SB_FormatCategory(doom_char_t* text, int size, int group)
+{
+    static const doom_text_id_t skills[SCORE_SKILLS] = {
+        TXT_MENU_M_JKILL, TXT_MENU_M_ROUGH, TXT_MENU_M_HURT, TXT_MENU_M_ULTRA, TXT_MENU_M_NMARE
+    };
+    int level = group % SCORE_LEVELS;
+    if (gamemode == commercial)
+    {
+        D_CopyText(text, size, DOOM_TEXT("MAP"));
+        if (level < 9)
+            D_AppendText(text, size, DOOM_TEXT("0"));
+        SB_AppendNumber(text, size, level + 1);
+    }
+    else
+    {
+        D_CopyText(text, size, DOOM_TEXT("E"));
+        SB_AppendNumber(text, size, level / 9 + 1);
+        D_AppendText(text, size, DOOM_TEXT("M"));
+        SB_AppendNumber(text, size, level % 9 + 1);
+    }
+    D_AppendText(text, size, DOOM_TEXT(" / "));
+    D_AppendText(text, size, D_Text(skills[group / SCORE_LEVELS]));
+}
+
+static void SB_FormatTime(doom_char_t* text, int size, unsigned int ticks)
+{
+    int seconds = ticks / TICRATE;
+    int fractional = (ticks % TICRATE) * 100 / TICRATE;
+    D_CopyAscii(text, size, doom_itoa(seconds / 60, 10));
+    D_AppendText(text, size, seconds % 60 < 10 ? DOOM_TEXT(":0") : DOOM_TEXT(":"));
+    SB_AppendNumber(text, size, seconds % 60);
+    D_AppendText(text, size, fractional < 10 ? DOOM_TEXT(".0") : DOOM_TEXT("."));
+    SB_AppendNumber(text, size, fractional);
+}
+
+void SB_CycleGroup(int step)
+{
+    int group = displayed_group;
+    do
+    {
+        group = (group + step + SCORE_GROUPS) % SCORE_GROUPS;
+        if (SB_ReadNumber(SB_Record(scoreboard, group, 0)))
+        {
+            displayed_group = group;
+            return;
+        }
+    } while (group != displayed_group);
+}
+
+void SB_DrawBoard(void)
+{
+    doom_char_t line[64];
+    int group = displayed_group;
+
+    V_DarkenScreen(SCOREBOARD_TOP);
+    M_WriteText(36, 80, D_Text(TXT_SCOREBOARD_TITLE));
+    M_WriteText(36, 186, D_Text(TXT_SCOREBOARD_OPEN_MENU));
+
+    if (!SB_ReadNumber(SB_Record(scoreboard, group, 0)))
+    {
+        const doom_char_t* message = D_Text(TXT_SCOREBOARD_EMPTY);
+        M_WriteText((SCREENWIDTH - M_StringWidth(message)) / 2, 128, message);
+        return;
+    }
+
+    SB_FormatCategory(line, DOOM_TEXT_CAPACITY(line), group);
+    M_WriteText(36, 93, line);
+    M_WriteText(67, 107, D_Text(TXT_SCOREBOARD_NAME));
+    M_WriteText(224, 107, D_Text(TXT_SCOREBOARD_TIME));
+
+    for (int row = 0; row < SCORE_ROWS; ++row)
+    {
+        unsigned char* record = SB_Record(scoreboard, group, row);
+        unsigned int ticks = SB_ReadNumber(record);
+        if (!ticks)
+            break;
+        int y = 120 + row * 12;
+        D_CopyAscii(line, DOOM_TEXT_CAPACITY(line), doom_itoa(row + 1, 10));
+        M_WriteText(36, y, line);
+        D_CopyAscii(line, SCORE_NAME_CAPACITY, (const char*)record + 4);
+        M_WriteText(67, y, line);
+        SB_FormatTime(line, DOOM_TEXT_CAPACITY(line), ticks);
+        M_WriteText(224, y, line);
+    }
+}
+
+void SB_DrawName(void)
+{
+    doom_char_t title[64];
+    doom_char_t line[64];
+    SB_FormatTime(line, DOOM_TEXT_CAPACITY(line), pending_ticks);
+    D_CopyText(title, DOOM_TEXT_CAPACITY(title), D_Text(TXT_SCOREBOARD_NEW));
+    D_AppendText(title, DOOM_TEXT_CAPACITY(title), DOOM_TEXT("  "));
+    D_AppendText(title, DOOM_TEXT_CAPACITY(title), line);
+    M_WriteText(36, 30, title);
+
+    SB_FormatCategory(line, DOOM_TEXT_CAPACITY(line), pending_group);
+    M_WriteText(36, 49, line);
+    M_WriteText(36, 76, D_Text(TXT_SCOREBOARD_NAME));
+    D_CopyText(line, DOOM_TEXT_CAPACITY(line), score_name);
+    D_AppendText(line, DOOM_TEXT_CAPACITY(line), DOOM_TEXT("_"));
+    M_WriteText(36, 95, line);
+    M_WriteText(36, 130, D_Text(TXT_SCOREBOARD_NAME_KEYS));
+    SB_DrawError();
+}
+
+void SB_DrawError(void)
+{
+    if (score_write_failed)
+        M_WriteText(36, 188, D_Text(TXT_SCOREBOARD_WRITE_FAILED));
+}
+
+#endif
 #ifdef __BIG_ENDIAN__
 
 
@@ -104227,6 +104717,13 @@ void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned ch
 byte* screens[5];
 
 int dirtybox[4];
+
+void V_DarkenScreen(int top)
+{
+    const byte* shades = colormaps + 20 * 256;
+    for (int i = top * SCREENWIDTH; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+        screens[0][i] = shades[screens[0][i]];
+}
 
 // Now where did these came from?
 byte gammatable[5][256] =

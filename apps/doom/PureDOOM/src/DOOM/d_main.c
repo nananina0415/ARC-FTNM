@@ -43,6 +43,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "dstrings.h"
+#include "m_scoreboard.h"
 #include "sounds.h"
 #include "z_zone.h"
 #include "w_wad.h"
@@ -179,6 +180,12 @@ void D_Display(void)
     int y;
     doom_boolean wipe;
     doom_boolean redrawsbar;
+#ifdef DOOM_SCOREBOARD
+    // 데모의 상태 표시줄과 테두리를 다시 그려 배경이 프레임마다 더 어두워지지 않게 한다.
+    const doom_boolean redraw_demo_background = demoplayback && !singledemo && !timingdemo;
+#else
+    const doom_boolean redraw_demo_background = false;
+#endif
 
     if (nodrawers)
         return; // for comparative timing / profiling
@@ -186,7 +193,7 @@ void D_Display(void)
 #ifdef DOOM_USE_VGA_SIZE
     V_ClearTextBoxes();
 #endif
-    redrawsbar = false;
+    redrawsbar = redraw_demo_background;
 
     // change the view size if needed
     if (setsizeneeded)
@@ -261,7 +268,7 @@ void D_Display(void)
     // see if the border needs to be updated to the screen
     if (gamestate == GS_LEVEL && !automapactive && scaledviewwidth != 320)
     {
-        if (menuactive || menuactivestate || !viewactivestate)
+        if (menuactive || menuactivestate || !viewactivestate || redraw_demo_background)
             borderdrawcount = 3;
         if (borderdrawcount)
         {
@@ -287,6 +294,11 @@ void D_Display(void)
                           y, 0, W_CacheLumpName("M_PAUSE", PU_CACHE));
     }
 
+
+#ifdef DOOM_SCOREBOARD
+    if (D_ShowingScoreboard())
+        SB_DrawBoard();
+#endif
 
     // menus go directly to the screen
     M_Drawer();          // menu is drawn even on top of everything
@@ -411,13 +423,21 @@ void D_PageTicker(void)
 }
 
 
+#ifdef DOOM_SCOREBOARD
+doom_boolean D_ShowingScoreboard(void)
+{
+    return !menuactive && !singledemo && !timingdemo &&
+           (demoplayback || (gamestate == GS_DEMOSCREEN && pagename));
+}
+#endif
+
 //
 // D_PageDrawer
 //
 void D_PageDrawer(void)
 {
     V_DrawPatch(0, 0, 0, W_CacheLumpName(pagename, PU_CACHE));
-#ifdef DOOM_USE_VGA_SIZE
+#if defined(DOOM_USE_VGA_SIZE) && !defined(DOOM_SCOREBOARD)
     if (!menuactive && doom_strcmp(pagename, "TITLEPIC") == 0)
     {
         const doom_char_t* text = D_Text(TXT_DOOM_TITLE_PROMPT);
@@ -462,10 +482,11 @@ void D_DoAdvanceDemo(void)
     switch (demosequence)
     {
         case 0:
-            if (gamemode == commercial)
-                pagetic = 35 * 11;
-            else
-                pagetic = 170;
+#ifdef DOOM_SCOREBOARD
+            pagetic = 35 * 11;
+#else
+            pagetic = gamemode == commercial ? 35 * 11 : 170;
+#endif
             gamestate = GS_DEMOSCREEN;
             pagename = "TITLEPIC";
             if (gamemode == commercial)
@@ -1130,6 +1151,9 @@ void D_DoomMain(void)
 
     doom_print("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles(wadfiles);
+#ifdef DOOM_SCOREBOARD
+    SB_Init(defaultfile, wadfiles);
+#endif
 
 
     // Check for -file in shareware

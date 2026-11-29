@@ -47,6 +47,7 @@ int M_ReadFile(char const* name, byte** buffer);
 void M_ScreenShot(void);
 void M_LoadDefaults(void);
 void M_SaveDefaults(void);
+extern char* defaultfile;
 int M_DrawText(int x, int y, doom_boolean direct, const doom_char_t* string);
 
 

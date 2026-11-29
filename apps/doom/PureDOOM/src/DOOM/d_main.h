@@ -54,6 +54,9 @@ void D_PageTicker(void);
 void D_PageDrawer(void);
 void D_AdvanceDemo(void);
 void D_StartTitle(void);
+#ifdef DOOM_SCOREBOARD
+doom_boolean D_ShowingScoreboard(void);
+#endif
 
 
 #endif

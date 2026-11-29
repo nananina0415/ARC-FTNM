@@ -55,6 +55,12 @@ def expand(values, key, parent=()):
     return tokens
 
 
+def format_entry(key, value):
+    if key.startswith("SCOREBOARD_"):
+        return f"    DOOM_SCOREBOARD_TEXT({value})"
+    return f"    {value},"
+
+
 def generate_language_data(source_dir, control_path, languages):
     packs = {path.stem[2:]: path for path in sorted(source_dir.glob("l_*.h"))}
     if languages == "all":
@@ -75,10 +81,16 @@ def generate_language_data(source_dir, control_path, languages):
         "",
         f"#define DOOM_LANGUAGE_COUNT {len(selected)}",
         "",
+        "#ifdef DOOM_SCOREBOARD",
+        "#define DOOM_SCOREBOARD_TEXT(value) value,",
+        "#else",
+        "#define DOOM_SCOREBOARD_TEXT(value)",
+        "#endif",
+        "",
         "typedef enum",
         "{",
         "    TXT_NONE,",
-        *[f"    TXT_{key}," for key in keys],
+        *[format_entry(key, f"TXT_{key}") for key in keys],
         "    TXT_COUNT",
         "} doom_text_id_t;",
         "",
@@ -120,7 +132,7 @@ def generate_language_data(source_dir, control_path, languages):
             tokens = entries.get(key, ())
             needs_vga |= any(not token.isascii() or re.search(r"\\[uU][0-9A-Fa-f]", token) for token in tokens)
             value = " ".join(f"DOOM_TEXT({token})" for token in tokens) if tokens else "0"
-            rows.append(f"    {value}, /* {key} */")
+            rows.append(f"{format_entry(key, value)} /* {key} */")
         output.extend(row + (" \\" if n + 1 < len(rows) else "") for n, row in enumerate(rows))
         output.append("")
 

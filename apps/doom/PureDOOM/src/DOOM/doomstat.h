@@ -172,6 +172,7 @@ extern doom_boolean demorecording;
 
 // Quit after playing a demo from cmdline.
 extern doom_boolean singledemo;
+extern doom_boolean timingdemo;
 
 //?
 extern gamestate_t gamestate;
