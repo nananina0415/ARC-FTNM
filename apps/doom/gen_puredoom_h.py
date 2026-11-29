@@ -3,16 +3,20 @@
 # doom/ 디렉토리에서 실행. 출력 경로는 첫 번째 인자로 지정 (기본: src/PureDOOM.h).
 
 
+import argparse
 import glob
 import re
 import os
-import sys
 
 
 DOOM_SRC   = "PureDOOM/src/DOOM"
 OUR_SRC    = "src"               # 우리 수정본 우선 탐색 경로
 PATCH_FILE = "src/patch_puredoom.h"
-DOOM_OUT   = sys.argv[1] if len(sys.argv) > 1 else "src/PureDOOM.h"
+parser = argparse.ArgumentParser()
+parser.add_argument("output", nargs="?", default="src/PureDOOM.h")
+parser.add_argument("--panel", action="store_true")
+args = parser.parse_args()
+DOOM_OUT = args.output
 
 files = []
 code_files = []
@@ -23,10 +27,48 @@ final:str = ""
 def resolve(filename):
     """src/ 에 동명 파일이 있으면 그것을, 없으면 원본 경로를 반환."""
     override = os.path.join(OUR_SRC, os.path.basename(filename))
+    if os.path.basename(filename) == "l_controls.h" and not args.panel:
+        return filename
     if os.path.exists(override):
         print("Override: " + os.path.basename(filename))
         return override
     return filename
+
+
+def replace_once(source, old, new):
+    if source.count(old) != 1:
+        raise ValueError(f"PureDOOM 패치 위치를 찾을 수 없습니다: {old.strip()}")
+    return source.replace(old, new, 1)
+
+
+def patch_panel(source, name):
+    if name == "m_misc.c":
+        anchor = "default_t defaults[] =\n{\n"
+        return replace_once(
+            source, anchor,
+            "int doom_panel_stick_strafe;\n\n" + anchor +
+            '    {"panel_stick_strafe", &doom_panel_stick_strafe, 0},\n',
+        )
+    if name != "m_menu.c":
+        return source
+    with open(os.path.join(OUR_SRC, "patch_panel_menu.h"), encoding="utf-8") as file:
+        patch = file.read()
+    source = replace_once(source, "menuitem_t* OptionsMenu;", patch + "\nmenuitem_t* OptionsMenu;")
+    for suffix, menu in (
+        ("", "Full"), ("_no_mouse", "NoMouse"),
+        ("_no_sound", "NoSound"), ("_no_sound_no_mouse", "NoSoundNoMouse"),
+    ):
+        anchor = f"    messages{suffix},\n"
+        source = replace_once(source, anchor, f"    panel_stick{suffix},\n" + anchor)
+        anchor = f"menuitem_t OptionsMenu{menu}[] =\n{{\n"
+        source = replace_once(source, anchor, anchor + '    {2,"TXT_JSTK",M_PanelStick,0},\n')
+    anchor = "static void M_DrawMenuLabel(char* name, int x, int y)\n{\n"
+    return replace_once(source, anchor, anchor + """    if (doom_strcmp(name, "TXT_JSTK") == 0)
+    {
+        M_DrawPanelStick(x, y);
+        return;
+    }
+""")
 
 
 class File:
@@ -34,6 +76,8 @@ class File:
         filename = resolve(filename)
         with open(filename, "r", encoding="utf-8") as file:
             self.content = file.read()
+        if args.panel:
+            self.content = patch_panel(self.content, os.path.basename(filename))
 
         # 이 파일이 의존하는 헤더 목록 추출
         self.headers = re.findall(r'#include \"(\w+\.h)\"', self.content)

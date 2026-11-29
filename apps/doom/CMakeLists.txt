@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 project(mmix_doom C ASM)
 
 option(MMIX_SIM "mmixware 시뮬레이터용 빌드" OFF)
+option(DOOM_LANGUAGE_KOREAN "둠을 한국어로 표시" OFF)
 
 add_custom_target(notice_doom ALL
     COMMAND python3
@@ -40,12 +41,14 @@ if(NOT MMIX_SIM)
     target_link_libraries(doom PRIVATE nnix_kernel)
 endif()
 
-# gen_puredoom_h.py로 PureDOOM.h 재생성: m_swap.h 직후에 src/patch_puredoom.h 삽입
-# (PureDOOM 서브모듈을 수정하지 않고 MMIX 64비트 엔디언 버그를 우회)
+# MMIX 엔디언 패치와 FPGA 패널 패치가 적용된 단일 헤더를 생성한다.
 # 출력은 빌드 디렉토리에 생성 — 서브모듈 안에 쓰지 않음
 set(PUREDOOM_H_OUT ${CMAKE_CURRENT_BINARY_DIR}/PureDOOM.h)
+if(NOT MMIX_SIM)
+    set(DOOM_PANEL_ARG --panel)
+endif()
 add_custom_target(puredoom_header
-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/gen_puredoom_h.py ${PUREDOOM_H_OUT}
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/gen_puredoom_h.py ${PUREDOOM_H_OUT} ${DOOM_PANEL_ARG}
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     BYPRODUCTS ${PUREDOOM_H_OUT}
     COMMENT "PureDOOM.h 재생성 (MMIX 엔디언 패치 포함)"
@@ -61,6 +64,7 @@ target_include_directories(doom PRIVATE
 
 target_compile_definitions(doom PRIVATE
     $<$<BOOL:${MMIX_SIM}>:MMIX_SIM>
+    $<$<BOOL:${DOOM_LANGUAGE_KOREAN}>:DOOM_LANGUAGE_KOREAN>
     __BIG_ENDIAN__          # MMIX는 빅엔디언; patch_puredoom.h의 #ifdef 가드에 사용
     # PureDOOM 선택 기능 (PureDOOM/src/DOOM/doom_config.h 설명). 정의하지 않으면 원본 동작.
     DOOM_AUTOMAP_NO_FOLLOW  # 자동 지도 따라가기를 쓰지 않고 직접 이동만
