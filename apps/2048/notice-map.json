@@ -1,0 +1,25 @@
+{
+  "unit": "2048",
+  "components": [
+    {
+      "name": "2048.c",
+      "copyright": "Copyright (c) 2024 Maurits van der Schee",
+      "license": "MIT",
+      "license_file": "apps/2048/LICENSE-2048",
+      "source": "https://github.com/mevdschee/2048.c"
+    },
+    {
+      "name": "Unifont 17.0.05",
+      "copyright": "Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.",
+      "license": "SIL-OFL-1.1",
+      "license_file": "apps/doom/PureDOOM/licenses/Unifont-OFL.txt",
+      "source": "https://unifoundry.com/unifont/"
+    },
+    {
+      "name": "FatFs",
+      "copyright": "Copyright (C) ChaN, all rights reserved.",
+      "license": "BSD-1",
+      "source": "http://elm-chan.org/fsw/ff/"
+    }
+  ]
+}
