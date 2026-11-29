@@ -11,7 +11,14 @@ apps/doom/
 │   ├── main.c             — FPGA 빌드 진입점 (HAL 콜백 구현)
 │   ├── test_on_sim.c      — mmixware 시뮬레이터 빌드 진입점
 │   ├── test_stdio.c       — libc stdio 동작 검증용 독립 테스트
+│   ├── panel_input.h      — Windows·FPGA 공용 조이스틱 입력 매핑
+│   ├── sdl_panel_input.h  — Windows SDL의 HID 조이스틱 연결
+│   ├── panel_textentry.h  — 이름 입력용 화면 자판과 언어별 자판 선택
+│   ├── panel_hangul.h     — 한글 자판의 자모 조합
+│   ├── control_text.h     — 패널 조작 안내와 확인·취소 문구
+│   ├── patch_panel_menu.h — 패널의 스틱 좌우 설정
 │   └── patch_puredoom.h   — MMIX 빅엔디언 버그 패치 (m_swap.h 직후 삽입)
+├── desktop/               — Windows 조이스틱 포트의 CMake 진입점
 ├── PureDOOM/              — PureDOOM-NoFloat 포크 (Git subtree, GPL v2)
 │   └── thirdparty/SDL/    — 데스크톱 예제용 SDL3 (Git 서브모듈)
 ├── PureDOOM_kr.md         — 원본 PureDOOM 리드미 한국어 번역
@@ -20,6 +27,7 @@ apps/doom/
 │   └── freedoom2.wad      — Phase 2 (Doom 2 호환, 32레벨)
 ├── check-fp.sh            — MMIX 바이너리에서 부동소수점 명령어 검출
 ├── gen_puredoom_h.py      — PureDOOM.h 재생성 스크립트 (패치 삽입)
+├── run.py                 — Windows 조이스틱 포트 빌드 및 실행
 ├── notice-map.json        — 라이선스 고지 매핑
 ├── LICENSE                — GPL v2
 └── CMakeLists.txt
@@ -65,9 +73,7 @@ git submodule update --init -- apps/doom/PureDOOM/thirdparty/SDL
 
 ### PureDOOM.h 재생성
 
-`gen_puredoom_h.py`는 PureDOOM 포크 소스(`PureDOOM/src/DOOM`)를 단일 헤더로 합치면서  
-`m_swap.h` 직후에 `src/patch_puredoom.h`를 삽입한다. `src/`에 원본과 같은 이름의 파일이 있으면 그 파일을 대신 쓴다(지금은 없다).  
-CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생성된다(커밋된 `PureDOOM/PureDOOM.h`는 건드리지 않음).
+`gen_puredoom_h.py`는 PureDOOM 포크 소스(`PureDOOM/src/DOOM`)를 단일 헤더로 합치고 `m_swap.h` 직후에 `src/patch_puredoom.h`를 붙인다. Windows·FPGA 빌드는 `--panel`을 전달해 패널 조작 안내, 스틱 설정, 화면 자판을 포함한다. CMake는 생성한 헤더를 각 빌드 디렉터리에 둔다.
 
 ### PureDOOM 포크 수정 사항
 
@@ -91,6 +97,7 @@ CMake 빌드 시 자동으로 실행되며, 출력은 빌드 디렉토리에 생
   | `DOOM_AUTOMAP_PAUSE` | 자동 지도가 열려 있는 동안 게임 진행 멈춤 (싱글플레이) |
   | `DOOM_AUTOMAP_NO_FOLLOW` | 자동 지도 따라가기 없음, 직접 이동만 |
   | `DOOM_WEAPON_CYCLE` | 이전/다음 무기 전환 키 (`[` / `]`), 탄약 없는 무기는 건너뜀 |
+  | `DOOM_SCOREBOARD` | 타이틀과 자동 데모의 맵별 점수 순위표 |
 
 ## MMIX 포팅 핵심
 
@@ -134,6 +141,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 |---|---|
 | `getenv` | `HOME` → `"."` 고정 (doomrc 미존재 시 I_Error 방지) |
 | `gettime` | 커널의 `sys_gettime()` → `timer_get()`이 FPGA 타이머(블록 34)의 부팅 이후 경과 시간을 돌려준다 |
+| `print` | 초기화 중 출력은 SD 카드 루트의 `doom.log`에 저장한다 |
 | 파일 I/O | `DOOM_IMPLEMENT_FILE_IO`: libc → 커널 `sys_f*()` → FatFs + SD 카드 SPI |
 | malloc | `DOOM_IMPLEMENT_MALLOC`: 커널 힙 할당기 (`kernel/mem.c`) |
 
@@ -154,7 +162,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 |---|---|---|---|---|---|---|---|---|---|---|
 | 버튼 | a | b | c | d | w | x | y | z | p | m |
 
-`src/main.c`는 화면 상태(게임 / 자동 지도 / 메뉴)에 따라 버튼을 다른 키로 보낸다.
+`panel_input.h`는 화면 상태에 따라 버튼을 다른 키로 보낸다. FPGA의 `src/main.c`와 Windows의 `sdl_panel_input.h`에서 같은 매핑을 사용한다.
 
 | 입력 | 게임 | 자동 지도 (게임 멈춤) | 메뉴 |
 |---|---|---|---|
@@ -166,8 +174,10 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 | `W` | 상호작용 | 격자 | |
 | `X` | 누르고 있는 동안 스틱 좌우 동작 전환 | 위치 표시 | |
 | `Y` / `Z` | 이전·다음 무기 | `Y`: 표시 지우기 | |
-| `M` | 지도 열기 | 지도 닫기 | |
-| `P` | 메뉴 열기 | 메뉴 열기 | 메뉴 닫기·취소 |
+| `M` | 지도 열기 | 지도 닫기 | 메뉴 닫기 |
+| `P` | 메뉴 열기 | 메뉴 열기 | 정지 메뉴 닫기·취소 |
+
+타이틀에서는 `M` 또는 `A`로 메뉴를 열고, 최상위 메뉴에서 `B` 또는 `M`으로 닫는다. 하위 메뉴에서 `B`를 누르면 한 단계 뒤로 간다. 메뉴 하단에는 **A: 확인  B: 취소**를 표시한다.
 
 설정의 **스틱 좌우 동작**에서 회전과 좌우 이동 중 하나를 고른다. 기본값은 회전이고, `X`를 누른 동안에는 좌우 이동한다. 좌우 이동으로 설정하면 `X`를 누른 동안 회전한다. 선택은 둠 설정 파일의 `panel_stick_strafe`에 저장되며, **조작법** 화면에 현재 설정이 표시된다.
 
@@ -175,6 +185,14 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 - 화면 상태가 바뀌는 순간 눌려 있던 입력은 뗄 때까지 무시한다. 예를 들어 발사 버튼을 누른 채 메뉴를 열어도 메뉴 항목이 선택되지 않는다.
 - 패널을 읽지 못하면 눌려 있던 키를 모두 뗀다.
 - 단축키(F1~F11)와 숫자키 무기 선택은 패널에 매핑하지 않는다.
+
+### 스코어보드와 이름 입력
+
+타이틀과 자동 데모의 스코어보드에서 스틱 좌우로 맵을 고르고, 상하로 순위를 스크롤한다. 맵별 상위 10개 기록의 이름, 난이도, 시간, 점수를 표시한다. 점수 계산과 파일 규칙은 [PureDOOM 스코어보드](PureDOOM/README.md#스코어보드)를 참고한다.
+
+기록에 이름을 붙이거나 세이브 슬롯에 이름을 입력할 때 화면 자판을 사용한다. 스틱으로 글자를 고르고 `A`로 입력하고 `B`로 지운다. `W`는 완료, `X`는 취소다. 한글 자판에서는 **ABC**와 **한글** 칸으로 자판을 오간다.
+
+화면 자판은 설정에서 선택한 언어의 자판을 사용한다. 전용 자판이 없는 언어에서는 영어 자판을 사용하며, 영어 자판은 표시 언어 목록과 별개로 모든 포트 빌드에 포함된다. 현재 제공되는 자판은 한국어와 영어다.
 
 ### Windows에서 조이스틱 포트 실행
 
@@ -187,20 +205,21 @@ cmake --build build/doom-desktop
 
 빌드한 `pd_sdl_example.exe`에 `-iwad <WAD 경로>`를 넘겨 실행한다. FPGA 빌드도 같은 `DOOM_LANGUAGES` 옵션을 쓴다. 목록의 첫 언어가 기본 언어이며, `all`은 등록된 모든 언어를 포함한다. 두 언어 이상 포함하면 **설정 → 언어**에서 바꿀 수 있다.
 
-`python apps/doom/run.py --languages all`로도 언어 목록을 지정해 Windows 포트를 빌드하고 실행할 수 있다.
+`python apps/doom/run.py`는 기본 언어 목록 `korean,english`로 포트를 빌드하고 Freedoom Phase 1을 실행한다. `--languages all`로 포함할 언어를 지정할 수 있다. 이 스크립트의 실행 작업 디렉터리는 저장소의 상위 폴더이며, 점수 파일도 그곳에 저장된다.
 
 ## WAD 파일
 
 ### IWAD 선택
 
-nnix-os가 doom을 실행할 때 *.link.app 텍스트파일을 통해 `-iwad` 인자로 WAD 파일을 지정할 수 있다.
+SD 카드 루트에 `doom.engine`과 사용할 WAD, `.link.app` 런처를 둔다. 런처는 아래 내용을 한 줄로 담은 텍스트 파일이며, nnix-os 메뉴에서 해당 WAD를 선택할 수 있다.
 
-```
-# DOOM.link.app 
-doom.engine -iwad freedoom1.wad
-```
+| 런처 파일 | 내용 |
+|---|---|
+| `DOOM.link.app` | `doom.engine -iwad doom1.wad` |
+| `FREEDOOM.link.app` | `doom.engine -iwad freedoom1.wad` |
+| `FREEDOOM2.link.app` | `doom.engine -iwad freedoom2.wad` |
 
-SD 카드에 여러 *.link.app를 두어 엔진을 공유하면서 사용할 버전을 선택할 수 있다.
+현재 소스로 빌드한 FPGA 포트에서 이 런처로 실행하면 점수 파일도 SD 카드 루트에 저장된다. Freedoom Phase 2는 `doom-1.10-e788cdd7.points0`과 `doom-1.10-e788cdd7.points1`을 사용한다.
 
 ### 지원 WAD
 

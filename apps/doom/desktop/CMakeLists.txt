@@ -24,7 +24,7 @@ add_custom_command(
     DEPENDS ${PUREDOOM_SOURCES} "${LANGUAGE_SELECTION}" "${DOOM_PORT_DIR}/gen_puredoom_h.py"
         "${PUREDOOM_DIR}/tools/gen_languages.py"
         "${DOOM_PORT_DIR}/src/control_text.h" "${DOOM_PORT_DIR}/src/patch_panel_menu.h"
-        "${DOOM_PORT_DIR}/src/panel_textentry.h"
+        "${DOOM_PORT_DIR}/src/panel_hangul.h" "${DOOM_PORT_DIR}/src/panel_textentry.h"
         "${DOOM_PORT_DIR}/src/patch_puredoom.h"
     VERBATIM
 )

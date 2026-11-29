@@ -59,9 +59,10 @@ def patch_panel(source, name):
         return source
     with open(os.path.join(OUR_SRC, "patch_panel_menu.h"), encoding="utf-8") as file:
         patch = file.read()
+    hangul = Path(OUR_SRC, "panel_hangul.h").read_text(encoding="utf-8")
     textentry = Path(OUR_SRC, "panel_textentry.h").read_text(encoding="utf-8")
     source = replace_once(source, "menuitem_t* OptionsMenu;",
-                          patch + "\n#ifdef DOOM_USE_VGA_SIZE\n" + textentry +
+                          patch + "\n#ifdef DOOM_USE_VGA_SIZE\n" + hangul + "\n" + textentry +
                           "#endif\n\nmenuitem_t* OptionsMenu;")
     for suffix, menu in (
         ("", "Full"), ("_no_mouse", "NoMouse"),
@@ -87,7 +88,7 @@ def patch_panel(source, name):
     source = replace_once(source, anchor, """    if (saveStringEnter)
     {
 #ifdef DOOM_USE_VGA_SIZE
-        ch = PanelTextEntry_Key(ch, savegamestrings[saveSlot]);
+        ch = PanelTextEntry_Key(ch, savegamestrings[saveSlot], SAVESTRINGSIZE, M_SetSaveName);
         if (!ch)
             return true;
 #endif
@@ -96,12 +97,44 @@ def patch_panel(source, name):
                           """    if (SB_EnteringName())
     {
 #ifdef DOOM_USE_VGA_SIZE
-        ch = PanelTextEntry_Key(ch, SB_Name());
+        ch = PanelTextEntry_Key(ch, SB_Name(), SCORE_NAME_CAPACITY, SB_SetName);
         if (!ch)
             return true;
 #endif
         return SB_NameKey(ch);
     }""")
+    source = replace_once(source, "    ch = -1;\n", """#ifdef DOOM_SCOREBOARD
+    if (D_ShowingScoreboard())
+    {
+        if (ev->type == ev_keydown)
+        {
+            if (ev->data1 == DOOM_KEY_M || ev->data1 == DOOM_KEY_A)
+            {
+                M_StartControlPanel();
+                S_StartSound(0, sfx_swtchn);
+            }
+            else
+                SB_BoardKey(ev->data1);
+        }
+        return true;
+    }
+#endif
+
+    ch = -1;
+""")
+    source = replace_once(source, "\n    if (D_ShowingScoreboard() && SB_BoardKey(ch))\n        return true;\n", "")
+    anchor = "    // Keys usable within menu\n"
+    source = replace_once(source, anchor, """    if (ch == DOOM_KEY_M ||
+        (currentMenu == &MainDef && MainDef.menuitems == TitleMenu &&
+         (ch == KEY_BACKSPACE || ch == DOOM_KEY_B)))
+        ch = KEY_ESCAPE;
+
+""" + anchor)
+    anchor = "    // DRAW SKULL\n"
+    source = replace_once(source, anchor, """    const doom_char_t* menu_hint = D_Text(TXT_CONTROL_ROW_22);
+    M_WriteText((SCREENWIDTH - M_StringWidth(menu_hint)) / 2, SCREENHEIGHT - 13, menu_hint);
+
+""" + anchor)
     source = replace_once(source, "        SB_DrawName();\n", """#ifdef DOOM_USE_VGA_SIZE
         PanelTextEntry_Draw(SB_Name(), D_Text(TXT_SCOREBOARD_NEW));
         SB_DrawError();

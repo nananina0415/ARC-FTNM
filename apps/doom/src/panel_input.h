@@ -69,7 +69,8 @@ static void Panel_Update(uint32_t input, const unsigned char* keyboard)
     input &= ~ignored;
 
     unsigned char wanted[256] = {0};
-    if (mode != NAME_ENTRY)
+    if (mode != NAME_ENTRY && mode != BOARD &&
+        (mode != MENU || MainDef.menuitems != TitleMenu))
         Panel_WantKey(wanted, input, PANEL_P, DOOM_KEY_ESCAPE);
     if (mode == PROMPT)
     {
@@ -112,6 +113,11 @@ static void Panel_Update(uint32_t input, const unsigned char* keyboard)
         {
             Panel_WantKey(wanted, input, PANEL_A, DOOM_KEY_ENTER);
             Panel_WantKey(wanted, input, PANEL_B, DOOM_KEY_BACKSPACE);
+            Panel_WantKey(wanted, input, PANEL_M, DOOM_KEY_M);
+        }
+        else if (mode == BOARD)
+        {
+            Panel_WantKey(wanted, input, PANEL_M | PANEL_A, DOOM_KEY_M);
         }
         else if (mode == NAME_ENTRY)
         {

@@ -1,4 +1,3 @@
-#define DOOM_IMPLEMENT_PRINT
 #define DOOM_IMPLEMENT_MALLOC
 #define DOOM_IMPLEMENT_FILE_IO
 #define DOOM_IMPLEMENT_EXIT
@@ -21,6 +20,26 @@
 static char* cb_getenv(const char* var) {
     if (var[0]=='H'&&var[1]=='O'&&var[2]=='M'&&var[3]=='E'&&var[4]=='\0') return ".";
     return (void*)0;
+}
+
+/* print: 시작 과정(doom_init) 동안의 출력만 SD의 DOOM.LOG에 남기고, 그 뒤 출력은 버린다.
+ * 폴트로 멈춰도 그때까지의 내용이 남도록 줄마다 열고 덧붙여 쓴 뒤 닫는다. */
+#define DOOM_LOG "doom.log"
+static int log_open = 0;  // 1: 시작 과정 중. DOOM.LOG에 기록한다
+
+static void cb_print(const char* str) {
+    if (!log_open) return;
+    long h = sys_fopen(2 /* a */, DOOM_LOG);
+    if (h < 0) return;
+    sys_fwrite((int)h, str, (long)strlen(str));
+    sys_fclose((int)h);
+}
+
+static void log_start(void) {
+    long h = sys_fopen(1 /* w */, DOOM_LOG);  // 이전 실행의 기록을 지운다
+    if (h < 0) return;
+    sys_fclose((int)h);
+    log_open = 1;
 }
 
 /* gettime: 커널이 FPGA 타이머(블록 34)의 부팅 이후 경과 시간을 돌려준다. */
@@ -70,14 +89,17 @@ static void doom_input(void)
 
 int main(int argc, char** argv)
 {
+    doom_set_print(cb_print);
     doom_set_getenv(cb_getenv);
     doom_set_gettime(cb_gettime);
+    log_start();
 
     doom_set_default_int("key_strafeleft",  DOOM_KEY_A);
     doom_set_default_int("key_straferight", DOOM_KEY_D);
     doom_set_default_int("mouse_move",      0);
 
     doom_init(argc, argv, DOOM_FLAG_HIDE_MOUSE_OPTIONS);
+    log_open = 0;  // 시작 과정이 끝났다. 이후 출력은 버린다
 
     /* 음악 악기: WAD의 GENMIDI lump(OPL 악기 정의)를 커널 MIDI 신디사이저에 넘긴다 */
     int genmidi = W_CheckNumForName("GENMIDI");
