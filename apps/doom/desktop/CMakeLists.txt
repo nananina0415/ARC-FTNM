@@ -24,6 +24,7 @@ add_custom_command(
     DEPENDS ${PUREDOOM_SOURCES} "${LANGUAGE_SELECTION}" "${DOOM_PORT_DIR}/gen_puredoom_h.py"
         "${PUREDOOM_DIR}/tools/gen_languages.py"
         "${DOOM_PORT_DIR}/src/control_text.h" "${DOOM_PORT_DIR}/src/patch_panel_menu.h"
+        "${DOOM_PORT_DIR}/src/panel_textentry.h"
         "${DOOM_PORT_DIR}/src/patch_puredoom.h"
     VERBATIM
 )
@@ -34,5 +35,5 @@ target_include_directories(pd_sdl_example BEFORE PRIVATE
 )
 target_compile_definitions(pd_sdl_example PRIVATE
     DOOM_SDL_INPUT_HEADER="sdl_panel_input.h"
-    DOOM_USE_VGA_SIZE DOOM_WEAPON_CYCLE DOOM_AUTOMAP_NO_FOLLOW DOOM_AUTOMAP_PAUSE
+    DOOM_USE_VGA_SIZE DOOM_WEAPON_CYCLE DOOM_AUTOMAP_NO_FOLLOW DOOM_AUTOMAP_PAUSE DOOM_SCOREBOARD
 )

@@ -46,14 +46,21 @@ static void Panel_WantKey(unsigned char* wanted, uint32_t input, uint32_t mask, 
 
 static void Panel_Update(uint32_t input, const unsigned char* keyboard)
 {
-    enum { GAME, MAP, MENU, PROMPT };
+    enum { GAME, MAP, MENU, PROMPT, BOARD, NAME_ENTRY };
     static int previous_mode = GAME;
     static uint32_t previous_input, ignored;
-    int mode = messageToPrint ? PROMPT : menuactive ? MENU : automapactive ? MAP : GAME;
+    int mode = (SB_EnteringName() || saveStringEnter) ? NAME_ENTRY :
+               messageToPrint ? PROMPT :
+               menuactive ? MENU : D_ShowingScoreboard() ? BOARD :
+               automapactive ? MAP : GAME;
 
     // 화면이 바뀌면 이미 눌린 입력은 뗄 때까지 새 화면에서 처리하지 않는다.
     if (previous_mode != mode)
     {
+#ifdef DOOM_USE_VGA_SIZE
+        if (mode == NAME_ENTRY && SB_EnteringName())
+            PanelTextEntry_Begin();
+#endif
         ignored |= previous_input;
         previous_mode = mode;
     }
@@ -100,7 +107,7 @@ static void Panel_Update(uint32_t input, const unsigned char* keyboard)
             Panel_WantKey(wanted, input, PANEL_Y, DOOM_KEY_C);
             Panel_WantKey(wanted, input, PANEL_M, DOOM_KEY_TAB);
         }
-        else
+        else if (mode == MENU || mode == NAME_ENTRY)
         {
             Panel_WantKey(wanted, input, PANEL_A, DOOM_KEY_ENTER);
             Panel_WantKey(wanted, input, PANEL_B, DOOM_KEY_BACKSPACE);

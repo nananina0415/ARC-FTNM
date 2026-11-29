@@ -68,6 +68,7 @@ target_compile_definitions(doom PRIVATE
     # PureDOOM 선택 기능 (PureDOOM/src/DOOM/doom_config.h 설명). 정의하지 않으면 원본 동작.
     DOOM_AUTOMAP_NO_FOLLOW  # 자동 지도 따라가기를 쓰지 않고 직접 이동만
     DOOM_WEAPON_CYCLE       # 이전/다음 무기 전환 키 ([ / ])
+    DOOM_SCOREBOARD
     DOOM_AUTOMAP_PAUSE      # 자동 지도가 열린 동안 게임 진행 멈춤
     DOOM_USE_VGA_SIZE       # 640×480 프레임버퍼 (HDMI 출력 크기)
     DOOM_DOUBLE_BUFFER      # HDMI가 직전 프레임을 읽는 동안 다른 버퍼에 그림

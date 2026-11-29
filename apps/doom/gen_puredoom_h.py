@@ -59,7 +59,10 @@ def patch_panel(source, name):
         return source
     with open(os.path.join(OUR_SRC, "patch_panel_menu.h"), encoding="utf-8") as file:
         patch = file.read()
-    source = replace_once(source, "menuitem_t* OptionsMenu;", patch + "\nmenuitem_t* OptionsMenu;")
+    textentry = Path(OUR_SRC, "panel_textentry.h").read_text(encoding="utf-8")
+    source = replace_once(source, "menuitem_t* OptionsMenu;",
+                          patch + "\n#ifdef DOOM_USE_VGA_SIZE\n" + textentry +
+                          "#endif\n\nmenuitem_t* OptionsMenu;")
     for suffix, menu in (
         ("", "Full"), ("_no_mouse", "NoMouse"),
         ("_no_sound", "NoSound"), ("_no_sound_no_mouse", "NoSoundNoMouse"),
@@ -69,11 +72,55 @@ def patch_panel(source, name):
         anchor = f"menuitem_t OptionsMenu{menu}[] =\n{{\n"
         source = replace_once(source, anchor, anchor + '    {2,"TXT_JSTK",M_PanelStick,0},\n')
     anchor = "static void M_DrawMenuLabel(char* name, int x, int y)\n{\n"
-    return replace_once(source, anchor, anchor + """    if (doom_strcmp(name, "TXT_JSTK") == 0)
+    source = replace_once(source, anchor, anchor + """    if (doom_strcmp(name, "TXT_JSTK") == 0)
     {
         M_DrawPanelStick(x, y);
         return;
     }
+""")
+    anchor = "    saveCharIndex = (int)D_TextUnits(savegamestrings[choice]);\n"
+    source = replace_once(source, anchor, anchor + """#ifdef DOOM_USE_VGA_SIZE
+    PanelTextEntry_Begin();
+#endif
+""")
+    anchor = "    if (saveStringEnter)\n    {\n        switch (ch)"
+    source = replace_once(source, anchor, """    if (saveStringEnter)
+    {
+#ifdef DOOM_USE_VGA_SIZE
+        ch = PanelTextEntry_Key(ch, savegamestrings[saveSlot]);
+        if (!ch)
+            return true;
+#endif
+        switch (ch)""")
+    source = replace_once(source, "    if (SB_EnteringName())\n        return SB_NameKey(ch);",
+                          """    if (SB_EnteringName())
+    {
+#ifdef DOOM_USE_VGA_SIZE
+        ch = PanelTextEntry_Key(ch, SB_Name());
+        if (!ch)
+            return true;
+#endif
+        return SB_NameKey(ch);
+    }""")
+    source = replace_once(source, "        SB_DrawName();\n", """#ifdef DOOM_USE_VGA_SIZE
+        PanelTextEntry_Draw(SB_Name(), D_Text(TXT_SCOREBOARD_NEW));
+        SB_DrawError();
+#else
+        SB_DrawName();
+#endif
+""")
+    anchor = "    inhelpscreens = false;\n"
+    return replace_once(source, anchor, anchor + """
+#ifdef DOOM_USE_VGA_SIZE
+    if (menuactive && saveStringEnter)
+    {
+        inhelpscreens = true;
+        V_ClearTextBoxes();
+        doom_memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+        PanelTextEntry_Draw(savegamestrings[saveSlot], D_Text(TXT_TEXTENTRY_SAVE_TITLE));
+        return;
+    }
+#endif
 """)
 
 
