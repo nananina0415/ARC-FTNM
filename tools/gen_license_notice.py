@@ -20,7 +20,7 @@ notice-map.json 형식:
   }
 
 라이선스별 전략:
-  SIL-OFL-1.1  → 고지문 + URL
+  SIL-OFL-1.1  → 고지문 + URL, license_file이 있으면 전문 포함
   BSD-1        → 조건 1개 인용
   MIT          → license_file 전문 포함  (MIT 필수 요건)
   Apache-2.0   → 고지문 + URL            (Apache는 URL 참조 허용)
@@ -58,6 +58,8 @@ def tpl_sil_ofl_1_1(c: dict) -> str:
         f'requiring that software to be released under the OFL.'
         f'{notes}'
     )
+    if 'license_file' in c:
+        body += f'\n\n{_read_license(c)}'
     return _section(f'{c["name"]} — SIL Open Font License v1.1', body)
 
 
