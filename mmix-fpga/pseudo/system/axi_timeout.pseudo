@@ -15,12 +15,12 @@ seq AxiTimeout {
     count_next: Adder<16>
     mut dead: cpu::reg::ValueReg<1>
     mut read_pending: cpu::reg::ValueReg<1>
-    mut read_id: cpu::reg::ValueReg<ID_WIDTH>
+    mut read_id: cpu::reg::ValueReg<AXI_ID_WIDTH>
     mut aw_seen: cpu::reg::ValueReg<1>
     mut w_seen: cpu::reg::ValueReg<1>
-    mut write_id: cpu::reg::ValueReg<ID_WIDTH>
-    rid_select: Mux<2,ID_WIDTH>
-    bid_select: Mux<2,ID_WIDTH>
+    mut write_id: cpu::reg::ValueReg<AXI_ID_WIDTH>
+    rid_select: Mux<2,AXI_ID_WIDTH>
+    bid_select: Mux<2,AXI_ID_WIDTH>
 }
 wire AxiTimeout {
     clock => { count.clock, dead.clock, read_pending.clock, read_id.clock, aw_seen.clock, w_seen.clock, write_id.clock }
