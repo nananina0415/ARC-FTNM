@@ -1,0 +1,24 @@
+{
+  "unit": "catjump",
+  "components": [
+    {
+      "name": "Unifont 17.0.05",
+      "copyright": "Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Õlla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.",
+      "license": "SIL-OFL-1.1",
+      "license_file": "apps/doom/PureDOOM/licenses/Unifont-OFL.txt",
+      "source": "https://unifoundry.com/unifont/"
+    },
+    {
+      "name": "FatFs",
+      "copyright": "Copyright (C) ChaN, all rights reserved.",
+      "license": "BSD-1",
+      "source": "http://elm-chan.org/fsw/ff/"
+    },
+    {
+      "name": "Chromium Dino game",
+      "license": "BSD-3-Clause",
+      "license_file": "apps/catjump/Chromium-LICENSE.txt",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/components/neterror/resources/dino_game/"
+    }
+  ]
+}
