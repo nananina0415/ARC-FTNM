@@ -144,6 +144,7 @@ def tpl_gpl_2_0(c: dict) -> str:
 TEMPLATES = {
     'SIL-OFL-1.1': tpl_sil_ofl_1_1,
     'BSD-1':        tpl_bsd_1,
+    'BSD-3-Clause': lambda c: _section(f"{c['name']} — BSD 3-Clause", _read_license(c)),
     'MIT':          tpl_mit,
     'Apache-2.0':   tpl_apache_2_0,
     'LGPL-3.0':     tpl_lgpl_3_0,
