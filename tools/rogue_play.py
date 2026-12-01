@@ -16,7 +16,8 @@ from build import BUILD_ROOT, HOST_TARGET, build
 
 
 PLAY_ROOT = BUILD_ROOT / "rogue-play"
-NAMED_KEYS = {"space": " ", "enter": "\n", "esc": "\x1b", "tab": "\t", "backspace": "\b"}
+NAMED_KEYS = {"space": " ", "enter": "\n", "esc": "\x1b", "tab": "\t", "backspace": "\b",
+              "left": "\x1c", "down": "\x1d", "up": "\x1e", "right": "\x1f"}
 
 
 def main():
