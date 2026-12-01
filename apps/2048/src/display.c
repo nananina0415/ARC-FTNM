@@ -2,33 +2,30 @@
 
 #include "platform.h"
 #include "unifont.h"
+// 레터박스 좌표 변환(nnix). 다른 헤더에 기대지 않아 Windows 빌드에서도 쓴다
+#include "../../../nnix-os/kernel/device/letterbox.h"
 
-#ifndef MONITOR_LETTERBOX_TOP
-enum { MONITOR_LETTERBOX_LEFT = 0, MONITOR_LETTERBOX_RIGHT = 0,
-       MONITOR_LETTERBOX_TOP = 0, MONITOR_LETTERBOX_BOTTOM = 0 };
-#endif
+_Static_assert(FRAME_WIDTH == LETTERBOX_SCREEN_WIDTH && FRAME_HEIGHT == LETTERBOX_SCREEN_HEIGHT, "letterbox screen size");
 
 enum {
     BACKGROUND = 0x101827, PANEL = 0x202e43, BUTTON = 0x263952,
     TEXT = 0xf2f6fb, MUTED = 0xb7c7db, ACCENT = 0x5eeacb, WARNING = 0xffb19b,
     FONT_WIDTH = 8, FONT_HEIGHT = 16, SECONDS_PER_MINUTE = 60,
-    CONTENT_WIDTH = FRAME_WIDTH - MONITOR_LETTERBOX_LEFT - MONITOR_LETTERBOX_RIGHT,
-    CONTENT_HEIGHT = FRAME_HEIGHT - MONITOR_LETTERBOX_TOP - MONITOR_LETTERBOX_BOTTOM,
     BOARD_X = 36, BOARD_Y = 92, TILE_SIDE = 72, GAP = 8,
     BOARD_WIDTH = BOARD_SIZE * (TILE_SIDE + GAP) + GAP,
     STATS_X = BOARD_X + BOARD_WIDTH + 24, STATS_WIDTH = FRAME_WIDTH - BOARD_X - STATS_X
 };
 
 // 빈 프레임버퍼는 시작 시 BSS에서 초기화하고 SD 이미지는 픽셀 데이터를 싣지 않는다.
-static uint8_t frames[2][FRAME_HEIGHT * FRAME_WIDTH * PIXEL_BYTES] __attribute__((section(".bss")));
+static uint8_t frames[2][FRAME_HEIGHT * FRAME_WIDTH * PIXEL_BYTES] __attribute__((section(".bss"), aligned(FRAME_ALIGN)));
 static uint8_t* pixels;
 
+// 논리 640×480 사각형을 레터박스 안에 칠한다. LETTERBOX_MERGE라 글자 화소 줄이 줄어드는 쪽에서도 빠지지 않는다
 static void fill(int x, int y, int width, int height, uint32_t color)
 {
-    const int left = MONITOR_LETTERBOX_LEFT + x * CONTENT_WIDTH / FRAME_WIDTH;
-    const int right = MONITOR_LETTERBOX_LEFT + (x + width) * CONTENT_WIDTH / FRAME_WIDTH;
-    const int top = MONITOR_LETTERBOX_TOP + y * CONTENT_HEIGHT / FRAME_HEIGHT;
-    const int bottom = MONITOR_LETTERBOX_TOP + (y + height) * CONTENT_HEIGHT / FRAME_HEIGHT;
+    int left, right, top, bottom;
+    letterbox_cols(x, width, LETTERBOX_MERGE, &left, &right);
+    letterbox_rows(y, height, LETTERBOX_MERGE, &top, &bottom);
     const uint8_t red = color >> 16, green = color >> 8, blue = color;
     for (int row = top; row < bottom; ++row) {
         uint8_t* p = pixels + (row * FRAME_WIDTH + left) * PIXEL_BYTES;

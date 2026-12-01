@@ -5,7 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { FRAME_WIDTH = 640, FRAME_HEIGHT = 480, PIXEL_BYTES = 3 };
+// FRAME_ALIGN: 프레임버퍼 주소 정렬(바이트). nnix HDMI는 HDMI_FRAME_ALIGN 정렬 버퍼만 받는다(platform_nnix.c에서 확인)
+enum { FRAME_WIDTH = 640, FRAME_HEIGHT = 480, PIXEL_BYTES = 3, FRAME_ALIGN = 32 };
 enum { BUTTON_A = 1u << 0, BUTTON_B = 1u << 1, BUTTON_P = 1u << 2 };
 
 typedef struct {
