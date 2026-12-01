@@ -253,6 +253,19 @@ void doom_push_textbox(const doom_textbox_t* box);
 // Channels: 1 = indexed, 3 = RGB, 4 = RGBA
 const unsigned char* doom_get_framebuffer(int channels);
 
+// 화면(SCREENWIDTH × SCREENHEIGHT 팔레트 번호)을 앱이 준 메모리에 둔다. doom_init 전에 부른다.
+// 앱이 화면과 팔레트를 직접 내보낼 때 쓰며, 그때는 doom_get_framebuffer 대신 아래 함수로 덧그림을 그린다.
+void doom_set_screen(unsigned char* screen);
+// 지금 팔레트(256 × RGB)
+const unsigned char* doom_get_screen_palette(void);
+// 조준점: draw=1이면 화면에 그리고 덮은 화소를 보관한다. 0이면 보관한 화소로 되돌린다
+void doom_draw_crosshair(int draw);
+#ifdef DOOM_USE_VGA_SIZE
+// 글자 상자를 RGB 프레임(DOOM_FRAMEBUFFER_WIDTH × DOOM_FRAMEBUFFER_HEIGHT × 3)에 그린다.
+// mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i
+void doom_draw_text_boxes(unsigned char* rgb, unsigned char* mask, int mask_stride);
+#endif
+
 // It is always 2048 bytes in size
 short* doom_get_sound_buffer(void);
 
@@ -7184,7 +7197,9 @@ static inline void D_AppendAscii(doom_char_t* dest, int capacity, const char* sr
 #define TEXT_Y(y) (DOOM_LETTERBOX_TOP + (y) * DOOM_PICTURE_HEIGHT / DOOM_RENDER_HEIGHT)
 
 void V_ClearTextBoxes(void);
-void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette);
+// mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i
+void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette,
+                     unsigned char* mask, int mask_stride);
 void V_PushTextRange(const doom_textbox_t* box, int units);
 int V_TextColumns(const doom_char_t* text, int units);
 int V_TextPrefixUnits(const doom_char_t* text, int characters);
@@ -7448,6 +7463,10 @@ static unsigned char* screen_buffer = 0;
 #define FINAL_SCREEN_BUFFER_COUNT 1
 #endif
 static unsigned char* final_screen_buffers[FINAL_SCREEN_BUFFER_COUNT] = { 0 };
+// 최종 화면 버퍼 주소 정렬(바이트). DMA로 프레임을 읽는 출력 장치(예: 32바이트 beat로 읽는 FPGA HDMI)가 그대로 쓸 수 있게 맞춘다
+#ifndef DOOM_FRAMEBUFFER_ALIGN
+#define DOOM_FRAMEBUFFER_ALIGN 32
+#endif
 static int final_screen_index = 0;
 static int last_update_time = 0;
 static int button_states[3] = { 0 };
@@ -7469,6 +7488,38 @@ doom_eof_fn doom_eof = 0;
 doom_gettime_fn doom_gettime = 0;
 doom_exit_fn doom_exit = 0;
 doom_getenv_fn doom_getenv = 0;
+unsigned char* doom_screen = 0;  // doom_set_screen: I_InitGraphics가 screens[0]으로 쓴다
+
+// 조준점이 덮는 화소 8개의 화면 위치. 조준점을 그릴 상태가 아니면 0을 돌려준다
+#define CROSSHAIR_PIXELS 8
+// doom_draw_crosshair가 그린 위치와 덮기 전 화소
+static int crosshair_at[CROSSHAIR_PIXELS];
+static unsigned char crosshair_saved[CROSSHAIR_PIXELS];
+static int crosshair_drawn = 0;
+static int crosshair_pixels(int* offsets)
+{
+    extern doom_boolean menuactive;
+    extern gamestate_t gamestate;
+    extern doom_boolean automapactive;
+    extern int crosshair;
+    extern int setblocks;
+
+    if (!crosshair || menuactive || gamestate != GS_LEVEL || automapactive)
+        return 0;
+    int y = setblocks == 11 ? SCREENHEIGHT / 2 + 8 : SCREENHEIGHT / 2 - 8;
+    int n = 0;
+    for (int i = 0; i < 2; ++i)
+    {
+        offsets[n++] = SCREENWIDTH / 2 - 2 - i + y * SCREENWIDTH;
+        offsets[n++] = SCREENWIDTH / 2 + 2 + i + y * SCREENWIDTH;
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        offsets[n++] = SCREENWIDTH / 2 + (y - 2 - i) * SCREENWIDTH;
+        offsets[n++] = SCREENWIDTH / 2 + (y + 2 + i) * SCREENWIDTH;
+    }
+    return n;
+}
 
 
 void D_DoomLoop(void);
@@ -7987,7 +8038,11 @@ void doom_init(int argc, char** argv, int flags)
 
     screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT);
     for (int b = 0; b < FINAL_SCREEN_BUFFER_COUNT; ++b)
-        final_screen_buffers[b] = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
+    {
+        unsigned char* raw = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4 + DOOM_FRAMEBUFFER_ALIGN - 1);
+        unsigned long long misalign = (unsigned long long)raw % DOOM_FRAMEBUFFER_ALIGN;
+        final_screen_buffers[b] = raw + (misalign ? DOOM_FRAMEBUFFER_ALIGN - misalign : 0);
+    }
     last_update_time = I_GetTime();
 
     myargc = argc;
@@ -8030,32 +8085,11 @@ const unsigned char* doom_get_framebuffer(int channels)
 
     doom_memcpy(screen_buffer, screens[0], SCREENWIDTH * SCREENHEIGHT);
 
-    extern doom_boolean menuactive;
-    extern gamestate_t gamestate; 
-    extern doom_boolean automapactive;
-    extern int crosshair;
-
     // Draw crosshair
-    if (crosshair && 
-        !menuactive &&
-        gamestate == GS_LEVEL &&
-        !automapactive)
-    {
-        int y;
-        extern int setblocks;
-        if (setblocks == 11) y = SCREENHEIGHT / 2 + 8;
-        else y = SCREENHEIGHT / 2 - 8;
-        for (i = 0; i < 2; ++i)
-        {
-            screen_buffer[SCREENWIDTH / 2 - 2 - i + y * SCREENWIDTH] = 4;
-            screen_buffer[SCREENWIDTH / 2 + 2 + i + y * SCREENWIDTH] = 4;
-        }
-        for (i = 0; i < 2; ++i)
-        {
-            screen_buffer[SCREENWIDTH / 2 + (y - 2 - i) * SCREENWIDTH] = 4;
-            screen_buffer[SCREENWIDTH / 2 + (y + 2 + i) * SCREENWIDTH] = 4;
-        }
-    }
+    int at[CROSSHAIR_PIXELS];
+    int count = crosshair_pixels(at);
+    for (i = 0; i < count; ++i)
+        screen_buffer[at[i]] = 4;
 
     if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT &&
         DOOM_LETTERBOX_LEFT == 0 && DOOM_LETTERBOX_TOP == 0 && DOOM_LETTERBOX_RIGHT == 0 && DOOM_LETTERBOX_BOTTOM == 0)
@@ -8113,10 +8147,49 @@ const unsigned char* doom_get_framebuffer(int channels)
     }
 #ifdef DOOM_USE_VGA_SIZE
     if (!is_wiping_screen)
-        V_DrawTextBoxes(final_screen_buffer, channels, screen_palette);
+        V_DrawTextBoxes(final_screen_buffer, channels, screen_palette, 0, 0);
 #endif
     return final_screen_buffer;
 }
+
+
+void doom_set_screen(unsigned char* screen)
+{
+    doom_screen = screen;
+}
+
+
+const unsigned char* doom_get_screen_palette(void)
+{
+    return screen_palette;
+}
+
+
+void doom_draw_crosshair(int draw)
+{
+    if (draw)
+    {
+        crosshair_drawn = crosshair_pixels(crosshair_at);
+        for (int i = 0; i < crosshair_drawn; ++i)
+        {
+            crosshair_saved[i] = screens[0][crosshair_at[i]];
+            screens[0][crosshair_at[i]] = 4;
+        }
+        return;
+    }
+    for (int i = 0; i < crosshair_drawn; ++i)
+        screens[0][crosshair_at[i]] = crosshair_saved[i];
+    crosshair_drawn = 0;
+}
+
+
+#ifdef DOOM_USE_VGA_SIZE
+void doom_draw_text_boxes(unsigned char* rgb, unsigned char* mask, int mask_stride)
+{
+    if (!is_wiping_screen)
+        V_DrawTextBoxes(rgb, 3, screen_palette, mask, mask_stride);
+}
+#endif
 
 
 unsigned long doom_tick_midi(void)
@@ -15960,6 +16033,8 @@ static doom_boolean mus_loop = false;
 static doom_boolean mus_playing = false;
 static int mus_volume = 127;
 static int mus_channel_volumes[16] = { 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127 };
+// 채널마다 마지막 음 볼륨. MUS에서 볼륨을 생략한 음은 이 값을 쓴다. 곡을 등록할 때 127로 되돌린다
+static int mus_note_volumes[16] = { 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127 };
 
 static int looping = 0;
 static int musicdies = -1;
@@ -16858,8 +16933,15 @@ int I_RegisterSong(void* data)
 {
     doom_memcpy(&mus_header, data, sizeof(mus_header_t));
     if (doom_strncmp(mus_header.ID, "MUS", 3) != 0 || mus_header.ID[3] != 0x1A) return 0;
+    // MUS 헤더의 16비트 값은 리틀 엔디언이다. 빅엔디언 대상에서는 바꿔 읽는다.
+    mus_header.scoreLen = (unsigned short)SHORT(mus_header.scoreLen);
+    mus_header.scoreStart = (unsigned short)SHORT(mus_header.scoreStart);
+    mus_header.channels = (unsigned short)SHORT(mus_header.channels);
+    mus_header.sec_channels = (unsigned short)SHORT(mus_header.sec_channels);
+    mus_header.instrCnt = (unsigned short)SHORT(mus_header.instrCnt);
 
     mus_data = (unsigned char*)data;
+    for (int i = 0; i < 16; ++i) mus_note_volumes[i] = 127;
     mus_delay = 0;
     mus_offset = mus_header.scoreStart;
     mus_playing = false;
@@ -16906,8 +16988,8 @@ unsigned long I_TickSong()
             {
                 int note_bytes = (int)mus_data[mus_offset++];
                 int note = note_bytes & 0b01111111;
-                int vol = 127;
-                if (note_bytes & 0b10000000) vol = (int)mus_data[mus_offset++] & 0b01111111;
+                if (note_bytes & 0b10000000) mus_note_volumes[channel] = (int)mus_data[mus_offset++] & 0b01111111;
+                int vol = mus_note_volumes[channel];
                 midi_event = (0x00000090 | channel | (note << 8) | (vol << 16));
                 break;
             }
@@ -17017,7 +17099,7 @@ unsigned long I_TickSong()
             do
             {
                 delay_byte = mus_data[mus_offset++];
-                mus_delay = mus_delay * 128 + delay_byte & 0b01111111;
+                mus_delay = mus_delay * 128 + (delay_byte & 0b01111111);
             } while (delay_byte & 0b10000000);
 
             return midi_event;
@@ -17259,7 +17341,8 @@ void I_SetPalette(byte* palette)
 
 void I_InitGraphics(void)
 {
-    screens[0] = (unsigned char*)doom_malloc(SCREENWIDTH * SCREENHEIGHT);
+    extern unsigned char* doom_screen;  // doom_set_screen
+    screens[0] = doom_screen ? doom_screen : (unsigned char*)doom_malloc(SCREENWIDTH * SCREENHEIGHT);
 }
 char* sprnames[NUMSPRITES + 1] = {
     "TROO","SHTG","PUNG","PISG","PISF","SHTF","SHT2","CHGG","CHGF","MISG",
@@ -22293,9 +22376,9 @@ static menuitem_t TitleMenu[] =
     {1,"M_QUITG",M_QuitDOOM,'q'}
 };
 
+// 플레이 중 메뉴. 새 게임은 타이틀로 나간 뒤 타이틀 메뉴에서 고른다
 static menuitem_t PauseMenu[] =
 {
-    {1,"M_NGAME",M_NewGame,'n'},
     {1,"M_SAVEG",M_SaveGame,'s'},
     {1,"M_LOADG",M_LoadGame,'l'},
     {1,"M_RDTHIS",M_ReadThis,'r'},
@@ -104978,7 +105061,8 @@ int V_TextColumns(const doom_char_t* text, int units)
 }
 
 static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
-                          int channels, const unsigned char* palette)
+                          int channels, const unsigned char* palette,
+                          unsigned char* mask, int mask_stride)
 {
     const unsigned char ink = 4;
     const doom_char_t* text = box->text;
@@ -105036,18 +105120,21 @@ static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
                     if (channels == 4)
                         pixel[3] = 255;
                 }
+                if (mask)
+                    mask[py * mask_stride + px / 8] |= (unsigned char)(1 << (px % 8));
             }
         }
     }
 }
 
-void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette)
+void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette,
+                     unsigned char* mask, int mask_stride)
 {
     if (!last_used_textbox)
         return;
     for (queued_textbox_t* entry = first_textbox; entry; entry = entry->next)
     {
-        V_DrawTextBox(&entry->box, framebuffer, channels, palette);
+        V_DrawTextBox(&entry->box, framebuffer, channels, palette, mask, mask_stride);
         if (entry == last_used_textbox)
             break;
     }

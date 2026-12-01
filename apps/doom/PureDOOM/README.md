@@ -90,6 +90,17 @@ doom_push_textbox(&box);
 
 `doom_get_framebuffer()`는 확대된 게임 화면에 등록 순서대로 글자 픽셀을 그립니다. 배경은 투명하며, 같은 프레임을 여러 번 읽어도 큐는 유지됩니다. 다음 게임 화면을 그리기 시작할 때 큐를 비웁니다. 화면이 녹아내리는 전환 중에는 텍스트 박스를 숨깁니다.
 
+## 화면을 직접 내보내기
+
+호출자가 320×200 화면과 팔레트를 직접 변환해 내보낼 때(예: 하드웨어 변환기)는 `doom_get_framebuffer()` 대신 아래 함수를 씁니다.
+
+| 함수 | 동작 |
+|---|---|
+| `doom_set_screen(screen)` | 게임 화면(`SCREENWIDTH × SCREENHEIGHT` 팔레트 번호)을 호출자가 준 메모리에 둡니다. `doom_init()` 전에 부릅니다. |
+| `doom_get_screen_palette()` | 지금 팔레트(256 × RGB)를 돌려줍니다. |
+| `doom_draw_crosshair(draw)` | `1`이면 조준점을 게임 화면에 그리고 덮은 화소를 보관합니다. `0`이면 보관한 화소로 되돌립니다. |
+| `doom_draw_text_boxes(rgb, mask, mask_stride)` | `DOOM_USE_VGA_SIZE` 빌드에서 텍스트 박스를 RGB 프레임에 그립니다. `mask`가 0이 아니면 그린 화소의 비트를 켭니다(줄 `y`가 `y × mask_stride`부터, 바이트 `b`의 비트 `i`가 화소 `8b + i`). |
+
 글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 서로게이트 코드 단위는 폭과 엔딩 표시 시간에 포함하지 않고 건너뜁니다. BMP에서 글꼴에 없는 문자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
 
 [BDF 원본](res/unifont-17.0.05.bdf)은 `res/`에 있습니다. PureDOOM 루트에서 `python3 tools/gen_text_font.py`를 실행하면 원본으로부터 `src/DOOM/v_font_data.c`를 생성합니다.

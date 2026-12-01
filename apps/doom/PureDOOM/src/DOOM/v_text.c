@@ -135,7 +135,8 @@ int V_TextColumns(const doom_char_t* text, int units)
 }
 
 static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
-                          int channels, const unsigned char* palette)
+                          int channels, const unsigned char* palette,
+                          unsigned char* mask, int mask_stride)
 {
     const unsigned char ink = 4;
     const doom_char_t* text = box->text;
@@ -193,18 +194,21 @@ static void V_DrawTextBox(const doom_textbox_t* box, unsigned char* framebuffer,
                     if (channels == 4)
                         pixel[3] = 255;
                 }
+                if (mask)
+                    mask[py * mask_stride + px / 8] |= (unsigned char)(1 << (px % 8));
             }
         }
     }
 }
 
-void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette)
+void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette,
+                     unsigned char* mask, int mask_stride)
 {
     if (!last_used_textbox)
         return;
     for (queued_textbox_t* entry = first_textbox; entry; entry = entry->next)
     {
-        V_DrawTextBox(&entry->box, framebuffer, channels, palette);
+        V_DrawTextBox(&entry->box, framebuffer, channels, palette, mask, mask_stride);
         if (entry == last_used_textbox)
             break;
     }

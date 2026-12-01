@@ -139,5 +139,6 @@ void I_SetPalette(byte* palette)
 
 void I_InitGraphics(void)
 {
-    screens[0] = (unsigned char*)doom_malloc(SCREENWIDTH * SCREENHEIGHT);
+    extern unsigned char* doom_screen;  // doom_set_screen
+    screens[0] = doom_screen ? doom_screen : (unsigned char*)doom_malloc(SCREENWIDTH * SCREENHEIGHT);
 }

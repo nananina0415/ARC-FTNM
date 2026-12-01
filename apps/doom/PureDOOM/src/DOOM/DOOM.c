@@ -35,6 +35,10 @@ static unsigned char* screen_buffer = 0;
 #define FINAL_SCREEN_BUFFER_COUNT 1
 #endif
 static unsigned char* final_screen_buffers[FINAL_SCREEN_BUFFER_COUNT] = { 0 };
+// 최종 화면 버퍼 주소 정렬(바이트). DMA로 프레임을 읽는 출력 장치(예: 32바이트 beat로 읽는 FPGA HDMI)가 그대로 쓸 수 있게 맞춘다
+#ifndef DOOM_FRAMEBUFFER_ALIGN
+#define DOOM_FRAMEBUFFER_ALIGN 32
+#endif
 static int final_screen_index = 0;
 static int last_update_time = 0;
 static int button_states[3] = { 0 };
@@ -56,6 +60,38 @@ doom_eof_fn doom_eof = 0;
 doom_gettime_fn doom_gettime = 0;
 doom_exit_fn doom_exit = 0;
 doom_getenv_fn doom_getenv = 0;
+unsigned char* doom_screen = 0;  // doom_set_screen: I_InitGraphics가 screens[0]으로 쓴다
+
+// 조준점이 덮는 화소 8개의 화면 위치. 조준점을 그릴 상태가 아니면 0을 돌려준다
+#define CROSSHAIR_PIXELS 8
+// doom_draw_crosshair가 그린 위치와 덮기 전 화소
+static int crosshair_at[CROSSHAIR_PIXELS];
+static unsigned char crosshair_saved[CROSSHAIR_PIXELS];
+static int crosshair_drawn = 0;
+static int crosshair_pixels(int* offsets)
+{
+    extern doom_boolean menuactive;
+    extern gamestate_t gamestate;
+    extern doom_boolean automapactive;
+    extern int crosshair;
+    extern int setblocks;
+
+    if (!crosshair || menuactive || gamestate != GS_LEVEL || automapactive)
+        return 0;
+    int y = setblocks == 11 ? SCREENHEIGHT / 2 + 8 : SCREENHEIGHT / 2 - 8;
+    int n = 0;
+    for (int i = 0; i < 2; ++i)
+    {
+        offsets[n++] = SCREENWIDTH / 2 - 2 - i + y * SCREENWIDTH;
+        offsets[n++] = SCREENWIDTH / 2 + 2 + i + y * SCREENWIDTH;
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        offsets[n++] = SCREENWIDTH / 2 + (y - 2 - i) * SCREENWIDTH;
+        offsets[n++] = SCREENWIDTH / 2 + (y + 2 + i) * SCREENWIDTH;
+    }
+    return n;
+}
 
 
 void D_DoomLoop(void);
@@ -574,7 +610,11 @@ void doom_init(int argc, char** argv, int flags)
 
     screen_buffer = doom_malloc(SCREENWIDTH * SCREENHEIGHT);
     for (int b = 0; b < FINAL_SCREEN_BUFFER_COUNT; ++b)
-        final_screen_buffers[b] = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4);
+    {
+        unsigned char* raw = doom_malloc(DOOM_FRAMEBUFFER_WIDTH * DOOM_FRAMEBUFFER_HEIGHT * 4 + DOOM_FRAMEBUFFER_ALIGN - 1);
+        unsigned long long misalign = (unsigned long long)raw % DOOM_FRAMEBUFFER_ALIGN;
+        final_screen_buffers[b] = raw + (misalign ? DOOM_FRAMEBUFFER_ALIGN - misalign : 0);
+    }
     last_update_time = I_GetTime();
 
     myargc = argc;
@@ -617,32 +657,11 @@ const unsigned char* doom_get_framebuffer(int channels)
 
     doom_memcpy(screen_buffer, screens[0], SCREENWIDTH * SCREENHEIGHT);
 
-    extern doom_boolean menuactive;
-    extern gamestate_t gamestate; 
-    extern doom_boolean automapactive;
-    extern int crosshair;
-
     // Draw crosshair
-    if (crosshair && 
-        !menuactive &&
-        gamestate == GS_LEVEL &&
-        !automapactive)
-    {
-        int y;
-        extern int setblocks;
-        if (setblocks == 11) y = SCREENHEIGHT / 2 + 8;
-        else y = SCREENHEIGHT / 2 - 8;
-        for (i = 0; i < 2; ++i)
-        {
-            screen_buffer[SCREENWIDTH / 2 - 2 - i + y * SCREENWIDTH] = 4;
-            screen_buffer[SCREENWIDTH / 2 + 2 + i + y * SCREENWIDTH] = 4;
-        }
-        for (i = 0; i < 2; ++i)
-        {
-            screen_buffer[SCREENWIDTH / 2 + (y - 2 - i) * SCREENWIDTH] = 4;
-            screen_buffer[SCREENWIDTH / 2 + (y + 2 + i) * SCREENWIDTH] = 4;
-        }
-    }
+    int at[CROSSHAIR_PIXELS];
+    int count = crosshair_pixels(at);
+    for (i = 0; i < count; ++i)
+        screen_buffer[at[i]] = 4;
 
     if (channels == 1 && DOOM_FRAMEBUFFER_WIDTH == SCREENWIDTH && DOOM_FRAMEBUFFER_HEIGHT == SCREENHEIGHT &&
         DOOM_LETTERBOX_LEFT == 0 && DOOM_LETTERBOX_TOP == 0 && DOOM_LETTERBOX_RIGHT == 0 && DOOM_LETTERBOX_BOTTOM == 0)
@@ -700,10 +719,49 @@ const unsigned char* doom_get_framebuffer(int channels)
     }
 #ifdef DOOM_USE_VGA_SIZE
     if (!is_wiping_screen)
-        V_DrawTextBoxes(final_screen_buffer, channels, screen_palette);
+        V_DrawTextBoxes(final_screen_buffer, channels, screen_palette, 0, 0);
 #endif
     return final_screen_buffer;
 }
+
+
+void doom_set_screen(unsigned char* screen)
+{
+    doom_screen = screen;
+}
+
+
+const unsigned char* doom_get_screen_palette(void)
+{
+    return screen_palette;
+}
+
+
+void doom_draw_crosshair(int draw)
+{
+    if (draw)
+    {
+        crosshair_drawn = crosshair_pixels(crosshair_at);
+        for (int i = 0; i < crosshair_drawn; ++i)
+        {
+            crosshair_saved[i] = screens[0][crosshair_at[i]];
+            screens[0][crosshair_at[i]] = 4;
+        }
+        return;
+    }
+    for (int i = 0; i < crosshair_drawn; ++i)
+        screens[0][crosshair_at[i]] = crosshair_saved[i];
+    crosshair_drawn = 0;
+}
+
+
+#ifdef DOOM_USE_VGA_SIZE
+void doom_draw_text_boxes(unsigned char* rgb, unsigned char* mask, int mask_stride)
+{
+    if (!is_wiping_screen)
+        V_DrawTextBoxes(rgb, 3, screen_palette, mask, mask_stride);
+}
+#endif
 
 
 unsigned long doom_tick_midi(void)

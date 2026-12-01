@@ -101,7 +101,9 @@ static inline void D_AppendAscii(doom_char_t* dest, int capacity, const char* sr
 #define TEXT_Y(y) (DOOM_LETTERBOX_TOP + (y) * DOOM_PICTURE_HEIGHT / DOOM_RENDER_HEIGHT)
 
 void V_ClearTextBoxes(void);
-void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette);
+// mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i
+void V_DrawTextBoxes(unsigned char* framebuffer, int channels, const unsigned char* palette,
+                     unsigned char* mask, int mask_stride);
 void V_PushTextRange(const doom_textbox_t* box, int units);
 int V_TextColumns(const doom_char_t* text, int units);
 int V_TextPrefixUnits(const doom_char_t* text, int characters);

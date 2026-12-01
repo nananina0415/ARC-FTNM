@@ -253,6 +253,19 @@ void doom_push_textbox(const doom_textbox_t* box);
 // Channels: 1 = indexed, 3 = RGB, 4 = RGBA
 const unsigned char* doom_get_framebuffer(int channels);
 
+// 화면(SCREENWIDTH × SCREENHEIGHT 팔레트 번호)을 앱이 준 메모리에 둔다. doom_init 전에 부른다.
+// 앱이 화면과 팔레트를 직접 내보낼 때 쓰며, 그때는 doom_get_framebuffer 대신 아래 함수로 덧그림을 그린다.
+void doom_set_screen(unsigned char* screen);
+// 지금 팔레트(256 × RGB)
+const unsigned char* doom_get_screen_palette(void);
+// 조준점: draw=1이면 화면에 그리고 덮은 화소를 보관한다. 0이면 보관한 화소로 되돌린다
+void doom_draw_crosshair(int draw);
+#ifdef DOOM_USE_VGA_SIZE
+// 글자 상자를 RGB 프레임(DOOM_FRAMEBUFFER_WIDTH × DOOM_FRAMEBUFFER_HEIGHT × 3)에 그린다.
+// mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i
+void doom_draw_text_boxes(unsigned char* rgb, unsigned char* mask, int mask_stride);
+#endif
+
 // It is always 2048 bytes in size
 short* doom_get_sound_buffer(void);
 

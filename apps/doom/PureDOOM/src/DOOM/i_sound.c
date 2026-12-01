@@ -29,6 +29,7 @@
 #include "i_sound.h"
 #include "m_argv.h"
 #include "m_misc.h"
+#include "m_swap.h"
 #include "w_wad.h"
 #include "doomdef.h"
 
@@ -98,6 +99,8 @@ static doom_boolean mus_loop = false;
 static doom_boolean mus_playing = false;
 static int mus_volume = 127;
 static int mus_channel_volumes[16] = { 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127 };
+// 채널마다 마지막 음 볼륨. MUS에서 볼륨을 생략한 음은 이 값을 쓴다. 곡을 등록할 때 127로 되돌린다
+static int mus_note_volumes[16] = { 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127 };
 
 static int looping = 0;
 static int musicdies = -1;
@@ -996,8 +999,15 @@ int I_RegisterSong(void* data)
 {
     doom_memcpy(&mus_header, data, sizeof(mus_header_t));
     if (doom_strncmp(mus_header.ID, "MUS", 3) != 0 || mus_header.ID[3] != 0x1A) return 0;
+    // MUS 헤더의 16비트 값은 리틀 엔디언이다. 빅엔디언 대상에서는 바꿔 읽는다.
+    mus_header.scoreLen = (unsigned short)SHORT(mus_header.scoreLen);
+    mus_header.scoreStart = (unsigned short)SHORT(mus_header.scoreStart);
+    mus_header.channels = (unsigned short)SHORT(mus_header.channels);
+    mus_header.sec_channels = (unsigned short)SHORT(mus_header.sec_channels);
+    mus_header.instrCnt = (unsigned short)SHORT(mus_header.instrCnt);
 
     mus_data = (unsigned char*)data;
+    for (int i = 0; i < 16; ++i) mus_note_volumes[i] = 127;
     mus_delay = 0;
     mus_offset = mus_header.scoreStart;
     mus_playing = false;
@@ -1044,8 +1054,8 @@ unsigned long I_TickSong()
             {
                 int note_bytes = (int)mus_data[mus_offset++];
                 int note = note_bytes & 0b01111111;
-                int vol = 127;
-                if (note_bytes & 0b10000000) vol = (int)mus_data[mus_offset++] & 0b01111111;
+                if (note_bytes & 0b10000000) mus_note_volumes[channel] = (int)mus_data[mus_offset++] & 0b01111111;
+                int vol = mus_note_volumes[channel];
                 midi_event = (0x00000090 | channel | (note << 8) | (vol << 16));
                 break;
             }
@@ -1155,7 +1165,7 @@ unsigned long I_TickSong()
             do
             {
                 delay_byte = mus_data[mus_offset++];
-                mus_delay = mus_delay * 128 + delay_byte & 0b01111111;
+                mus_delay = mus_delay * 128 + (delay_byte & 0b01111111);
             } while (delay_byte & 0b10000000);
 
             return midi_event;

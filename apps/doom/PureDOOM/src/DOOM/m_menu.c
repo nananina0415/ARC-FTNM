@@ -322,9 +322,9 @@ static menuitem_t TitleMenu[] =
     {1,"M_QUITG",M_QuitDOOM,'q'}
 };
 
+// 플레이 중 메뉴. 새 게임은 타이틀로 나간 뒤 타이틀 메뉴에서 고른다
 static menuitem_t PauseMenu[] =
 {
-    {1,"M_NGAME",M_NewGame,'n'},
     {1,"M_SAVEG",M_SaveGame,'s'},
     {1,"M_LOADG",M_LoadGame,'l'},
     {1,"M_RDTHIS",M_ReadThis,'r'},
