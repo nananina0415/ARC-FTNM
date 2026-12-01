@@ -1,0 +1,7 @@
+# 빌드 결과는 레포의 다른 빌드처럼 build/ 아래에 둔다 (이 파일 기준 경로는 mmix-vm/)
+[build]
+target-dir = "../build/mmix-vm"
+
+# 라즈베리파이 3(Alpine aarch64)용 정적 바이너리. Rust에 들어 있는 링커로 링크해 별도 교차 링커가 필요 없다
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
