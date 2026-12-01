@@ -79,13 +79,14 @@ static void Panel_Update(uint32_t input, const unsigned char* keyboard)
     }
     else if (mode == GAME)
     {
+        // 스틱 좌우가 좌우 이동이면 C/D는 회전이고, 회전이면 C/D는 좌우 이동이다(설정과 X로 바뀐다).
         int strafe = (doom_panel_stick_strafe != 0) ^ ((input & PANEL_X) != 0);
         Panel_WantKey(wanted, input, PANEL_STICK_UP, key_up);
         Panel_WantKey(wanted, input, PANEL_STICK_DOWN, key_down);
         Panel_WantKey(wanted, input, PANEL_STICK_LEFT, strafe ? key_strafeleft : key_left);
         Panel_WantKey(wanted, input, PANEL_STICK_RIGHT, strafe ? key_straferight : key_right);
-        Panel_WantKey(wanted, input, PANEL_C, key_strafeleft);
-        Panel_WantKey(wanted, input, PANEL_D, key_straferight);
+        Panel_WantKey(wanted, input, PANEL_C, strafe ? key_left : key_strafeleft);
+        Panel_WantKey(wanted, input, PANEL_D, strafe ? key_right : key_straferight);
         Panel_WantKey(wanted, input, PANEL_A, key_fire);
         Panel_WantKey(wanted, input, PANEL_B, key_speed);
         Panel_WantKey(wanted, input, PANEL_W, key_use);

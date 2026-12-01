@@ -1,7 +1,7 @@
 # doom-mmix
 
 ARC-FTNM FPGA 컴퓨터에서 DOOM을 실행하는 포팅.  
-[Daivuk/PureDOOM](https://github.com/Daivuk/PureDOOM)을 바탕으로 부동소수점 연산을 제거한 [PureDOOM-NoFloat](https://github.com/nananina0415/PureDOOM-NoFloat)를 사용하며, MMIX CPU와 PA100T-EDU 보드에 맞게 HAL을 구현했다.
+[Daivuk/PureDOOM](https://github.com/Daivuk/PureDOOM)을 바탕으로 부동소수점 연산을 제거한 [PureDOOM-Global](https://github.com/nananina0415/PureDOOM-Global)를 사용하며, MMIX CPU와 PA100T-EDU 보드에 맞게 HAL을 구현했다.
 
 ## 파일 구조
 
@@ -19,7 +19,7 @@ apps/doom/
 │   ├── patch_panel_menu.h — 패널의 스틱 좌우 설정
 │   └── patch_puredoom.h   — MMIX 빅엔디언 버그 패치 (m_swap.h 직후 삽입)
 ├── desktop/               — Windows 조이스틱 포트의 CMake 진입점
-├── PureDOOM/              — PureDOOM-NoFloat 포크 (Git subtree, GPL v2)
+├── PureDOOM/              — PureDOOM-Global 포크 (Git subtree, GPL v2)
 │   └── thirdparty/SDL/    — 데스크톱 예제용 SDL3 (Git 서브모듈)
 ├── PureDOOM_kr.md         — 원본 PureDOOM 리드미 한국어 번역
 ├── freedoom-0.13.0/       — Freedoom WAD 패키지 (BSD 3-Clause)
@@ -78,7 +78,7 @@ git submodule update --init -- apps/doom/PureDOOM/thirdparty/SDL
 ### PureDOOM 포크 수정 사항
 
 원본 [Daivuk/PureDOOM](https://github.com/Daivuk/PureDOOM)에서 포크한  
-`nananina0415/PureDOOM-NoFloat`에는 아래 변경이 적용되어 있다.  
+`nananina0415/PureDOOM-Global`에는 아래 변경이 적용되어 있다.  
 `apps/doom/PureDOOM`은 이 포크를 git subtree로 가져온 것이다. 포크 수정은 이 저장소에서 커밋한 뒤 subtree push로 포크에 반영하며,
 `src/DOOM`과 단일 헤더 `PureDOOM.h`를 함께 고친다.
 
@@ -123,9 +123,16 @@ static inline short doom_le16(unsigned short x) { /* 바이트 스왑 */ }
 #define SHORT(x) doom_le16((unsigned short)(x))
 ```
 
+FPGA 링크 스크립트는 `libc/crtn.s`가 예약한 전역 레지스터를 레지스터 초기값 섹션의 끝에 둔다. GCC가 사용하는 `$247`~`$254`를 이 영역에 배치한다.
+
 ### 출력 해상도
 
-DOOM 내부 렌더는 320×200이고, HDMI 출력은 PureDOOM의 `DOOM_USE_VGA_SIZE`로 확대한 640×480 프레임버퍼(`DOOM_FRAMEBUFFER_WIDTH` / `DOOM_FRAMEBUFFER_HEIGHT`)다. `DOOM_DOUBLE_BUFFER`로 버퍼 두 개를 번갈아 내보낸다.
+DOOM 내부 렌더는 320×200이고, HDMI 출력은 640×480이다.
+
+- FPGA에 프레임 변환기(`mmix-fpga/pseudo/frame/frame.pseudo`)가 있으면 `sys_video_indexed_open()`이 돌려준 원본 창을 `doom_set_screen()`으로 게임 화면에 쓴다. 매 프레임 글자 상자를 다음 출력 버퍼에 그리고 마스크 창에 표시한 뒤(`doom_draw_text_boxes()`), 조준점을 원본 창에 그려 `sys_video_indexed_present()`로 팔레트와 함께 넘긴다. 팔레트 변환, 확대, 레터박스, 출력 버퍼 쓰기와 화면 전환은 변환기가 한다.
+- 변환기가 없으면 PureDOOM의 `DOOM_USE_VGA_SIZE`로 확대한 640×480 프레임버퍼(`DOOM_FRAMEBUFFER_WIDTH` / `DOOM_FRAMEBUFFER_HEIGHT`)를 `sys_video_present()`로 낸다. `DOOM_DOUBLE_BUFFER`로 버퍼 두 개를 번갈아 내보낸다.
+
+게임 루프는 회차마다 `doom_force_update()`로 tic 하나와 렌더 하나를 돌리고 화면을 낸다. 한 회차가 1/35초보다 길면 게임이 그만큼 느리게 흐른다.
 
 모니터를 정하지 않으면 게임 화면이 480줄 전체를 쓴다(세로 1.2배, 4:3 화면에서 원래 비율). 640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `MONITOR`로 정해 빌드한다.
 
@@ -147,7 +154,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 
 ### 오디오
 
-- **음악 (OPL3):** 시작할 때 WAD의 GENMIDI lump를 커널 `sys_midi_patches()`로 넘기고, `doom_tick_midi()` 반환값(MIDI 단문 메시지)을 커널 `sys_midi_write()`로 전달한다. 커널(`nnix-os/kernel/midi.c`)이 GENMIDI 악기로 OPL3 레지스터 쓰기로 바꾼다. 게임 루프(35Hz)에서 드레인.
+- **음악 (OPL3):** 시작할 때 WAD의 GENMIDI lump를 커널 `sys_midi_patches()`로 넘기고, `doom_tick_midi()` 반환값(MIDI 단문 메시지)을 커널 `sys_midi_write()`로 전달한다. 커널(`nnix-os/kernel/midi.c`)이 GENMIDI 악기로 OPL3 레지스터 쓰기로 바꾼다. 게임 루프마다 지난 호출 뒤 흐른 시간(커널 타이머)만큼 140 Hz MIDI 틱을 진행한다(한 번에 최대 35틱).
 - **효과음 (PCM):** `doom_get_sound_buffer()`로 믹서 버퍼를 받아 커널 `sys_audio_write()`로 FPGA PCM DMA에 전달.
 
 ### 입력 (USB HID 조이스틱)
@@ -168,7 +175,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 |---|---|---|---|
 | 스틱 ↑ ↓ | ↑ ↓ (전진/후진) | ↑ ↓ (지도 이동) | ↑ ↓ (항목 이동) |
 | 스틱 ← → | 좌·우회전 (기본값) | 지도 이동 | 설정 변경 |
-| `C` / `D` | 좌우 이동 | `C`: 전체 지도 | |
+| `C` / `D` | 좌우 이동(스틱 좌우가 좌우 이동이면 회전) | `C`: 전체 지도 | |
 | `A` | 발사 | 확대 | 선택·확인 |
 | `B` | 달리기 | 축소 | 뒤로·취소 |
 | `W` | 상호작용 | 격자 | |
@@ -179,7 +186,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 
 타이틀에서는 `M` 또는 `A`로 메뉴를 열고, 최상위 메뉴에서 `B` 또는 `M`으로 닫는다. 하위 메뉴에서 `B`를 누르면 한 단계 뒤로 간다. 메뉴 하단에는 **A: 확인  B: 취소**를 표시한다.
 
-설정의 **스틱 좌우 동작**에서 회전과 좌우 이동 중 하나를 고른다. 기본값은 회전이고, `X`를 누른 동안에는 좌우 이동한다. 좌우 이동으로 설정하면 `X`를 누른 동안 회전한다. 선택은 둠 설정 파일의 `panel_stick_strafe`에 저장되며, **조작법** 화면에 현재 설정이 표시된다.
+설정의 **스틱 좌우 동작**에서 회전과 좌우 이동 중 하나를 고른다. 기본값은 회전이고, `X`를 누른 동안에는 좌우 이동한다. 좌우 이동으로 설정하면 `X`를 누른 동안 회전한다. `C` / `D`는 늘 스틱 좌우와 반대 동작(스틱이 회전이면 좌우 이동, 좌우 이동이면 회전)을 한다. 선택은 둠 설정 파일의 `panel_stick_strafe`에 저장되며, **조작법** 화면에 현재 설정이 표시된다.
 
 - 키 이벤트는 버튼 상태가 바뀔 때만 보낸다.
 - 화면 상태가 바뀌는 순간 눌려 있던 입력은 뗄 때까지 무시한다. 예를 들어 발사 버튼을 누른 채 메뉴를 열어도 메뉴 항목이 선택되지 않는다.
@@ -236,6 +243,6 @@ SD 카드 루트에 `doom.engine`과 사용할 WAD, `.link.app` 런처를 둔다
 
 ## 라이선스
 
-둠 포트와 PureDOOM-NoFloat 엔진 코드는 [GPL v2](LICENSE)를 따른다. 데스크톱 예제용 SDL3는 [Zlib 라이선스](PureDOOM/thirdparty/SDL/LICENSE.txt)를 따른다.
+둠 포트와 PureDOOM-Global 엔진 코드는 [GPL v2](LICENSE)를 따른다. 데스크톱 예제용 SDL3는 [Zlib 라이선스](PureDOOM/thirdparty/SDL/LICENSE.txt)를 따른다.
 
 VGA 텍스트 박스에 사용하는 GNU Unifont 17.0.05의 BDF 원본은 [PureDOOM/res](PureDOOM/res/unifont-17.0.05.bdf)에 있다. 원본과 여기서 생성한 비트맵 데이터에는 [SIL Open Font License 1.1](PureDOOM/licenses/Unifont-OFL.txt)이 적용된다. 빌드 시 [notice-map.json](notice-map.json)의 Unifont 항목이 둠의 `NOTICE`에 포함된다.

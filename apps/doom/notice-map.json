@@ -2,7 +2,7 @@
   "unit": "doom",
   "components": [
     {
-      "name"     : "PureDOOM (nananina0415/PureDOOM-NoFloat fork)",
+      "name"     : "PureDOOM (nananina0415/PureDOOM-Global fork)",
       "copyright": "Copyright (C) 1993-1996 id Software, Inc.\nPureDOOM port Copyright (C) David St-Louis (Daivuk)",
       "license"  : "GPL-2.0",
       "source"   : "https://github.com/nananina0415/ARC-FTNM",

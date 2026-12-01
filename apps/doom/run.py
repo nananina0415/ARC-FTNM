@@ -15,7 +15,7 @@ def main():
     workspace = doom_dir.parents[2]
     build_dir = workspace / "build" / "doom-desktop"
     executable = build_dir / "PureDOOM" / "examples" / "SDL" / "pd_sdl_example.exe"
-    wad = doom_dir / "freedoom-0.13.0" / "freedoom1.wad"
+    wad = doom_dir / "PureDOOM" / "doom1.wad"
 
     subprocess.run(
         [

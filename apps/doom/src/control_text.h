@@ -5,7 +5,7 @@
     {D_Text(TXT_CONTROL_ROW_1), D_Text(TXT_CONTROL_ROW_2)}, \
     {doom_panel_stick_strafe ? D_Text(TXT_CONTROL_ROW_3) : D_Text(TXT_CONTROL_ROW_4), D_Text(TXT_CONTROL_ROW_5)}, \
     {doom_panel_stick_strafe ? D_Text(TXT_CONTROL_ROW_6) : D_Text(TXT_CONTROL_ROW_7), D_Text(TXT_CONTROL_ROW_8)}, \
-    {D_Text(TXT_CONTROL_ROW_9), D_Text(TXT_CONTROL_ROW_10)}, \
+    {doom_panel_stick_strafe ? D_Text(TXT_CONTROL_ROW_25) : D_Text(TXT_CONTROL_ROW_9), D_Text(TXT_CONTROL_ROW_10)}, \
     {D_Text(TXT_CONTROL_ROW_11), D_Text(TXT_CONTROL_ROW_12)}, \
     {0, 0}, \
     {D_Text(TXT_CONTROL_ROW_13), 0}, \
@@ -59,6 +59,7 @@ DOOM_CONTROL(korean, CONTROL_ROW_21, "스틱 상하: 항목 이동")
 DOOM_CONTROL(korean, CONTROL_ROW_22, "A: 확인  B: 취소")
 DOOM_CONTROL(korean, CONTROL_ROW_23, "스틱 좌우: 설정 변경")
 DOOM_CONTROL(korean, CONTROL_ROW_24, "M: 닫기")
+DOOM_CONTROL(korean, CONTROL_ROW_25, "C / D: 회전")
 DOOM_CONTROL(french, PRESSKEY, "APPUYEZ SUR A POUR CONTINUER.")
 DOOM_CONTROL(french, PRESSYN, "A : OUI  B : NON")
 DOOM_CONTROL(french, TEXTENTRY_MOVE, "LEVIER : DEPLACER")
@@ -98,6 +99,7 @@ DOOM_CONTROL(french, CONTROL_ROW_21, "HAUT / BAS : CHOISIR")
 DOOM_CONTROL(french, CONTROL_ROW_22, "A : VALIDER  B : ANNULER")
 DOOM_CONTROL(french, CONTROL_ROW_23, "GAUCHE / DROITE : REGLER")
 DOOM_CONTROL(french, CONTROL_ROW_24, "M : FERMER")
+DOOM_CONTROL(french, CONTROL_ROW_25, "C / D : ROTATION")
 DOOM_CONTROL(english, PRESSKEY, "Press A to continue.")
 DOOM_CONTROL(english, PRESSYN, "A: confirm  B: cancel")
 DOOM_CONTROL(english, TEXTENTRY_MOVE, "Stick: move")
@@ -137,4 +139,5 @@ DOOM_CONTROL(english, CONTROL_ROW_21, "Stick up/down: select")
 DOOM_CONTROL(english, CONTROL_ROW_22, "A: confirm  B: cancel")
 DOOM_CONTROL(english, CONTROL_ROW_23, "Stick left/right: adjust")
 DOOM_CONTROL(english, CONTROL_ROW_24, "M: close")
+DOOM_CONTROL(english, CONTROL_ROW_25, "C / D: turn")
 #endif

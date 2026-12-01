@@ -24,6 +24,7 @@ set(LIBC_SOURCES
     ${LIBC_DIR}/string.c
     ${LIBC_DIR}/args.c
     ${LIBC_DIR}/crt0.s
+    ${LIBC_DIR}/crtn.s  # 전역 레지스터 예약. link.ld가 레지스터 영역 맨 위에 둔다
 )
 
 # 시뮬레이터 빌드는 test_on_sim.c, FPGA 빌드는 main.c 사용

@@ -8,6 +8,7 @@
 #include "syscall.h"
 #include "sys.h"
 #include "device/audio.h"
+#include "device/frame.h"
 #include "device/usb.h"
 #include "panel_input.h"
 
@@ -59,14 +60,32 @@ static void do_audio(void)
 
 /* 음악: doom_tick_midi() 반환값(MIDI 단문 메시지 status | d1<<8 | d2<<16)을 커널 MIDI 신디사이저로 전달.
  * 커널이 GENMIDI 악기로 OPL3 레지스터 쓰기로 바꾼다.
- * 140Hz 기준이나 게임 루프(35Hz)에서 드레인하므로 한 번에 여러 이벤트 처리. */
+ * PureDOOM의 MUS 재생은 140 Hz 틱 단위다. doom_tick_midi()는 그 틱의 이벤트를 하나씩 내고, 0을 내는 호출이 틱 하나를 지나간다.
+ * 게임 루프 한 바퀴의 길이가 일정하지 않으므로 지난 호출 뒤 흐른 시간(타이머)만큼 틱을 진행한다. */
+#define MIDI_TICK_HZ    140
+#define MIDI_MAX_TICKS  35  // 한 번에 따라잡는 최대 틱 수(0.25초). 로딩처럼 오래 멈춘 뒤 음이 한꺼번에 몰리지 않게 한다
+
+static long midi_last_us = -1;  // 마지막 호출 시각(µs)
+static long midi_due;           // 아직 진행하지 않은 시간 × MIDI_TICK_HZ (µs·Hz, 1000000이 틱 하나)
+
 static void do_music(void)
 {
-    uint32_t msg;
-    while ((msg = doom_tick_midi())) {
-        // register long r255 __asm__("$255") = (long)msg;
-        // FPGA_TRAP(SC_MIDI_WRITE, "0");
-        sys_midi_write(msg);
+    int sec, usec;
+    sys_gettime(&sec, &usec);
+    long now = (long)sec * 1000000 + usec;
+    if (midi_last_us < 0)
+        midi_last_us = now;
+    midi_due += (now - midi_last_us) * MIDI_TICK_HZ;
+    midi_last_us = now;
+
+    long ticks = midi_due / 1000000;
+    midi_due -= ticks * 1000000;
+    if (ticks > MIDI_MAX_TICKS)
+        ticks = MIDI_MAX_TICKS;
+    while (ticks-- > 0) {
+        uint32_t msg;
+        while ((msg = doom_tick_midi()))
+            sys_midi_write(msg);
     }
 }
 
@@ -87,12 +106,41 @@ static void doom_input(void)
     Panel_Update(input, 0);
 }
 
+/* 화면 출력: 프레임 변환기가 있으면 둠의 8비트 화면을 변환기 원본 창에 두고, 팔레트 변환·확대·화면 전환을 변환기에 맡긴다.
+ * CPU는 글자 상자만 다음 출력 버퍼에 그리고 마스크 창에 표시한다. 변환기가 없으면 doom_get_framebuffer의 RGB 화면을 낸다. */
+static unsigned char* g_mask = 0;  // 변환기 글자 마스크 창. 0이면 변환기 없음
+
+static void present(void)
+{
+    if (!g_mask)
+    {
+        // register long r255 __asm__("$255") = (long)doom_get_framebuffer(3 /* RGB */);
+        // FPGA_TRAP(SC_VIDEO_PRESENT, SCO_VIDEO_HDMI);
+        sys_video_present(1 /* SCO_VIDEO_HDMI */, doom_get_framebuffer(3 /* RGB */));
+        return;
+    }
+    void* rgb;
+    sys_video_indexed_target(&rgb);
+    doom_draw_text_boxes((unsigned char*)rgb, g_mask, FRAME_MASK_STRIDE);
+    doom_draw_crosshair(1);
+    sys_video_indexed_present(doom_get_screen_palette());
+    doom_draw_crosshair(0);
+}
+
 int main(int argc, char** argv)
 {
     doom_set_print(cb_print);
     doom_set_getenv(cb_getenv);
     doom_set_gettime(cb_gettime);
     log_start();
+
+    void* screen;
+    void* mask;
+    if (sys_video_indexed_open(&screen, &mask) == 0)
+    {
+        doom_set_screen((unsigned char*)screen);
+        g_mask = (unsigned char*)mask;
+    }
 
     doom_set_default_int("key_strafeleft",  DOOM_KEY_A);
     doom_set_default_int("key_straferight", DOOM_KEY_D);
@@ -110,13 +158,16 @@ int main(int argc, char** argv)
     {
         doom_input();
 
-        doom_update();
-        
+        // 호출마다 D_DoomLoop를 한 번만 돌고 돌아와 매번 present한다.
+        // PureDOOM은 singletics라 한 번에 tic 하나를 돌린다. 한 회차가 1/35초보다 길면 게임이 그만큼 느리게 흐른다.
+        doom_force_update();
+
+        // DOOM_MUTE_SFX로 빌드하면 효과음 버퍼를 믹서에 보내지 않는다(음악만 들어 보는 시험용)
+#ifndef DOOM_MUTE_SFX
         do_audio();
+#endif
         do_music();
-        // register long r255 __asm__("$255") = (long)doom_get_framebuffer(3 /* RGB */);
-        // FPGA_TRAP(SC_VIDEO_PRESENT, SCO_VIDEO_HDMI);
-        sys_video_present(1 /* SCO_VIDEO_HDMI */, doom_get_framebuffer(3 /* RGB */));
+        present();
     }
 
     return 0;
