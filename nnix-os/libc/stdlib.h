@@ -27,6 +27,9 @@ static inline void exit(int status) {
 }
 #endif
 
+// 비정상 종료. 상태 1로 exit한다. 최적화 빌드에서 gcc가 널 역참조 같은 정의되지 않은 경로를 이 호출로 바꾼다.
+__attribute__((noreturn)) void abort(void);
+
 // crt0.s가 main 반환 뒤 호출한다. exit와 같다.
 __attribute__((noreturn)) void _crt_exit(long status);
 static inline char* getenv(const char* name) { (void)name; return (char*)0; }

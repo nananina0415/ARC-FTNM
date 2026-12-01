@@ -13,6 +13,7 @@ add_library(nnix_kernel STATIC
     ${NNIX_KERNEL_DIR}/fs.c
     ${NNIX_KERNEL_DIR}/mem.c
     ${NNIX_KERNEL_DIR}/proc.c
+    ${NNIX_KERNEL_DIR}/proc_enter_bios.s
     ${NNIX_KERNEL_DIR}/midi.c
     ${NNIX_KERNEL_DIR}/diskio.c          # third_party/fatfs/diskio.c 대신 사용
 
@@ -31,6 +32,7 @@ add_library(nnix_kernel STATIC
     # FPGA 공통 드라이버
     ${NNIX_DRIVERS}/fpga/memmap.c
     ${NNIX_DRIVERS}/fpga/audio.c
+    ${NNIX_DRIVERS}/fpga/frame.c
 )
 
 target_include_directories(nnix_kernel

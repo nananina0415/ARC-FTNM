@@ -1,7 +1,7 @@
 ! BIOS ROM 진입점. ROM 시작 주소(MMIO 블록 0, 2^48)에 놓인다.
 !
 ! 두 경로로 들어온다.
-!   리셋: $255 < 2. 루트 디렉토리의 NNIX.OS를 올린다. CPU 리셋 시 $255가 0이라고 본다.
+!   리셋: $255 < 2. 루트 디렉토리의 NNIX.OS를 올린다. CPU는 리셋 뒤 범용 레지스터를 모두 0으로 지우므로 $255는 0이다.
 !     FPGA는 리셋 뒤 [0, 2^16)을 부트 ROM에 겹쳐 두므로 0번지(ROM 오프셋 0)에서 들어온다.
 !     먼저 2^48 쪽 주소로 옮겨 간 뒤 겹침을 끈다(rom.inc SYS_CONTROL).
 !   execve: proc_execve가 GO로 ROM 시작 주소에 들어온다.
@@ -30,6 +30,9 @@ rom_high	IS	@
 	ORML	$0,SYS_CONTROL_ML
 	ORL	$0,SYS_CONTROL_L
 	STCO	0,$0,0
+	! 적재하는 동안 동작 중 비프(약 3초마다 1번)를 켠다. 커널이 nnix 메뉴 준비나 앱의 첫 화면에서 끈다.
+	SETL	$1,BEEP_HEARTBEAT
+	STOU	$1,$0,SYS_BEEP
 	! 전달값을 로컬로 옮기고 나머지 로컬을 버린다(PUT rL은 줄이기만 한다).
 	SET	$0,$255
 	SET	$1,$254

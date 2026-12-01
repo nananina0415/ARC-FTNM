@@ -38,7 +38,7 @@
 /* ── 수직 레이아웃 ───────────────────────────────────────────────── */
 #define TITLE_GAP     16
 #define BOX_GAP       16
-#define TOTAL_H       (TITLE_CH + TITLE_GAP + BOX_H + BOX_GAP + CHAR_H)
+#define TOTAL_H       (TITLE_CH + TITLE_GAP + BOX_H + BOX_GAP + 2 * CHAR_H)
 #define LAYOUT_TOP    ((HDMI_HEIGHT - TOTAL_H) / 2)
 #define TITLE_Y       LAYOUT_TOP
 #define BOX_Y         (TITLE_Y + TITLE_CH + TITLE_GAP)
@@ -56,7 +56,13 @@ typedef struct {
 #include "unifont.h"
 
 /* ── 정적 스토리지 ─────────────────────────────────────────────── */
-static uint8_t     fb[HDMI_HEIGHT * HDMI_WIDTH * 3];
+// 화면 버퍼 2개를 번갈아 쓴다. 화면에 나가지 않는 쪽(back)에 그린 뒤 hdmi_present로 전환한다.
+// 각 버퍼에 그려 둔 선택·스크롤 위치를 기억해 두고, 다음에 그 버퍼에 그릴 때 달라진 목록 줄만 다시 그린다.
+static uint8_t     fbs[2][HDMI_HEIGHT * HDMI_WIDTH * 3] __attribute__((aligned(HDMI_FRAME_ALIGN)));
+static uint8_t*    fb;              // 지금 그리는 버퍼
+static int         back;            // 다음에 그릴 버퍼 번호
+static int         drawn_sel[2];
+static int         drawn_scroll[2];
 static app_entry_t apps[MAX_APPS];
 static int         app_count;
 static int         sel;
@@ -195,10 +201,56 @@ static void render_crash(void)
     fb_puts_s(x, CRASH_MARGIN, s, ITEM_SCALE, 0xFF, 0x40, 0x40);
 }
 
-static void render_menu(void)
+/* 목록 칸(slot)의 y 좌표 */
+static int row_y(int slot) { return BOX_INNER_Y + slot * CHAR_H; }
+
+/* 목록 칸 하나의 내용을 그린다(배경은 지우지 않는다). 칸 구성은 scroll_top과 sel로 정해진다. */
+static void draw_row(int slot)
+{
+    int ry = row_y(slot);
+    if (app_count == 0) {
+        if (slot == 0)
+            fb_puts_s(BOX_INNER_X + 4, ry, "No apps found.", ITEM_SCALE, 0x80, 0x80, 0x80);
+        return;
+    }
+    int td    = (scroll_top > 0);
+    int cap   = VISIBLE_ROWS - td;
+    int bd    = (scroll_top + cap < app_count);
+    int shown = cap - bd;
+
+    if ((td && slot == 0) || (bd && slot == td + shown)) {
+        fb_puts_s(BOX_INNER_X + 4, ry, "...", ITEM_SCALE, 0x80, 0x80, 0x80);
+        return;
+    }
+    int i   = slot - td;
+    int idx = scroll_top + i;
+    if (i < 0 || i >= shown || idx >= app_count) return;
+    if (idx == sel) {
+        fb_fill_rect(BOX_INNER_X, ry, BOX_INNER_PX, CHAR_H, 0xFF, 0xFF, 0xFF);
+        fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename, ITEM_SCALE, 0x10, 0x10, 0x10);
+    } else {
+        fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename, ITEM_SCALE, 0xC0, 0xC0, 0xC0);
+    }
+}
+
+/* dirty 비트가 켜진 목록 칸을 다시 그린다.
+ * 세로를 줄여 그리면 이웃 칸이 화면 줄 하나를 나눠 쓸 수 있다. 그래서 지운 칸의 위아래 칸 내용도
+ * 위에서부터 다시 그려, 전체를 그릴 때와 같은 순서(배경 → 칸 순서대로 내용)가 되게 한다. */
+static void redraw_rows(unsigned dirty)
+{
+    unsigned touch = dirty | (dirty << 1) | (dirty >> 1);
+    for (int s = 0; s < VISIBLE_ROWS; s++)
+        if (dirty & (1u << s))
+            fb_fill_rect(BOX_INNER_X, row_y(s), BOX_INNER_PX, CHAR_H, 0x10, 0x10, 0x10);
+    for (int s = 0; s < VISIBLE_ROWS; s++)
+        if (touch & (1u << s)) draw_row(s);
+}
+
+/* 버퍼 하나에 화면 전체를 그린다 */
+static void render_full(void)
 {
     /* 논리 화면 전체는 배경색, 레터박스는 검게 */
-    memset(fb, 0, sizeof(fb));
+    memset(fb, 0, sizeof(fbs[0]));
     fb_fill_rect(0, 0, HDMI_WIDTH, HDMI_HEIGHT, 0x10, 0x10, 0x10);
     render_crash();
 
@@ -211,42 +263,47 @@ static void render_menu(void)
     fb_fill_rect(BOX_X,             BOX_Y,             1,     BOX_H, 0x60, 0x60, 0x60);
     fb_fill_rect(BOX_X + BOX_W - 1, BOX_Y,             1,     BOX_H, 0x60, 0x60, 0x60);
 
-    if (app_count == 0) {
-        fb_puts_s(BOX_INNER_X + 4, BOX_INNER_Y, "No apps found.",
-                  ITEM_SCALE, 0x80, 0x80, 0x80);
-    } else {
-        int td    = (scroll_top > 0);
-        int cap   = VISIBLE_ROWS - td;
-        int bd    = (scroll_top + cap < app_count);
-        int shown = cap - bd;
-
-        if (td)
-            fb_puts_s(BOX_INNER_X + 4, BOX_INNER_Y,
-                      "...", ITEM_SCALE, 0x80, 0x80, 0x80);
-
-        for (int i = 0; i < shown; i++) {
-            int idx = scroll_top + i;
-            if (idx >= app_count) break;
-            int ry  = BOX_INNER_Y + (td + i) * CHAR_H;
-            if (idx == sel) {
-                fb_fill_rect(BOX_INNER_X, ry, BOX_INNER_PX, CHAR_H, 0xFF, 0xFF, 0xFF);
-                fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename,
-                                ITEM_SCALE, 0x10, 0x10, 0x10);
-            } else {
-                fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename,
-                                ITEM_SCALE, 0xC0, 0xC0, 0xC0);
-            }
-        }
-
-        if (bd)
-            fb_puts_s(BOX_INNER_X + 4, BOX_INNER_Y + (td + shown) * CHAR_H,
-                      "...", ITEM_SCALE, 0x80, 0x80, 0x80);
-    }
+    for (int s = 0; s < VISIBLE_ROWS; s++) draw_row(s);
 
     /* 힌트 */
-    fb_puts_center(HINT_Y, "Stick Up/Down: Move   A: Run", ITEM_SCALE, 0x60, 0x60, 0x60);
+    fb_puts_center(HINT_Y, "Stick Up/Down: Move   A: Run",
+                   ITEM_SCALE, 0x60, 0x60, 0x60);
+    fb_puts_center(HINT_Y + CHAR_H, "Hold P for 3s: Power off",
+                   ITEM_SCALE, 0x60, 0x60, 0x60);
+}
 
+/* sel이 들어 있는 목록 칸 번호 */
+static int sel_slot(int s, int top) { return s - top + (top > 0); }
+
+/* 처음 화면: 두 버퍼에 모두 그리고 0번을 내보낸다 */
+static void render_init(void)
+{
+    for (int b = 0; b < 2; b++) {
+        fb = fbs[b];
+        render_full();
+        drawn_sel[b]    = sel;
+        drawn_scroll[b] = scroll_top;
+    }
+    hdmi_present(fbs[0], HDMI_WIDTH, HDMI_HEIGHT);
+    back = 1;
+}
+
+/* back 버퍼에서 그 버퍼에 그려 둔 상태와 달라진 목록 칸만 고치고 화면을 그 버퍼로 바꾼다.
+ * 전환은 HDMI가 다음 수직 공백에 반영한다. 선택은 스틱을 새로 밀 때만 바뀌므로 다음에 그릴 때는 전환이 끝나 있다. */
+static void render_menu(void)
+{
+    fb = fbs[back];
+    unsigned dirty;
+    if (drawn_scroll[back] != scroll_top)
+        dirty = (1u << VISIBLE_ROWS) - 1;
+    else
+        dirty = (1u << sel_slot(drawn_sel[back], scroll_top))
+              | (1u << sel_slot(sel, scroll_top));
+    redraw_rows(dirty);
+    drawn_sel[back]    = sel;
+    drawn_scroll[back] = scroll_top;
     hdmi_present(fb, HDMI_WIDTH, HDMI_HEIGHT);
+    back ^= 1;
 }
 
 /* ── 스크롤 조정 ─────────────────────────────────────────────── */
@@ -311,7 +368,9 @@ int main(void)
 
     sel = 0;
     scroll_top = 0;
-    render_menu();
+    render_init();
+    // 부팅 완료: BIOS가 켠 동작 중 비프를 끄고 두 번 울린다
+    sys_beep(2, 0);
 
     joystick_t prev = {0, 0, 0};
     for (;;) {

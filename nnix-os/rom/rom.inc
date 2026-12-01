@@ -40,6 +40,9 @@ FAT_EOC	IS	0x0FFFFFF8
 SYS_CONTROL_ML	IS	0x0FFF
 SYS_CONTROL_L	IS	0xD000
 SYS_FAULT	IS	0x08
+SYS_BEEP	IS	0x18
+! SYS_BEEP 값: [8] 동작 중 비프(약 3초마다 1번) 켜기, [0..3] n번 울리기 (mmix-fpga/pseudo/boot/boot.pseudo)
+BEEP_HEARTBEAT	IS	0x100
 FAULT_BIOS	IS	0x3000
 
 ! 실패 시 $255에 넣고, FAULT_BIOS와 합쳐 SYS_FAULT에 쓴 뒤 멈추는 오류 코드

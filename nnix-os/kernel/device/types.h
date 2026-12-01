@@ -18,6 +18,7 @@ typedef enum {
     DEV_AUDIO,      // 오디오 믹서 + SFX DMA (FPGA 내부)
     DEV_USB,        // USB HID 컨트롤러 (조이스틱)
     DEV_SYS,        // 시스템 제어 (FPGA 내부, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
+    DEV_FRAME,      // 프레임 변환기: 8비트 화면 → HDMI RGB (FPGA 내부, mmix-fpga/pseudo/frame/frame.pseudo)
 } dev_id_t;
 
 typedef struct {

@@ -6,6 +6,7 @@
 #include "device/opl.h"
 #include "midi.h"
 #include "device/hdmi.h"
+#include "device/frame.h"
 #include "device/lcd.h"
 #include "device/audio.h"
 #include "device/usb.h"
@@ -117,11 +118,18 @@ long sys_link_read(char* buf, long size, long cluster) {
 // 시스템 제어 레지스터 (DEV_SYS, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
 #define SYS_FAULT        1       // octa 1 = 0x08: 쓰면 그 에러 코드로 폴트에 들어간다
 #define SYS_OFF          2       // octa 2 = 0x10: 쓰면 꺼짐으로 간다
+#define SYS_BEEP         3       // octa 3 = 0x18: [8] 동작 중 비프, [0..3] n번 울리기
+#define BEEP_HEARTBEAT   0x100
 #define FAULT_KERNEL     0x4000
 
 static volatile unsigned long* _sys_control(void) {
     const mmio_entry_t* e = mmio_find(DEV_SYS);
     return e ? (volatile unsigned long*)mmio_base(e->block) : 0;
+}
+
+void sys_beep(int count, int heartbeat) {
+    volatile unsigned long* sys = _sys_control();
+    if (sys) sys[SYS_BEEP] = (heartbeat ? BEEP_HEARTBEAT : 0) | ((unsigned long)count & 7);
 }
 
 // CPU 정지(HALT). 폴트·꺼짐 요청 뒤에 FPGA가 처리할 때까지, 또는 시스템 제어가 없는 보드에서 멈춘다.
@@ -167,18 +175,53 @@ long sys_gettime(int* sec, int* usec) {
 
 /* dev: 0=기본, 1=HDMI, 2=LCD
  * 기본은 HDMI → LCD 순서로 시도. 드라이버가 -1 반환 시 다음 대안으로 넘어감. */
+// 앱이 첫 화면을 내면 적재가 끝난 것이므로 BIOS가 켠 동작 중 비프를 끈다.
+static void video_started(void) {
+    static int _started = 0;
+    if (!_started) {
+        _started = 1;
+        sys_beep(0, 0);
+    }
+}
+
+// HDMI 프레임버퍼는 HDMI_FRAME_ALIGN 바이트 정렬이어야 한다. 아니면 내보내지 않고 -1을 돌려준다.
+static int hdmi_present_aligned(const void* buf) {
+    if ((uintptr_t)buf & (HDMI_FRAME_ALIGN - 1)) return -1;
+    return hdmi_present((const uint8_t*)buf, HDMI_WIDTH, HDMI_HEIGHT);
+}
+
 long sys_video_present(int dev, const void* buf) {
     kernel_init_video();
+    video_started();
     int r;
     switch (dev) {
     case 0:
-        r = hdmi_present((const uint8_t*)buf, HDMI_WIDTH, HDMI_HEIGHT);
+        r = hdmi_present_aligned(buf);
         if (r == 0) return 0;
         return (long)lcd_present((const uint8_t*)buf, LCD_WIDTH, LCD_HEIGHT);
-    case 1: return (long)hdmi_present((const uint8_t*)buf, HDMI_WIDTH, HDMI_HEIGHT);
+    case 1: return (long)hdmi_present_aligned(buf);
     case 2: return (long)lcd_present((const uint8_t*)buf, LCD_WIDTH, LCD_HEIGHT);
     default: return -1;
     }
+}
+
+long sys_video_indexed_open(void** screen, void** mask) {
+    kernel_init_video();
+    if (frame_init() != 0) return -1;
+    *screen = frame_screen();
+    *mask   = frame_mask();
+    return 0;
+}
+
+long sys_video_indexed_target(void** rgb) {
+    *rgb = frame_target();
+    return 0;
+}
+
+long sys_video_indexed_present(const void* palette) {
+    video_started();
+    frame_present((const uint8_t*)palette);
+    return 0;
 }
 
 long sys_audio_write(const int16_t* buf, long len) {

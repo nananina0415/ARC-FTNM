@@ -37,6 +37,7 @@ set(OS_SOURCES
     libc/string.c
     libc/unistd.c
     src/main.c
+    libc/crtn.s       # 전역 레지스터 예약. link.ld가 레지스터 영역 맨 위에 둔다
     # src/trap.s.bak, src/trap.c.bak: 상주 OS의 트랩 핸들러. 빌드하지 않는다.
 )
 

@@ -7,6 +7,11 @@ void _crt_exit(long status) {
     __builtin_unreachable();
 }
 
+void abort(void) {
+    exit(1);
+    __builtin_unreachable();
+}
+
 void* malloc(size_t size) {
     if (size == 0) size = 1;
     heap_init();

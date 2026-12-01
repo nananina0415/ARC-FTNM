@@ -39,7 +39,17 @@ extern long _crash_cause;  // 직전 실행의 크래시 원인 (CRASH_*)
 
 // 장치
 long sys_gettime(int* sec, int* usec);
-long sys_video_present(int dev, const void* buf);  // dev: 0=기본 1=HDMI 2=LCD
+long sys_video_present(int dev, const void* buf);  // dev: 0=기본 1=HDMI 2=LCD. 첫 호출에서 동작 중 비프를 끈다. HDMI 버퍼는 HDMI_FRAME_ALIGN 정렬이어야 하고 아니면 -1
+// 8비트 화면 출력(프레임 변환기, device/frame.h). 장치가 없으면 -1이고, 앱은 RGB 화면을 sys_video_present로 낸다.
+// open: 원본 창(FRAME_SCREEN_WIDTH × FRAME_SCREEN_HEIGHT, 앱이 화면으로 그린다)과 글자 마스크 창 주소
+// target: 변환기가 다음 프레임을 받을 수 있을 때까지 기다리고 다음 출력 버퍼(HDMI RGB). 글자는 여기에 그리고 마스크 창에 표시한다
+// present: 팔레트(256 × RGB)를 넘기고 변환을 시작한다. 원본 창 복사가 끝나면 돌아온다. 첫 호출에서 동작 중 비프를 끈다
+long sys_video_indexed_open(void** screen, void** mask);
+long sys_video_indexed_target(void** rgb);
+long sys_video_indexed_present(const void* palette);
+// 비프음(FPGA 시스템 제어 BEEP). count가 0이 아니면 그 횟수만큼 울리고, heartbeat는 동작 중 비프(약 3초마다 1번)를 켜거나 끈다.
+// 1번은 동작 중, 2번은 성공적으로 완료, 3번은 에러(FPGA 폴트가 직접 낸다)로 쓴다.
+void sys_beep(int count, int heartbeat);
 long sys_audio_write(const int16_t* buf, long len);
 long sys_input_joystick(int dev, joystick_t* out);
 long sys_opl_write(unsigned int reg, unsigned int data);  // OPL3 레지스터 하나

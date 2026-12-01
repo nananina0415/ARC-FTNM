@@ -117,15 +117,17 @@ static void write_levels(int v) {
     opl_write(bank | (0x40 + slot + 3), (p->carrier.ksl & 0xC0) | (unsigned)carrier);
 }
 
-// 0xC0: 피드백·연결(악기) + 출력 채널(OPL3 bit4 왼쪽, bit5 오른쪽)
+// 0xC0: 피드백·연결(악기) + 출력 채널(OPL3 bit4 왼쪽, bit5 오른쪽).
+// 원본 둠(DMX, OPL2 모노)처럼 MIDI 팬과 상관없이 양쪽으로 낸다. 곡이 악기를 좌우 끝으로 나눠도
+// 한쪽 스피커만 있는 장치에서 악기가 통째로 빠지지 않는다. 팬 값은 channels[].pan에 기록만 한다.
 static void write_pan(int v) {
     const voice_t* voice = &voices[v];
-    int pan = channels[voice->channel].pan;
-    unsigned output = pan < 48 ? 0x10 : pan > 80 ? 0x20 : 0x30;
-    opl_write(voice_bank(v) | (0xC0 + voice_channel(v)), (voice->patch->feedback & 0x0F) | output);
+    opl_write(voice_bank(v) | (0xC0 + voice_channel(v)), (voice->patch->feedback & 0x0F) | 0x30);
 }
 
 // 음높이 = 노트 + pitch bend(±2반음) + detune, 1/32 반음 단위로 계산해 F-number를 보간한다.
+// DMX(원본 둠의 음악 엔진)처럼 MIDI 노트를 표준 음높이보다 한 옥타브 높게 낸다(노트 60 = 523 Hz).
+// GENMIDI 악기의 base_note_offset은 이 음높이를 기준으로 정해져 있다.
 static unsigned block_fnum(const voice_t* voice) {
     int bend = (channels[voice->channel].bend - 8192) * 64 / 8192;
     int pos = voice->note * 32 + bend + voice->detune;
@@ -133,7 +135,7 @@ static unsigned block_fnum(const voice_t* voice) {
     int semis = pos / 32, frac = pos % 32;
     int octave = semis / 12, step = semis % 12;
     int fnum = fnum_table[step] + (fnum_table[step + 1] - fnum_table[step]) * frac / 32;
-    int block = octave - 1;
+    int block = octave;
     if (block < 0) {
         fnum >>= -block;
         block = 0;
@@ -196,8 +198,11 @@ static void note_on(int channel, int key, int velocity) {
         voice->key = key;
         voice->velocity = velocity;
         voice->patch = &patch->voice[i];
-        int note = played + patch->voice[i].note_offset;
-        voice->note = note < 0 ? 0 : note > 127 ? 127 : note;
+        // DMX처럼 고정 음높이 악기에는 base_note_offset을 더하지 않고, 0~95 밖의 노트는 옥타브 단위로 접는다
+        int note = (patch->flags & FLAG_FIXED) ? played : played + patch->voice[i].note_offset;
+        while (note < 0) note += 12;
+        while (note > 95) note -= 12;
+        voice->note = note;
         // 두 번째 음성은 fine_tuning(128 = 그대로)만큼 어긋나게 해 두 음성이 겹쳐 두껍게 들린다
         voice->detune = i ? (patch->fine_tuning - 128) / 2 : 0;
         unsigned slot = modulator_slot[voice_channel(v)];
