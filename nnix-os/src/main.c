@@ -117,13 +117,12 @@ static void scan_apps(void)
 }
 
 /* ── 렌더링 ─────────────────────────────────────────────────── */
-// 메뉴는 HDMI_WIDTH×HDMI_HEIGHT 논리 좌표로 그리고 레터박스 안 영역에 옮긴다(device/hdmi.h HDMI_LETTERBOX_*).
-// 가로는 왼쪽 레터박스만큼 밀고 오른쪽 레터박스에서 멈춘다. 세로는 남은 줄 수에 맞춰 줄이며,
-// 같은 화면 줄에 모이는 논리 줄은 겹쳐 그린다.
+// 메뉴는 HDMI_WIDTH×HDMI_HEIGHT 논리 좌표로 그리고 레터박스 안 영역에 옮긴다(device/letterbox.h).
+// 가로는 왼쪽 레터박스만큼 밀고 오른쪽 레터박스에서 멈춘다. 세로는 letterbox_y로 줄이며,
+// 논리 줄마다 화면 줄 하나에 그리므로 같은 화면 줄에 모이는 논리 줄은 겹쳐 그린다(LETTERBOX_MERGE와 같은 결과).
 #define PICTURE_RIGHT (HDMI_WIDTH - HDMI_LETTERBOX_RIGHT)
-#define PICTURE_H     (HDMI_HEIGHT - HDMI_LETTERBOX_TOP - HDMI_LETTERBOX_BOTTOM)
 #define SCREEN_X(x)   (HDMI_LETTERBOX_LEFT + (x))
-#define SCREEN_Y(y)   (HDMI_LETTERBOX_TOP + (y) * PICTURE_H / HDMI_HEIGHT)
+#define SCREEN_Y(y)   letterbox_y(y)
 
 static void fb_plot(int x, int y, uint8_t r, uint8_t g, uint8_t b)
 {
