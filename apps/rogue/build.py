@@ -22,9 +22,9 @@ def add_target_argument(parser):
                         required=HOST_TARGET is None, help="대상 플랫폼 (기본값은 현재 OS)")
 
 
-def executable_path(target):
+def executable_path(target, *, build_root=BUILD_ROOT):
     filename = {"windows": "rogue.exe", "mmix": "rogue.app"}.get(target, "rogue")
-    return BUILD_ROOT / f"rogue-{target}" / filename
+    return build_root / f"rogue-{target}" / filename
 
 
 def check_host(target):
@@ -60,15 +60,19 @@ def windows_toolchain(env):
 
 
 def build_windows_sdl(directory, env):
+    sdl_output = executable_path("windows").parent
+    sdl_output.mkdir(parents=True, exist_ok=True)
     source = ARC_DIR / "apps/doom/PureDOOM/thirdparty/SDL"
-    build_dir = directory / "sdl"
+    build_dir = sdl_output / "sdl"
     subprocess.run(["cmake", "-S", source, "-B", build_dir, "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc",
                     "-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TEST_LIBRARY=OFF",
-                    "-DSDL_TESTS=OFF", f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={directory}",
-                    f"-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY={directory}"], check=True, env=env)
+                    "-DSDL_TESTS=OFF", f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={sdl_output}",
+                    f"-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY={sdl_output}"], check=True, env=env)
     subprocess.run(["cmake", "--build", build_dir, "--target", "SDL3-shared"], check=True, env=env)
-    for variable, path in (("C_INCLUDE_PATH", source / "include"), ("LIBRARY_PATH", directory)):
+    if directory != sdl_output:
+        shutil.copy2(sdl_output / "SDL3.dll", directory)
+    for variable, path in (("C_INCLUDE_PATH", source / "include"), ("LIBRARY_PATH", sdl_output)):
         env[variable] = os.pathsep.join((str(path), env[variable]))
 
 
@@ -79,7 +83,7 @@ def desktop_build_signature(directory):
     ))]
     for subdirectory in ("src", "tests", "tools"):
         inputs.extend(path for path in (SOURCE_DIR / subdirectory).rglob("*")
-                      if path.suffix in (".c", ".h", ".py") and path.is_file())
+                      if path.suffix in (".c", ".h", ".py", ".def") and path.is_file())
     font = os.environ.get("UNIFONT_BDF")
     if font:
         inputs.append(directory / font)
@@ -94,11 +98,11 @@ def desktop_build_signature(directory):
     return signature.hexdigest()
 
 
-def build(target, map_tests=False, *, if_needed=False):
+def build(target, map_tests=False, *, if_needed=False, build_root=BUILD_ROOT):
     check_host(target)
     if map_tests and target == "mmix":
         raise SystemExit("맵 생성 테스트는 데스크톱 Rogue에서 빌드하세요.")
-    output = executable_path(target)
+    output = executable_path(target, build_root=build_root)
     make_target = "check" if map_tests else "rogue"
     if map_tests:
         output = output.with_name("map-test" + output.suffix)
