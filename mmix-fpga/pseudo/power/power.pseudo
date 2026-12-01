@@ -5,7 +5,7 @@
 //         켜지면 run_reset이 풀려 부트 ROM부터 시작한다. 보드 전원 투입과 보드 리셋 뒤에는 켜짐이다.
 //   폴트: CPU fault 또는 소프트웨어(BIOS·커널)가 SysControl FAULT에 쓴 코드로 들어간다. CPU는 스스로 멈춘
 //         상태 그대로 두고, 화면은 리셋하지 않으며, 소리 장치(OPL3·믹서)만 리셋한다(audio_reset).
-//         비프음(FaultBeep)과 에러 코드 표시(FaultDisplay)는 faulted를 보고 System이 붙인다.
+//         비프음(Beeper)과 에러 코드 표시(FaultDisplay)는 faulted를 보고 System이 붙인다.
 //
 // P 버튼(p_pressed, USB HID 리포트에서 해석한 누름 상태):
 //   - 3초 누름: 켜짐이면 꺼짐, 꺼짐이면 켜짐. 3초가 차는 클록에 바뀐다. 폴트는 꺼짐으로 본다.
@@ -110,49 +110,109 @@ wire PowerControl {
     code_reg.out -> code
 }
 
-// 폴트 비프음. 화소 클럭(25.2 MHz) 도메인에서 믹서 출력 대신 사각파를 HDMI 오디오로 낸다.
-// 폴트에 들어가면 약 166 ms(2^22 클록) 소리, 166 ms 쉼을 세 번 하고 조용해진다. 음 높이는 약 769 Hz(2^15 클록 주기).
-seq FaultBeep {
+// 비프음. 화소 클럭(25.2 MHz) 도메인에서 소리 구간 동안 믹서 출력 대신 사각파를 HDMI 오디오로 낸다.
+// 한 번 울림은 약 166 ms(2^22 클록) 소리와 166 ms 쉼이다. 종류마다 음 높이가 다르다(높음 = 에러, 가운데 = 동작 중, 낮음 = 완료).
+//   3번, 약 1538 Hz(2^14 클록 주기): 폴트(에러). faulted가 켜지는 순간 울리고, 폴트 동안은 믹서를 계속 끈다. 다른 비프음은 무시한다
+//   2번, 약 385 Hz(2^16 클록 주기): 성공적으로 완료. 소프트웨어가 SysControl BEEP에 n을 써서 n번 울린다(커널은 2를 쓴다)
+//   1번, 약 769 Hz(2^15 클록 주기): 동작 중(멈춘 것 아님). SysControl BEEP의 동작 중 비프가 켜져 있으면 약 3초(18구간)마다 1번
+// 우선순위는 폴트, n번 요청, 동작 중 비프 순이다. 울리는 중에 온 요청은 처음부터 다시 센다.
+seq Beeper {
     pub clock: In<bit,1>            // 화소 클럭
     pub faulted: In<bit,1>          // PowerControl.faulted (ui_clk 도메인)
+    pub heartbeat: In<bit,1>        // SysControl.beep_heartbeat (ui_clk 도메인)
+    pub play: In<bit,1>             // SysControl.beep_toggle (ui_clk 도메인, 요청마다 뒤집힘)
+    pub play_count: In<bit,3>       // SysControl.beep_count (ui_clk 도메인, play보다 먼저 바뀐다)
     pub in_left: In<bit,16>
     pub in_right: In<bit,16>
     pub out_left: Out<bit,16>
     pub out_right: Out<bit,16>
     mut faulted_meta: cpu::reg::ValueReg<1>
     mut faulted_sync: cpu::reg::ValueReg<1>
-    mut time: cpu::reg::ValueReg<25>
-    time_next: Adder<25>
+    mut faulted_prev: cpu::reg::ValueReg<1>
+    mut heartbeat_meta: cpu::reg::ValueReg<1>
+    mut heartbeat_sync: cpu::reg::ValueReg<1>
+    mut play_meta: cpu::reg::ValueReg<1>
+    mut play_sync: cpu::reg::ValueReg<1>
+    mut play_prev: cpu::reg::ValueReg<1>
+    mut segment: cpu::reg::ValueReg<22>   // 구간 안의 클록
+    segment_next: Adder<22>
+    mut remaining: cpu::reg::ValueReg<4>  // 남은 구간 수(짝수는 소리, 홀수는 쉼)
+    remaining_next: Adder<4>
+    remaining_load: Mux<4,4>              // 0: 1 빼기, 1: 동작 중 비프 2, 2: n번 2n, 3: 폴트 6
+    mut since_beat: cpu::reg::ValueReg<5> // 마지막 시작 뒤 지난 구간 수
+    mut kind: cpu::reg::ValueReg<3>       // 울리는 종류: [0] 동작 중, [1] n번 요청, [2] 폴트
+    since_next: Adder<5>
     left_select: Mux<2,16>
     right_select: Mux<2,16>
 }
-wire FaultBeep {
-    clock => { faulted_meta.clock, faulted_sync.clock, time.clock }
-    { faulted_meta.reset, faulted_sync.reset } <= 0
-    { faulted_meta.w_en, faulted_sync.w_en } <= 1
+wire Beeper {
+    clock => { faulted_meta.clock, faulted_sync.clock, faulted_prev.clock, heartbeat_meta.clock, heartbeat_sync.clock, play_meta.clock, play_sync.clock, play_prev.clock, segment.clock, remaining.clock, since_beat.clock, kind.clock }
+    { faulted_meta.reset, faulted_sync.reset, faulted_prev.reset, heartbeat_meta.reset, heartbeat_sync.reset, play_meta.reset, play_sync.reset, play_prev.reset, remaining.reset, kind.reset } <= 0
+    { faulted_meta.w_en, faulted_sync.w_en, faulted_prev.w_en, heartbeat_meta.w_en, heartbeat_sync.w_en, play_meta.w_en, play_sync.w_en, play_prev.w_en, segment.w_en } <= 1
     faulted -> faulted_meta.in
     faulted_meta.out -> faulted_sync.in
+    faulted_sync.out -> faulted_prev.in
+    heartbeat -> heartbeat_meta.in
+    heartbeat_meta.out -> heartbeat_sync.in
+    play -> play_meta.in
+    play_meta.out -> play_sync.in
+    play_sync.out -> play_prev.in
 
-    // 6 × 2^22 클록(소리·쉼 세 번)에서 멈춘다
-    alias t = time.out
-    alias done = and(t[23], t[24])
-    time.reset <- not(faulted_sync.out)
-    time.w_en <- not(done)
-    time.out -> time_next.a
-    time_next.b <- 0
-    time_next.c_in <- 1
-    time_next.sum -> time.in
-    time_next.c_out -> OPENED
+    alias busy = or(remaining.out[0..4])
+    alias segment_end = and(segment.out[0..22])
+    alias fault_start = and(faulted_sync.out, not(faulted_prev.out))
+    // play_count는 토글보다 먼저 쓰이고 토글이 2단 동기화를 지나는 동안 바뀌지 않는다
+    alias play_start = and(xor(play_sync.out, play_prev.out), or(play_count[0..3]), not(faulted_sync.out))
+    // 17 = 0b10001: 시작 뒤 18번째 구간 끝(약 3.0초)
+    alias beat_due = and(heartbeat_sync.out, not(faulted_sync.out), not(busy), segment_end, since_beat.out[0], since_beat.out[4], not(or(since_beat.out[1..4])))
+    alias start = or(fault_start, play_start, beat_due)
 
-    // 부호 있는 16비트 ±0x2000
-    alias beep_on = and(faulted_sync.out, not(done), not(t[22]))
-    alias negative = and(beep_on, not(t[14]))
-    { left_select.select, right_select.select } <= faulted_sync.out
+    // 구간 타이머는 시작할 때 0부터 다시 센다
+    segment.reset <- start
+    segment.out -> segment_next.a
+    segment_next.b <- 0
+    segment_next.c_in <- 1
+    segment_next.sum -> segment.in
+    segment_next.c_out -> OPENED
+
+    remaining.w_en <- or(start, and(segment_end, busy))
+    remaining.out -> remaining_next.a
+    remaining_next.b <- 15
+    remaining_next.c_in <- 0
+    remaining_next.c_out -> OPENED
+    remaining_load.select[0] <- or(fault_start, and(beat_due, not(play_start)))
+    remaining_load.select[1] <- or(fault_start, play_start)
+    remaining_load.option[0] <- remaining_next.sum
+    remaining_load.option[1] <- 2
+    remaining_load.option[2][0] <- 0
+    remaining_load.option[2][1..4] <- play_count
+    remaining_load.option[3] <- 6
+    remaining_load.selected -> remaining.in
+
+    kind.w_en <- start
+    kind.in[0] <- and(beat_due, not(play_start), not(fault_start))
+    kind.in[1] <- and(play_start, not(fault_start))
+    kind.in[2] <- fault_start
+
+    since_beat.reset <- or(start, not(heartbeat_sync.out))
+    since_beat.w_en <- segment_end
+    since_beat.out -> since_next.a
+    since_next.b <- 0
+    since_next.c_in <- 1
+    since_next.sum -> since_beat.in
+    since_next.c_out -> OPENED
+
+    // 부호 있는 16비트 ±2^BEEP_LEVEL_BIT(±0x0800). 폴트 동안과 울리는 동안 믹서 출력 대신 낸다
+    alias BEEP_LEVEL_BIT = 11
+    alias beep_on = and(busy, not(remaining.out[0]))
+    alias tone = or(and(kind.out[0], segment.out[14]), and(kind.out[1], segment.out[15]), and(kind.out[2], segment.out[13]))
+    alias negative = and(beep_on, not(tone))
+    { left_select.select, right_select.select } <= or(faulted_sync.out, busy)
     in_left -> left_select.option[0]
     in_right -> right_select.option[0]
-    { left_select.option[1][0..13], right_select.option[1][0..13] } <= 0
-    { left_select.option[1][13], right_select.option[1][13] } <= beep_on
-    { left_select.option[1][14], left_select.option[1][15], right_select.option[1][14], right_select.option[1][15] } <= negative
+    { left_select.option[1][0..BEEP_LEVEL_BIT], right_select.option[1][0..BEEP_LEVEL_BIT] } <= 0
+    { left_select.option[1][BEEP_LEVEL_BIT], right_select.option[1][BEEP_LEVEL_BIT] } <= beep_on
+    { left_select.option[1][BEEP_LEVEL_BIT + 1..16], right_select.option[1][BEEP_LEVEL_BIT + 1..16] } <= negative
     left_select.selected -> out_left
     right_select.selected -> out_right
 }

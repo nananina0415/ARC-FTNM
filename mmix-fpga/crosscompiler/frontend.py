@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from .model import Connection, Declaration, Expr, Member
+from .model import CompileError, Connection, Declaration, Expr, Member
 from .peg import Parser
+
+INCLUDE_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+RESERVED = {"alias", "bundle", "comb", "seq", "wire", "pub", "mut", "pin", "when", "include"}
 
 
 class Frontend:
-    def __init__(self, grammar, source, filename, namespace, features=frozenset()):
+    def __init__(self, grammar, source, filename, namespace, features=frozenset(), directory=None):
         self.parser = Parser(grammar, source, filename)
         self.source = source
         self.namespace = namespace
         self.features = frozenset(features)
+        self.directory = directory  # include 경로의 기준(이 .pseudo 파일의 디렉토리)
+        self.includes = []          # (경로, 내용 바이트). 변환 메타데이터에 지문을 남긴다
 
     @staticmethod
     def children(node, rule):
@@ -43,6 +49,9 @@ class Frontend:
             node = wrapper.children[0]
             if node.rule == "AliasDeclaration":
                 declarations.extend(self.aliases(node))
+                continue
+            if node.rule == "IncludeDeclaration":
+                declarations.extend(self.include(node))
                 continue
             name = self.name(self.one(node, "Identifier"))
             kind = {"BundleDeclaration": "bundle", "WireDeclaration": "wire"}.get(node.rule)
@@ -108,6 +117,40 @@ class Frontend:
         return [Declaration("alias", self.name(self.one(binding, "Identifier")), self.namespace,
                             self.loc(binding), value=self.expression(self.one(binding, "RightExpression")))
                 for binding in bindings]
+
+    def include(self, node):
+        """`include "경로"`: 키=값 파일의 각 줄을 이 파일 namespace의 정수 alias로 선언한다.
+        경로는 이 .pseudo 파일의 디렉토리 기준이다. 빈 줄과 #으로 시작하는 줄은 건너뛴다.
+        값은 10진수, 0x 16진수, 0b 2진수 정수다."""
+        loc = self.loc(node)
+        string = self.one(node, "String")
+        relative = self.source[string.start:string.end].strip()[1:-1]
+        path = (Path(self.directory) / relative).resolve()
+        try:
+            payload = path.read_bytes()
+            text = payload.decode("utf-8-sig")
+        except (OSError, UnicodeDecodeError) as error:
+            raise CompileError(f"Cannot read include {relative}: {error}", loc)
+        self.includes.append((path, payload))
+        declarations, seen = [], set()
+        for number, line in enumerate(text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            where = f"{relative}:{number}"
+            key, equals, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            if not equals or not INCLUDE_KEY.fullmatch(key) or key in RESERVED:
+                raise CompileError(f"{where}: expected KEY=VALUE with an identifier key", loc)
+            if key in seen:
+                raise CompileError(f"{where}: duplicate key {key}", loc)
+            seen.add(key)
+            try:
+                number_value = int(value, 0)
+            except ValueError:
+                raise CompileError(f"{where}: value of {key} is not an integer: {value}", loc)
+            declarations.append(Declaration("alias", key, self.namespace, loc, value=Expr("int", number_value, loc=loc)))
+        return declarations
 
     def member(self, node):
         modifiers = self.children(node, "Modifier")

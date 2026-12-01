@@ -125,9 +125,12 @@ bundle SpecialRegIO {
 // 읽기 포트를 하나씩 쓴다(동기 읽기: 번호를 준 다음 클록에 값이 나온다).
 // 특수 레지스터 중 GET/PUT으로만 쓰는 칸은 블록 RAM 하나에 둔다.
 // ALU·레지스터 스택·TRAP이 직접 배선으로 읽는 rA rD rH rM rR rJ rO rS rG rL rT는 플립플롭이다.
+// reset 뒤 512클록 동안 범용 슬롯 512개(세 벌)와 특수 레지스터 블록 RAM 32칸을 0으로 지우며 그동안 ready=0이다.
+// CPU는 ready가 1이 된 뒤에 페치를 시작하므로 정리 중에는 다른 쓰기가 없다.
 seq Registers {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
+    pub ready: Out<bit,1>
 
     pub general: GeneralRegIO
     pub special: SpecialRegIO
@@ -181,6 +184,15 @@ seq Registers {
     sel_special_reg: Decoder<5,32>
     special_enable: Mux<2,32>
     special_ram_gate: Mux<2,WORD_SIZE>  // 블록 RAM 칸을 읽는 클록에만 RAM 값, 그 밖에는 0
+
+    // reset 정리
+    mut sweep_index: ValueReg<9>
+    mut swept: ValueReg<1>
+    sweep_next: Adder<9>
+    w_addr: Mux<2,9>                 // 0: 쓰기 포트, 1: 정리 슬롯
+    w_value: Mux<2,WORD_SIZE>        // 0: 쓰기 포트 값, 1: 0
+    special_w_addr: Mux<2,5>
+    special_w_value: Mux<2,WORD_SIZE>
 }
 
 wire Registers {
@@ -199,9 +211,11 @@ wire Registers {
         direct_rG.clock,
         direct_rL.clock,
         direct_rT.clock,
+        sweep_index.clock, swept.clock,
     }
-    // 블록 RAM 내용은 reset으로 지워지지 않는다(구성 시 0).
+    // 블록 RAM 내용은 reset으로 지워지지 않으므로 reset 뒤 정리 카운터가 0을 쓴다.
     reset => {
+        sweep_index.reset, swept.reset,
         r1_zero_q.reset, r2_zero_q.reset, x_zero_q.reset, r1_slot_q.reset, r2_slot_q.reset, x_slot_q.reset,
         w_q.reset, w_data_q.reset, special_sel_q.reset, special_w_q.reset,
         direct_rA.reset,
@@ -286,23 +300,41 @@ wire Registers {
     x_out.option[2] <- w_data_q.out
     x_out.selected -> general.x_data
 
+    // reset 정리: 슬롯 0부터 511까지 한 클록에 하나씩 0을 쓴다. 특수 RAM은 하위 5비트 번호로 함께 지운다.
+    alias sweeping = not(swept.out)
+    ready <- swept.out
+    sweep_index.w_en <- sweeping
+    sweep_next.a <- sweep_index.out
+    sweep_next.b <- 0
+    sweep_next.c_in <- 1
+    sweep_next.sum -> sweep_index.in
+    sweep_next.c_out -> OPENED
+    swept.w_en <- and(sweeping, and(sweep_index.out[0..9]))
+    swept.in <- 1
+
     // 쓰기 포트: 세 벌에 같이 쓴다. marginal 번호에는 쓰지 않는다.
     general.w_sel        -> window_w.sel
     w_slot.select        <- general.stack_w_en
     w_slot.option[0]     <- window_w.slot
     w_slot.option[1]     <- general.stack_w_sel
-    alias w_active = or(and(general.w_en, not(window_w.marginal)), general.stack_w_en)
-    w_slot.selected => { ram_r1.w_addr, ram_r2.w_addr, ram_x.w_addr }
+    alias w_active = or(and(general.w_en, not(window_w.marginal)), general.stack_w_en, sweeping)
+    w_addr.select        <- sweeping
+    w_addr.option[0]     <- w_slot.selected
+    w_addr.option[1]     <- sweep_index.out
+    w_addr.selected => { ram_r1.w_addr, ram_r2.w_addr, ram_x.w_addr }
     { ram_r1.w_en, ram_r2.w_en, ram_x.w_en } <= w_active
     w_data_mux.select    <- general.stack_w_en
     w_data_mux.option[0] <- general.w_data
     w_data_mux.option[1] <- general.stack_w_data
-    w_data_mux.selected  => { ram_r1.w_data, ram_r2.w_data, ram_x.w_data }
+    w_value.select       <- sweeping
+    w_value.option[0]    <- w_data_mux.selected
+    w_value.option[1]    <- 0
+    w_value.selected  => { ram_r1.w_data, ram_r2.w_data, ram_x.w_data }
     w_q.w_en <- 1
     w_q.in[0] <- w_active
-    w_q.in[1..10] <- w_slot.selected
+    w_q.in[1..10] <- w_addr.selected
     w_data_q.w_en <- 1
-    w_data_mux.selected -> w_data_q.in
+    w_value.selected -> w_data_q.in
 
     // 특수 레지스터 버스 (GET/PUT)
     special.sel -> sel_special_reg.in
@@ -314,10 +346,16 @@ wire Registers {
     alias special_in_ram = or(special_enable.selected[0,2,7,8,9,12,14..19,22..32])
     alias special_ram_write = and(special_in_ram, not(special.rw))
     special.sel -> special_ram.r_addr
-    special.sel -> special_ram.w_addr
+    special_w_addr.select <- sweeping
+    special_w_addr.option[0] <- special.sel
+    special_w_addr.option[1] <- sweep_index.out[0..5]
+    special_w_addr.selected -> special_ram.w_addr
     special_ram.r_en <- 1
-    special_ram.w_en <- special_ram_write
-    special.w_data -> special_ram.w_data
+    special_ram.w_en <- or(special_ram_write, sweeping)
+    special_w_value.select <- sweeping
+    special_w_value.option[0] <- special.w_data
+    special_w_value.option[1] <- 0
+    special_w_value.selected -> special_ram.w_data
     special_ram_gate.select <- and(special_in_ram, special.rw)
     special_ram_gate.option[0] <- 0
     special_ram_gate.option[1] <- special_ram.r_data

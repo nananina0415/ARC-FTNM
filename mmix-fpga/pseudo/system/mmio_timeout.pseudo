@@ -32,6 +32,7 @@ wire MmioTimeout {
     host.write -> device.write
     host.address -> device.address
     host.write_data -> device.write_data
+    host.write_mask -> device.write_mask
     host.ack <- or(and(device.ack, not(dead.out)), refuse)
     host.error <- or(and(device.error, not(dead.out)), refuse)
     device.read_data -> host.read_data

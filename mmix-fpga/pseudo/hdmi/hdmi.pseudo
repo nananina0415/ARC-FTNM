@@ -1,9 +1,11 @@
 // HDMI 출력 장치. 레지스터 배치는 drivers/PA100T-EDU/video.c를 따른다(MMIO 블록 24~27).
 //   0x00 width   0x08 height   0x10 dma_addr   0x18 dma_stride   (쓰고 읽는다. 하위 16/16/30/24비트)
-//   0x20 ctrl    쓰기 bit0=1: 다음 프레임부터 dma_addr의 프레임을 낸다. 읽기 bit0: 아직 반영 전
+//   0x20 ctrl    쓰기 bit0=1: dma_addr의 프레임으로 교체를 요청한다. 읽기 bit0: 아직 반영 전
 //   0x28 status  bit0: 마지막 ctrl 요청의 프레임이 반영됐다
+// 프레임 변환기(frame::FrameConvert)는 present 입력으로 dma_addr 쓰기와 ctrl 요청을 한 번에 낸다.
 // 화면은 640x480 60 Hz로 고정이다(Hdmi 내장 소자). 프레임은 DDR의 RGB 24비트(바이트 R, G, B)이고
-// stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전에는 화소 좌표로 만든 시험 패턴을 낸다.
+// stride × height 바이트를 이어서 읽는다. 첫 ctrl 요청 전과 폴트 동안에는 화소 좌표로 만든 시험 패턴을 낸다.
+// 폴트 화면이 시험 패턴이라 크래시가 났는지 화면으로 알 수 있다.
 //
 // 시험 패턴(640x480과 4:3 확인): 32화소 바둑판(가로 20칸, 세로 15칸 정사각형), 가장자리 1화소 선
 // (위 y=0 빨강, 아래 y=479 초록, 왼쪽 x=0 파랑, 오른쪽 x=639 노랑), 가운데 십자선(x=320, y=240 흰색).
@@ -41,6 +43,11 @@ seq HdmiOut {
     pub audio_tick: Out<bit,1>     // pixel_clock 도메인. 다음 오디오 샘플을 낼 클록
     pub audio_left: In<bit,16>     // pixel_clock 도메인, 부호 있는 16비트
     pub audio_right: In<bit,16>
+    pub faulted: In<bit,1>         // PowerControl.faulted (clock 도메인)
+    pub frame_request: Out<bit,1>  // clock 도메인. ctrl 요청이나 present를 받은 클록(디버그 포트가 센다)
+    pub frame_applied: Out<bit,1>  // clock 도메인. 요청한 프레임이 다음 공백에 반영된 클록
+    pub present: In<bit,1>         // clock 도메인. 1이면 present_address의 프레임을 ctrl 요청처럼 다음 공백부터 낸다(프레임 변환기)
+    pub present_address: In<bit,30>
 
     // 레지스터 (clock)
     register: Decoder<3,8>
@@ -48,6 +55,7 @@ seq HdmiOut {
     mut width: cpu::reg::ValueReg<16>
     mut height: cpu::reg::ValueReg<16>
     mut address: cpu::reg::ValueReg<30>
+    address_in: Mux<2,30>            // MMIO 쓰기 / present
     mut stride: cpu::reg::ValueReg<24>
     mut pending: cpu::reg::ValueReg<1>
     mut status: cpu::reg::ValueReg<1>
@@ -77,6 +85,8 @@ seq HdmiOut {
     shown: Mux<2,24>
     mut enabled_meta: cpu::reg::ValueReg<1>
     mut enabled_sync: cpu::reg::ValueReg<1>
+    mut faulted_meta: cpu::reg::ValueReg<1>
+    mut faulted_sync: cpu::reg::ValueReg<1>
     source: Mux<2,24>                // 시험 패턴 또는 프레임
     mut audio_count: cpu::reg::ValueReg<9>
     mut audio_clock: cpu::reg::ValueReg<1>
@@ -96,8 +106,10 @@ wire HdmiOut {
     alias write = and(io.req, io.write, in_range)
     io.address[3..6] -> register.in
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
-    alias present = and(write, register.out[4], io.write_data[0])
+    // 프레임 요청: MMIO ctrl 쓰기 또는 present 입력. present는 주소도 함께 바꾼다
+    alias request = or(and(write, register.out[4], io.write_data[0]), present)
     register.out[5] -> OPENED
     register.out[6] -> OPENED
     register.out[7] -> OPENED
@@ -105,8 +117,11 @@ wire HdmiOut {
     width.in <- io.write_data[0..16]
     height.w_en <- and(write, register.out[1])
     height.in <- io.write_data[0..16]
-    address.w_en <- and(write, register.out[2])
-    address.in <- io.write_data[0..30]
+    address.w_en <- or(and(write, register.out[2]), present)
+    address_in.select <- present
+    address_in.option[0] <- io.write_data[0..30]
+    address_in.option[1] <- present_address
+    address_in.selected -> address.in
     stride.w_en <- and(write, register.out[3])
     stride.in <- io.write_data[0..24]
 
@@ -135,12 +150,14 @@ wire HdmiOut {
     blank_sync.out -> blank_prev.in
     alias blank_start = and(blank_sync.out, not(blank_prev.out))
 
-    // ctrl 요청은 다음 공백 시작에 반영한다
-    alias latch = and(blank_start, pending.out)
+    // 이전 버퍼의 DDR 읽기가 끝난 공백에서만 교체한다. 반영 대기가 풀리면 이전 버퍼를 재사용할 수 있다.
+    alias latch = and(blank_start, pending.out, not(want.out), not(frame.busy))
+    frame_request <- request
+    frame_applied <- latch
     pending.w_en <- 1
-    pending.in <- or(present, and(pending.out, not(blank_start)))
-    status.w_en <- or(present, latch)
-    status.in <- not(present)
+    pending.in <- or(request, and(pending.out, not(latch)))
+    status.w_en <- or(request, latch)
+    status.in <- not(request)
     base.w_en <- latch
     address.out -> base.in
     enabled.w_en <- latch
@@ -175,12 +192,12 @@ wire HdmiOut {
 
     // ── 화소 클록과 reset ──
     alias pixel = pixel_clock
-    pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock, enabled_meta.clock, enabled_sync.clock }
+    pixel => { video.clock, fifo.read_clock, reset_meta.clock, pixel_reset.clock, blank.clock, low.clock, offset.clock, primed.clock, audio_count.clock, audio_clock.clock, enabled_meta.clock, enabled_sync.clock, faulted_meta.clock, faulted_sync.clock }
     { reset_meta.reset, pixel_reset.reset } <= 0
     { reset_meta.w_en, pixel_reset.w_en } <= 1
     reset_meta.in <- or(reset, not(clocks_locked))
     reset_meta.out -> pixel_reset.in
-    pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset, enabled_meta.reset, enabled_sync.reset }
+    pixel_reset.out => { video.reset, blank.reset, low.reset, offset.reset, primed.reset, audio_count.reset, audio_clock.reset, enabled_meta.reset, enabled_sync.reset, faulted_meta.reset, faulted_sync.reset }
     pixel_x5_clock -> video.clock_x5
 
     // ── 화소 (pixel) ──
@@ -254,11 +271,13 @@ wire HdmiOut {
     source.option[1][8..16] <- shown.selected[8..16]
     source.option[1][0..8] <- shown.selected[16..24]
 
-    // 첫 ctrl 요청이 반영되기 전(enabled = 0)에는 시험 패턴
-    { enabled_meta.w_en, enabled_sync.w_en } <= 1
+    // 첫 ctrl 요청이 반영되기 전(enabled = 0)과 폴트 동안에는 시험 패턴
+    { enabled_meta.w_en, enabled_sync.w_en, faulted_meta.w_en, faulted_sync.w_en } <= 1
     enabled.out -> enabled_meta.in
     enabled_meta.out -> enabled_sync.in
-    enabled_sync.out -> source.select
+    faulted -> faulted_meta.in
+    faulted_meta.out -> faulted_sync.in
+    source.select <- and(enabled_sync.out, not(faulted_sync.out))
     source.selected -> video.rgb
 
     // 시험 패턴. 639 = 0b1001111111, 479 = 0b0111011111, 320 = 0b0101000000, 240 = 0b0011110000

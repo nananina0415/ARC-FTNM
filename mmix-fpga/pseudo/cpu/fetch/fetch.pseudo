@@ -154,6 +154,7 @@ wire Fetch {
     mmio.req <- and(active, mmio_wait.out)
     mmio.write <- 0
     mmio.write_data <- 0
+    mmio.write_mask <- 0
     { mmio.address[0..3] } <= 0
     mmio.address[3..48] <- [ pc.out[3..48] ]
 

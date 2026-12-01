@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 from .elaborator import Elaborator
@@ -37,7 +38,12 @@ class Compiler:
                 text = payload.decode("utf-8")
             except UnicodeDecodeError as error:
                 raise CompileError(f"{relative.as_posix()}: source is not UTF-8: {error}")
-            declarations.extend(Frontend(grammar, text, relative.as_posix(), namespace, self.features).parse())
+            frontend = Frontend(grammar, text, relative.as_posix(), namespace, self.features, path.parent)
+            declarations.extend(frontend.parse())
+            # include한 키=값 파일도 원본으로 지문을 남긴다(소스 디렉토리 밖일 수 있어 상대 경로로 적는다)
+            for included, content in frontend.includes:
+                name = "include:" + Path(os.path.relpath(included, self.source)).as_posix()
+                fingerprints[name] = hashlib.sha256(content).hexdigest()
         symbols = Symbols(declarations)
         key = tuple(top_name.removeprefix("::").split("::"))
         declaration = symbols.definitions.get(key)

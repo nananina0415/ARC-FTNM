@@ -34,6 +34,18 @@ EXTERNAL_SOURCES = {
     "UsbHidHost": ("third_party/m1nl_usb_hid_host/rtl/usb_hid_host.v",),
 }
 
+# 고쳐 쓰는 서드파티 RTL. 서브모듈 원본은 그대로 두고, 변환기가 출력 디렉토리 patched/에 고친 사본을 만들어
+# sources.f에 원본 대신 넣는다. 사본 맨 앞에 고친 내용을 적는다(Apache-2.0 4(b)).
+# 각 (원래 문자열, 바꿀 문자열)은 원본에 정확히 한 번 나와야 한다.
+EXTERNAL_PATCHES = {
+    "third_party/m1nl_usb_hid_host/rtl/usb_hid_host.v": (
+        "ARC-FTNM: 수신 바이트 strobe(ukpstb)를 bit stuffing으로 끼워 넣은 비트의 샘플에서 내지 않는다.\n"
+        "그 샘플은 bitaddr를 늘리지 않으므로, 끼워 넣은 비트가 바이트 경계 바로 뒤에 오면 같은 바이트를 두 번 낸다.",
+        (("if (ukprdy && bitaddr[2:0] == 3'b000) begin",
+          "if (ukprdy && bitaddr[2:0] == 3'b000 && nrzrxct != 6) begin"),),
+    ),
+}
+
 # Files that builtin RTL reads with $readmemh, by Verilog define name. Paths are relative to the
 # mmix-fpga root; they are listed in defines.txt and the build passes each as a synthesis define.
 EXTERNAL_DEFINES = {
@@ -173,6 +185,12 @@ def interface(spec):
         if args:
             raise CompileError("DiffClockIn takes no generic arguments")
         port("p", "in"); port("n", "in"); port("out", "out")
+    elif name == "JtagScan":
+        chain, = args
+        if chain not in (1, 2, 3, 4):
+            raise CompileError("JtagScan chain must be 1, 2, 3 or 4 (USER1..USER4)")
+        port("tck", "out"); port("tdi", "out"); port("sel", "out"); port("capture", "out")
+        port("shift", "out"); port("update", "out"); port("reset", "out"); port("tdo", "in")
     elif name == "UsbClock":
         if args:
             raise CompileError("UsbClock takes no generic arguments")
@@ -182,7 +200,7 @@ def interface(spec):
             raise CompileError("UsbHidHost takes no generic arguments")
         port("clock", "in"); port("reset", "in"); port("dp", "inout"); port("dm", "inout")
         port("typ", "out", 2); port("report_pulse", "out"); port("report", "out", 64)
-        port("device", "out", 64); port("connerr", "out"); port("busy", "out")
+        port("device", "out", 64); port("connerr", "out"); port("busy", "out"); port("line", "out", 2)
     elif name == "AsyncFifo":
         depth, width, room = args
         if depth < 16 or depth & (depth - 1):
@@ -368,6 +386,15 @@ def body(spec):
         return ["wire buffered;",
                 f"IBUFDS input_buffer (.I({p('p')}), .IB({p('n')}), .O(buffered));",
                 f"BUFG global_buffer (.I(buffered), .O({p('out')}));"]
+    if name == "JtagScan":
+        # 7 series BSCANE2 user scan chain (USER1..USER4). tck goes through a global buffer and clocks the
+        # chain's shift logic; tdo is sampled by the TAP on the falling edge of tck.
+        chain, = args
+        return ["wire tck_raw;",
+                f"BSCANE2 #(.JTAG_CHAIN({chain})) bscan (",
+                f"  .CAPTURE({p('capture')}), .DRCK(), .RESET({p('reset')}), .RUNTEST(), .SEL({p('sel')}),",
+                f"  .SHIFT({p('shift')}), .TCK(tck_raw), .TDI({p('tdi')}), .TMS(), .UPDATE({p('update')}), .TDO({p('tdo')}));",
+                f"BUFG tck_buffer (.I(tck_raw), .O({p('tck')}));"]
     if name == "UsbClock":
         # 7 series PLL from the 200 MHz system clock: VCO 200*6 = 1200 MHz, CLKOUT0 1200/100 = 12 MHz
         # for the low-speed USB HID host.
@@ -377,11 +404,13 @@ def body(spec):
                 f"  .CLKOUT0(usb_raw), .CLKOUT1(), .CLKOUT2(), .CLKOUT3(), .CLKOUT4(), .CLKOUT5(), .LOCKED({p('locked')}));",
                 f"BUFG usb_buffer (.I(usb_raw), .O({p('out')}));"]
     if name == "UsbHidHost":
-        # m1nl/usb_hid_host, unmodified (Apache-2.0), low-speed only (FULL_SPEED=0) on a 12 MHz clock.
+        # m1nl/usb_hid_host (Apache-2.0) with the EXTERNAL_PATCHES fix, low-speed only (FULL_SPEED=0) on a 12 MHz clock.
         # report is the last HID report (first byte in [7:0]) and device the enumeration registers
         # (VID, PID, interface class/subclass/protocol); both are valid on the report_pulse clock.
         # typ: 0 none, 1 keyboard, 2 mouse, 3 gamepad. dp/dm are the D+/D- pins through IOBUFs.
+        # line is the pin input value ([0] D+, [1] D-), not synchronized.
         return ["wire dp_i, dm_i, dp_o, dm_o, oe;",
+                f"assign {p('line')} = {{dm_i, dp_i}};",
                 "wire [9:0] rom_addr; wire rom_en; reg [3:0] rom_dout;",
                 "reg [3:0] rom [0:1023];",
                 "integer i;",

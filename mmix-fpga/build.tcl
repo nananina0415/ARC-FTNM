@@ -143,6 +143,13 @@ if {$TARGET eq "cpu"} {
     synth_design -top $TOP -part $PART -verilog_define $defines
     # 설계 제약(클럭 도메인 관계)은 합성 결과의 인스턴스 핀을 찾으므로 합성 뒤에 읽는다.
     read_xdc "$SCRIPT_DIR/constraints/system.xdc"
+    # 디버그 빌드의 JTAG 사용자 체인(BSCANE2, 내장 소자 JtagScan): TCK를 30 MHz 이하 클록으로 정하고 다른 모든 클록과 비동기로 둔다.
+    # 상태와 콘솔은 2단 동기화와 토글 핸드셰이크로만 넘긴다(pseudo/debug/jtag.pseudo).
+    set jtag_tck {}
+    foreach cell [get_cells -quiet -hier -filter {REF_NAME == BSCANE2}] {
+        lappend jtag_tck [create_clock -period 33.333 -name "tck_[llength $jtag_tck]" [get_pins $cell/TCK]]
+    }
+    if {[llength $jtag_tck]} { set_clock_groups -asynchronous -group [get_clocks tck_*] }
     write_checkpoint -force "$OUT_DIR/system_synth.dcp"
     opt_design
     place_design -directive ExtraTimingOpt

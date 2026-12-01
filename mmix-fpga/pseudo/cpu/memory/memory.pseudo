@@ -47,6 +47,11 @@ seq MemoryAccess {
     mut line_store: reg::ValueReg<256>
     mut mmio_pending: reg::ValueReg<1>
     mut mmio_store: reg::ValueReg<1>
+    // 장치 응답을 ack 클록에 담아 다음 클록에 처리한다. 장치의 ack·read_data는 req와 같은 클록의 조합 응답이라
+    // 담지 않으면 요청 → 주소 디코더 → 장치 → 응답 → load 값 고르기가 한 클록에 이어진다.
+    mut mmio_reply: reg::ValueReg<1>  // 응답을 담아 둔 다음 클록
+    mut mmio_data: reg::ValueReg<WORD_SIZE>
+    mut mmio_error: reg::ValueReg<1>
     load_lane: LoadLane
     store_lane: StoreLane
     store_swap: LineSwap
@@ -57,16 +62,19 @@ seq MemoryAccess {
     read_address: Mux<2,30>
     cache_data: Mux<2,256>
     lane_source: Mux<2,256>  // load 값을 고를 바이트 줄: 캐시 라인 / MMIO octa
+    mmio_octa: Mux<4,WORD_SIZE>  // store 바이트 줄에서 접근 주소의 octa
+    mmio_mask: Mux<4,8>
 }
 wire MemoryAccess {
     alias active = not(reset)
     alias accept = and(control.req_valid, control.req_ready)
     // RAM은 [0, 2^30), 장치 레지스터(MMIO)는 [2^48, 2^49). boot=1이면 [0, 2^16)도 같은 오프셋의 MMIO(부트 ROM)다.
-    // MMIO load는 모든 크기, store는 octa만 받는다. 라인 요청과 그 밖의 주소는 오류다.
+    // MMIO는 모든 크기의 load와 store를 받는다. store는 바이트 마스크와 함께 보내고, 부분 쓰기를 받지 않는 장치는
+    // 주소 디코더가 오류로 돌려준다. 라인 요청과 그 밖의 주소는 오류다.
     alias boot_address = and(boot, not(or(control.address[16..WORD_SIZE])))
     alias ram_address = and(not(or(control.address[30..WORD_SIZE])), not(boot_address))
     alias mmio_region = or(and(control.address[48], not(or(control.address[49..WORD_SIZE]))), boot_address)
-    alias mmio_address = and(mmio_region, not(control.line), or(not(control.store), and(control.size[0], control.size[1])))
+    alias mmio_address = and(mmio_region, not(control.line))
     alias bad = and(accept, not(ram_address), not(mmio_address))
     alias start = and(accept, ram_address)
     alias start_mmio = and(accept, mmio_address)
@@ -85,10 +93,10 @@ wire MemoryAccess {
     alias b_error = or(axi.write.bresp[0..2], axi.write.bid[0..AXI_ID_WIDTH])
     alias read_failed = and(read_done, or(bus_error.out, r_error))
     alias filled = and(active, read_done, not(bus_error.out), not(r_error))
-    alias finish = or(bad, read_failed, b_fire, mmio_done)
+    alias finish = or(bad, read_failed, b_fire, mmio_reply.out)
     alias consume = and(control.res_valid, control.res_ready)
-    clock => { size.clock, zero_extend.clock, address.clock, store_value.clock, lookup.clock, refill.clock, ar_pending.clock, r_pending.clock, aw_pending.clock, w_pending.clock, b_pending.clock, full.clock, bus_error.clock, error.clock, line.clock, line_mask.clock, line_store.clock, read_value.clock, mmio_pending.clock, mmio_store.clock }
-    reset => { size.reset, zero_extend.reset, address.reset, store_value.reset, lookup.reset, refill.reset, ar_pending.reset, r_pending.reset, aw_pending.reset, w_pending.reset, b_pending.reset, full.reset, bus_error.reset, error.reset, line.reset, line_mask.reset, line_store.reset, read_value.reset, mmio_pending.reset, mmio_store.reset }
+    clock => { size.clock, zero_extend.clock, address.clock, store_value.clock, lookup.clock, refill.clock, ar_pending.clock, r_pending.clock, aw_pending.clock, w_pending.clock, b_pending.clock, full.clock, bus_error.clock, error.clock, line.clock, line_mask.clock, line_store.clock, read_value.clock, mmio_pending.clock, mmio_store.clock, mmio_reply.clock, mmio_data.clock, mmio_error.clock }
+    reset => { size.reset, zero_extend.reset, address.reset, store_value.reset, lookup.reset, refill.reset, ar_pending.reset, r_pending.reset, aw_pending.reset, w_pending.reset, b_pending.reset, full.reset, bus_error.reset, error.reset, line.reset, line_mask.reset, line_store.reset, read_value.reset, mmio_pending.reset, mmio_store.reset, mmio_reply.reset, mmio_data.reset, mmio_error.reset }
 
     // 요청을 받은 클록에 요청 주소로 캐시를 읽는다. store도 읽어 두고 B 응답 때 tag 일치를 본다.
     // load miss는 AXI로 라인을 읽어 채운 뒤 다시 읽는다. 응답 값은 캐시 읽기 결과에서 고른다.
@@ -118,7 +126,7 @@ wire MemoryAccess {
     size.in <- control.size
     zero_extend.w_en <- accept
     zero_extend.in <- control.zero_extend
-    control.req_ready <- and(active, ram_ready, cache.ready, not(or(lookup.out, refill.out, ar_pending.out, r_pending.out, aw_pending.out, w_pending.out, b_pending.out, full.out, mmio_pending.out)))
+    control.req_ready <- and(active, ram_ready, cache.ready, not(or(lookup.out, refill.out, ar_pending.out, r_pending.out, aw_pending.out, w_pending.out, b_pending.out, full.out, mmio_pending.out, mmio_reply.out)))
     address.w_en <- accept
     address.in <- control.address
     address.out[48..WORD_SIZE] -> OPENED
@@ -149,7 +157,7 @@ wire MemoryAccess {
     bus_error.in <- and(not(accept), or(bus_error.out, r_error))
     // 요청을 받을 때 지우고, 범위 오류나 AXI 오류 응답일 때 1
     error.w_en <- or(accept, finish)
-    error.in <- or(bad, read_failed, and(b_fire, b_error), and(mmio_done, mmio.error))
+    error.in <- or(bad, read_failed, and(b_fire, b_error), and(mmio_reply.out, mmio_error.out))
     error.out -> control.error
     full.out -> control.res_valid
 
@@ -173,25 +181,25 @@ wire MemoryAccess {
     // (응답을 받기 전에는 다음 요청을 받지 않는다).
     // MMIO load: 장치가 준 octa(MMIX 값)를 바이트 줄로 펴서 캐시 라인과 같은 방식으로 고른다.
     // 바이트 k(낮은 주소부터)는 octa의 [56-8k..64-8k]이다. octa 안 위치는 address[0..3]이다.
-    lane_source.select <- mmio_pending.out
+    lane_source.select <- mmio_reply.out
     cache.line -> lane_source.option[0]
-    lane_source.option[1][0..8] <- mmio.read_data[56..64]
-    lane_source.option[1][8..16] <- mmio.read_data[48..56]
-    lane_source.option[1][16..24] <- mmio.read_data[40..48]
-    lane_source.option[1][24..32] <- mmio.read_data[32..40]
-    lane_source.option[1][32..40] <- mmio.read_data[24..32]
-    lane_source.option[1][40..48] <- mmio.read_data[16..24]
-    lane_source.option[1][48..56] <- mmio.read_data[8..16]
-    lane_source.option[1][56..64] <- mmio.read_data[0..8]
+    lane_source.option[1][0..8] <- mmio_data.out[56..64]
+    lane_source.option[1][8..16] <- mmio_data.out[48..56]
+    lane_source.option[1][16..24] <- mmio_data.out[40..48]
+    lane_source.option[1][24..32] <- mmio_data.out[32..40]
+    lane_source.option[1][32..40] <- mmio_data.out[24..32]
+    lane_source.option[1][40..48] <- mmio_data.out[16..24]
+    lane_source.option[1][48..56] <- mmio_data.out[8..16]
+    lane_source.option[1][56..64] <- mmio_data.out[0..8]
     lane_source.option[1][64..256] <- 0
     lane_source.selected -> load_lane.line
     address.out[0..3] -> load_lane.address[0..3]
-    load_lane.address[3] <- and(address.out[3], not(mmio_pending.out))
-    load_lane.address[4] <- and(address.out[4], not(mmio_pending.out))
+    load_lane.address[3] <- and(address.out[3], not(mmio_reply.out))
+    load_lane.address[4] <- and(address.out[4], not(mmio_reply.out))
     size.out -> load_lane.size
     zero_extend.out -> load_lane.zero_extend
-    // 장치 읽기 값은 ack 클록에 담는다. 캐시 조회와 장치 요청은 동시에 진행하지 않는다.
-    read_value.w_en <- or(lookup.out, mmio_done)
+    // 장치 읽기 값은 응답을 담은 다음 클록에 고른다. 캐시 조회와 장치 요청은 동시에 진행하지 않는다.
+    read_value.w_en <- or(lookup.out, mmio_reply.out)
     load_lane.out -> read_value.in
     read_value.out -> control.read_data
     cache.line -> load_swap.in
@@ -213,7 +221,7 @@ wire MemoryAccess {
     axi.write.wvalid <- and(active, w_pending.out)
     axi.write.wlast <- 1
     axi.write.bready <- and(active, b_pending.out, not(aw_pending.out), not(w_pending.out))
-    store_value.out => { store_lane.value, mmio.write_data }
+    store_value.out -> store_lane.value
     address.out[0..5] -> store_lane.address
     size.out -> store_lane.size
     // 라인 쓰기: 바이트 순서를 바꾼 octa 4개, 마스크 비트 하나가 octa 하나(8바이트)를 고른다.
@@ -230,12 +238,38 @@ wire MemoryAccess {
     write_data.selected -> axi.write.wdata
     write_strobe.selected -> axi.write.wstrb
 
-    // 장치 레지스터 접근: 받은 클록 다음부터 ack까지 req를 유지한다. 값은 MMIX octa 그대로다.
+    // 장치 레지스터 접근: 받은 클록 다음부터 ack까지 req를 유지한다.
+    // 쓰기 값은 store 바이트 줄(가장 낮은 주소가 [0..8])에서 그 octa를 골라 MMIX octa 순서로 되돌린 것이다.
+    // octa store는 레지스터 값 그대로이고 마스크가 모두 1이다.
+    { mmio_octa.select, mmio_mask.select } <= address.out[3..5]
+    mmio_octa.option[0] <- store_lane.data[0..64]
+    mmio_octa.option[1] <- store_lane.data[64..128]
+    mmio_octa.option[2] <- store_lane.data[128..192]
+    mmio_octa.option[3] <- store_lane.data[192..256]
+    mmio_mask.option[0] <- store_lane.mask[0..8]
+    mmio_mask.option[1] <- store_lane.mask[8..16]
+    mmio_mask.option[2] <- store_lane.mask[16..24]
+    mmio_mask.option[3] <- store_lane.mask[24..32]
+    mmio.write_data[56..64] <- mmio_octa.selected[0..8]
+    mmio.write_data[48..56] <- mmio_octa.selected[8..16]
+    mmio.write_data[40..48] <- mmio_octa.selected[16..24]
+    mmio.write_data[32..40] <- mmio_octa.selected[24..32]
+    mmio.write_data[24..32] <- mmio_octa.selected[32..40]
+    mmio.write_data[16..24] <- mmio_octa.selected[40..48]
+    mmio.write_data[8..16] <- mmio_octa.selected[48..56]
+    mmio.write_data[0..8] <- mmio_octa.selected[56..64]
+    mmio.write_mask <- [ mmio_mask.selected[7], mmio_mask.selected[6], mmio_mask.selected[5], mmio_mask.selected[4],
+                         mmio_mask.selected[3], mmio_mask.selected[2], mmio_mask.selected[1], mmio_mask.selected[0] ]
     mmio_pending.w_en <- 1
     mmio_pending.in <- or(start_mmio, and(mmio_pending.out, not(mmio.ack)))
     mmio_store.w_en <- accept
     mmio_store.in <- control.store
     mmio.req <- and(active, mmio_pending.out)
+    mmio_reply.w_en <- 1
+    mmio_reply.in <- mmio_done
+    { mmio_data.w_en, mmio_error.w_en } <= mmio_done
+    mmio.read_data -> mmio_data.in
+    mmio.error -> mmio_error.in
     mmio_store.out -> mmio.write
     { mmio.address[0..3] } <= 0
     mmio.address[3..48] <- [ address.out[3..48] ]

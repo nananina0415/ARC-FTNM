@@ -1,0 +1,109 @@
+// USER3은 주소를 [0..8]로 받고 다음 스캔에서 해당 슬롯을 돌려준다.
+// 응답: [0..64] 출발 PC, [64..96] 명령, [96..160] 목적지,
+// [160..168] 다음 쓰기 위치, [168] 순환 여부, [169] 폴트로 정지, [170..176] 식별값.
+// 폴트 동안에는 RAM과 쓰기 위치가 고정되므로 JTAG에서 일관된 기록을 읽을 수 있다. 폴트가 풀리면 다시 기록한다.
+// USER4에 1을 쓰면 A를 약 0.34초 동안 누른다. JTAG 연결이 끊겨도 시간이 지나면 버튼을 놓는다.
+seq JtagTrace {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub faulted: In<bit,1>
+    pub valid: In<bit,1>
+    pub pc: WordIn
+    pub instruction: In<bit,32>
+    pub target: WordIn
+    pub button_a: Out<bit,1>
+
+    mut history: SyncRam<256,160,1>
+    mut write_pointer: cpu::reg::ValueReg<8>
+    next_pointer: Adder<8>
+    mut wrapped: cpu::reg::ValueReg<1>
+    mut frozen: cpu::reg::ValueReg<1>
+    mut index_meta: cpu::reg::ValueReg<8>
+    mut index_sync: cpu::reg::ValueReg<8>
+
+    mut trace_chain: JtagScan<3>
+    mut read_index: cpu::reg::ValueReg<8>
+    mut payload_meta: cpu::reg::ValueReg<176>
+    mut payload_sync: cpu::reg::ValueReg<176>
+    mut trace_shift: cpu::reg::ValueReg<176>
+    trace_next: Mux<2,176>
+
+    mut button_chain: JtagScan<4>
+    mut button_shift: cpu::reg::ValueReg<1>
+    mut button_toggle: cpu::reg::ValueReg<1>
+    mut button_meta: cpu::reg::ValueReg<1>
+    mut button_sync: cpu::reg::ValueReg<1>
+    mut button_previous: cpu::reg::ValueReg<1>
+    mut button_pressed: cpu::reg::ValueReg<1>
+    mut button_timer: cpu::reg::ValueReg<25>
+    button_next: Adder<25>
+}
+
+wire JtagTrace {
+    clock => { history.clock, write_pointer.clock, wrapped.clock, frozen.clock, index_meta.clock, index_sync.clock, button_meta.clock, button_sync.clock, button_previous.clock, button_pressed.clock, button_timer.clock }
+    reset => { write_pointer.reset, wrapped.reset, index_meta.reset, index_sync.reset, button_meta.reset, button_sync.reset, button_previous.reset, button_pressed.reset }
+    alias record = and(valid, not(frozen.out), not(faulted), not(reset))
+    history.w_en <- record
+    write_pointer.out => { history.w_addr, next_pointer.a }
+    history.w_data[0..64] <- pc
+    history.w_data[64..96] <- instruction
+    history.w_data[96..160] <- target
+    write_pointer.w_en <- record
+    next_pointer.b <- 0
+    next_pointer.c_in <- 1
+    next_pointer.sum -> write_pointer.in
+    wrapped.w_en <- and(record, next_pointer.c_out)
+    wrapped.in <- 1
+    // 폴트 동안에만 고정한다. 재시작(폴트 해제)하면 다시 기록하므로 에러 없이 멈춘 상태도 읽을 수 있다.
+    frozen.reset <- or(reset, not(faulted))
+    faulted -> frozen.w_en
+    frozen.in <- 1
+    { index_meta.w_en, index_sync.w_en, history.r_en } <= 1
+    read_index.out -> index_meta.in
+    index_meta.out -> index_sync.in
+    index_sync.out -> history.r_addr
+
+    trace_chain.tck => { read_index.clock, payload_meta.clock, payload_sync.clock, trace_shift.clock }
+    { read_index.reset, payload_meta.reset, payload_sync.reset, trace_shift.reset } <= 0
+    { payload_meta.w_en, payload_sync.w_en } <= 1
+    history.r_data -> payload_meta.in[0..160]
+    write_pointer.out -> payload_meta.in[160..168]
+    wrapped.out -> payload_meta.in[168]
+    frozen.out -> payload_meta.in[169]
+    payload_meta.in[170..176] <- 0x2E
+    payload_meta.out -> payload_sync.in
+    trace_shift.w_en <- and(trace_chain.sel, or(trace_chain.capture, trace_chain.shift))
+    trace_chain.capture -> trace_next.select
+    trace_next.option[0][0..175] <- trace_shift.out[1..176]
+    trace_next.option[0][175] <- trace_chain.tdi
+    payload_sync.out -> trace_next.option[1]
+    trace_next.selected -> trace_shift.in
+    trace_shift.out[0] -> trace_chain.tdo
+    read_index.w_en <- and(trace_chain.sel, trace_chain.update)
+    trace_shift.out[0..8] -> read_index.in
+    trace_chain.reset -> OPENED
+
+    button_chain.tck => { button_shift.clock, button_toggle.clock }
+    { button_shift.reset, button_toggle.reset } <= 0
+    button_shift.w_en <- and(button_chain.sel, button_chain.shift)
+    button_chain.tdi -> button_shift.in
+    button_toggle.w_en <- and(button_chain.sel, button_chain.update, button_shift.out)
+    button_toggle.in <- not(button_toggle.out)
+    button_chain.tdo <- 0
+    button_chain.capture -> OPENED
+    button_chain.reset -> OPENED
+    { button_meta.w_en, button_sync.w_en, button_previous.w_en } <= 1
+    button_toggle.out -> button_meta.in
+    button_meta.out -> button_sync.in
+    button_sync.out -> button_previous.in
+    alias button_start = xor(button_sync.out, button_previous.out)
+    button_pressed.w_en <- or(button_start, button_next.c_out)
+    button_pressed.in <- button_start
+    button_timer.reset <- or(reset, button_start)
+    button_timer.w_en <- button_pressed.out
+    button_timer.out -> button_next.a
+    button_next.b <- 0
+    button_next.c_in <- 1
+    button_next.sum -> button_timer.in
+    button_pressed.out -> button_a
+}

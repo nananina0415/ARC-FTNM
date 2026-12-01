@@ -1,0 +1,324 @@
+// JTAG 디버그 포트. 보드 기능 jtag_debug(build.sh --debug)일 때만 System에 들어간다.
+// 비트스트림을 올리는 JTAG 연결로 두 사용자 체인을 읽는다(tools/jtag_debug.tcl). 7 series IR은 6비트,
+// USER1 = 0x02, USER2 = 0x03이다. 각 체인은 TDO로 비트 0부터 내보낸다.
+//
+// USER1 상태(1536비트). Capture-DR에서 그때 값을 담는다(각 도메인 값을 tck에서 2단 동기화한 것):
+//   [0..64]    CPU 정지 PC(HALT·fault로 정지한 명령, cpu::Cpu.halted_pc)
+//   [64..80]   전원 회로 에러 코드   [80] 폴트  [81] CPU fault  [82..85] CPU fault_reason
+//   [85] MMIO 타임아웃  [86] AXI 타임아웃  [87] MMIO 오류 응답을 본 적 있음
+//   [88..136]  마지막으로 오류 응답을 받은 MMIO 주소  [136] 그 요청이 쓰기였음
+//   [137..152] 콘솔 버퍼에 쌓인 바이트 수(가득 차면 버린 바이트가 있다)  [152] 콘솔이 넘쳐 버린 적 있음
+//   [160..192] HDMI 프레임 요청(ctrl 쓰기) 횟수  [192..224] 요청한 프레임이 화면에 반영된 횟수. 둘 다 32비트에서 되돌아간다
+//   [248..256] 0x4D('M'). 읽은 값이 맞는지 확인하는 표시
+//   USB HID(usb::UsbHid의 debug_*):
+//   [256..258] 마지막 리포트 때 장치 종류  [258] 연결·프로토콜 오류  [259] 코어 동작 중  [260] D+  [261] D−
+//   [264..280] 받은 리포트 수  [280..296] 오류가 켜진 횟수. 둘 다 16비트에서 되돌아간다
+//   [296..360] 마지막 리포트(첫 바이트가 [296..304])  [360..424] 열거 때 읽은 장치 정보(VID, PID, class, subclass, protocol)
+//   [504..512] 0x55('U'). USB 부분의 표시
+//   OPL3 경로(audio::OplDevice·Mixer의 debug_*). 횟수는 모두 32비트에서 되돌아간다:
+//   [512..544] OPL addr 쓰기 횟수  [544..576] data 쓰기 횟수  [576..585] 마지막으로 래치한 레지스터 번호  [585..593] 마지막 data
+//   [596..600] 아래 레지스터 사본 줄 번호  [600..608] 0x4F('O'). OPL 부분의 표시
+//   [608..640] 코어가 낸 샘플 수  [640..672] 그중 0이 아닌 샘플 수
+//   [672..704] 믹서가 받은 OPL 샘플 수  [704..736] 그중 0이 아닌 샘플 수  [736..768] 믹서 출력이 0이 아닌 audio_tick 수
+//   [768..1024] OPL 레지스터 사본 한 줄(32바이트, 바이트 k = 레지스터 줄*32+k)
+//   오디오 크기와 파형(audio::OplDevice·Mixer의 debug_*, 왼쪽 채널. 최대값은 |x|이고 음수는 1 작다):
+//   [1024..1040] OPL 코어 샘플 최대 |L|  [1040..1056] 최대 |R|
+//   [1056..1072] 믹서가 tick 때 쓴 OPL 샘플 최대 |L|  [1072..1088] 효과음 최대 |L|  [1088..1104] HDMI로 가는 최종 샘플 최대 |L|
+//   [1104..1136] 합산 포화 tick 수  [1136..1144] 아래 캡처 줄 번호  [1144] 캡처 끝남  [1152..1160] 0x41('A'). 오디오 부분의 표시
+//   [1160..1352] 파형 캡처 한 줄(tick 4개 × {OPL L, 효과음 L, 최종 L} 16비트씩)
+//   Update-DR 때 밀어 넣은 값: [0..4] OPL 사본 줄, [4..12] 캡처 줄, [12]가 1이면 캡처를 처음부터 다시 한다.
+//   다음 Capture-DR부터 고른 줄이 나온다.
+//
+// USER2 콘솔(9비트). [0] 유효, [1..9] 한 바이트. Capture-DR마다 버퍼 머리를 담고 유효하면 한 바이트를 꺼낸다.
+// 콘솔은 MMIO 블록 16(커널 표준 출력, nnix-os kernel/sys.c _uart_write)이다. octa 쓰기의 [0..8]을 4096바이트 링에
+// 쌓는다. 가득 차면 새 바이트를 버리고 CPU는 기다리지 않는다. 읽기는 0이다.
+// 콘솔과 상태는 MIG 리셋만 받으므로 꺼짐·켜짐과 폴트 재시작 뒤에도 남는다.
+seq JtagDebug {
+    pub clock: In<bit,1>            // ui_clk
+    pub reset: In<bit,1>            // MIG 리셋
+    pub console: MmioDevice
+    pub halted_pc: In<bit,WORD_SIZE>
+    pub cpu_fault: In<bit,1>
+    pub cpu_fault_reason: In<bit,3>
+    pub faulted: In<bit,1>
+    pub code: In<bit,16>
+    pub mmio_timeout: In<bit,1>
+    pub axi_timeout: In<bit,1>
+    // CPU MMIO 요청을 지켜본다(MmioTimeout의 CPU 쪽)
+    pub watch_ack: In<bit,1>
+    pub watch_error: In<bit,1>
+    pub watch_write: In<bit,1>
+    pub watch_address: In<bit,48>
+    pub frame_request: In<bit,1>    // HdmiOut.frame_request
+    pub frame_applied: In<bit,1>    // HdmiOut.frame_applied
+    pub usb_typ: In<bit,2>          // UsbHid.debug_*
+    pub usb_connerr: In<bit,1>
+    pub usb_busy: In<bit,1>
+    pub usb_line: In<bit,2>
+    pub usb_arrived: In<bit,1>
+    pub usb_report: In<bit,64>
+    pub usb_device: In<bit,64>
+    pub opl_row: Out<bit,4>         // ui_clk 도메인. OplDevice.debug_row
+    pub opl_shadow: In<bit,256>     // OplDevice.debug_*
+    pub opl_address_writes: In<bit,32>
+    pub opl_data_writes: In<bit,32>
+    pub opl_register: In<bit,9>
+    pub opl_data: In<bit,8>
+    pub opl_samples: In<bit,32>
+    pub opl_nonzero: In<bit,32>
+    pub mixer_opl_arrivals: In<bit,32>  // Mixer.debug_*
+    pub mixer_opl_nonzero: In<bit,32>
+    pub mixer_out_nonzero: In<bit,32>
+    pub opl_peak_left: In<bit,16>
+    pub opl_peak_right: In<bit,16>
+    pub mixer_opl_peak: In<bit,16>
+    pub mixer_sfx_peak: In<bit,16>
+    pub mixer_final_peak: In<bit,16>
+    pub mixer_clips: In<bit,32>
+    pub capture_toggle: Out<bit,1>  // tck 도메인. Mixer.debug_capture_toggle
+    pub capture_row: Out<bit,8>     // tck 도메인. Mixer.debug_capture_row
+    pub capture_data: In<bit,192>
+    pub capture_done: In<bit,1>
+
+    // ── ui_clk ──
+    mut error_address: cpu::reg::ValueReg<48>
+    mut error_write: cpu::reg::ValueReg<1>
+    mut error_seen: cpu::reg::ValueReg<1>
+    mut requests: cpu::reg::ValueReg<32>
+    mut applied: cpu::reg::ValueReg<32>
+    requests_next: Adder<32>
+    applied_next: Adder<32>
+    mut usb_reports: cpu::reg::ValueReg<16>
+    mut usb_errors: cpu::reg::ValueReg<16>
+    mut usb_error_prev: cpu::reg::ValueReg<1>
+    usb_reports_next: Adder<16>
+    usb_errors_next: Adder<16>
+    mut ring: SyncRam<4096,8,1>
+    mut write_pointer: cpu::reg::ValueReg<12>
+    mut read_pointer: cpu::reg::ValueReg<12>
+    mut overflow: cpu::reg::ValueReg<1>
+    write_next: Adder<12>
+    read_next: Adder<12>
+    used: Adder<12>                 // write_pointer - read_pointer
+    mut settle: cpu::reg::ValueReg<2> // 포인터가 바뀐 뒤 링 읽기 값이 맞을 때까지
+    mut head: cpu::reg::ValueReg<9> // [0] 유효, [1..9] 바이트
+    mut take_meta: cpu::reg::ValueReg<1>
+    mut take_sync: cpu::reg::ValueReg<1>
+    mut take_prev: cpu::reg::ValueReg<1>
+
+    // ── USER1 (tck) ──
+    mut user1: JtagScan<1>
+    mut status_meta: cpu::reg::ValueReg<1536>
+    mut status_sync: cpu::reg::ValueReg<1536>
+    mut status_shift: cpu::reg::ValueReg<1536>
+    status_next: Mux<2,1536>
+    mut row: cpu::reg::ValueReg<4>         // tck. 읽을 OPL 레지스터 사본 줄
+    mut capture_row_q: cpu::reg::ValueReg<8>     // tck. 읽을 파형 캡처 줄
+    mut capture_toggle_q: cpu::reg::ValueReg<1>  // tck. 캡처 요청마다 뒤집힌다
+    // ── ui_clk ──
+    mut row_meta: cpu::reg::ValueReg<4>
+    mut row_sync: cpu::reg::ValueReg<4>
+
+    // ── USER2 (tck) ──
+    mut user2: JtagScan<2>
+    mut head_meta: cpu::reg::ValueReg<9>
+    mut head_sync: cpu::reg::ValueReg<9>
+    mut console_shift: cpu::reg::ValueReg<9>
+    console_next: Mux<2,9>
+    mut take: cpu::reg::ValueReg<1>   // 한 바이트를 꺼낼 때마다 뒤집는다
+}
+wire JtagDebug {
+    clock => { error_address.clock, error_write.clock, error_seen.clock, requests.clock, applied.clock, usb_reports.clock, usb_errors.clock, usb_error_prev.clock, ring.clock, write_pointer.clock, read_pointer.clock, overflow.clock, settle.clock, head.clock, take_meta.clock, take_sync.clock, take_prev.clock, row_meta.clock, row_sync.clock }
+    reset => { error_address.reset, error_write.reset, error_seen.reset, requests.reset, applied.reset, usb_reports.reset, usb_errors.reset, usb_error_prev.reset, write_pointer.reset, read_pointer.reset, overflow.reset, settle.reset, head.reset, take_meta.reset, take_sync.reset, take_prev.reset }
+
+    // ── MMIO 오류 기록 ──
+    alias error_response = and(watch_ack, watch_error)
+    { error_address.w_en, error_write.w_en, error_seen.w_en } <= error_response
+    watch_address -> error_address.in
+    watch_write -> error_write.in
+    error_seen.in <- 1
+
+    // ── HDMI 프레임 횟수 ──
+    requests.w_en <- frame_request
+    requests.out -> requests_next.a
+    requests_next.b <- 0
+    requests_next.c_in <- 1
+    requests_next.sum -> requests.in
+    requests_next.c_out -> OPENED
+    applied.w_en <- frame_applied
+    applied.out -> applied_next.a
+    applied_next.b <- 0
+    applied_next.c_in <- 1
+    applied_next.sum -> applied.in
+    applied_next.c_out -> OPENED
+
+    // ── USB 리포트·오류 횟수 ──
+    usb_reports.w_en <- usb_arrived
+    usb_reports.out -> usb_reports_next.a
+    usb_reports_next.b <- 0
+    usb_reports_next.c_in <- 1
+    usb_reports_next.sum -> usb_reports.in
+    usb_reports_next.c_out -> OPENED
+    usb_error_prev.w_en <- 1
+    usb_connerr -> usb_error_prev.in
+    usb_errors.w_en <- and(usb_connerr, not(usb_error_prev.out))
+    usb_errors.out -> usb_errors_next.a
+    usb_errors_next.b <- 0
+    usb_errors_next.c_in <- 1
+    usb_errors_next.sum -> usb_errors.in
+    usb_errors_next.c_out -> OPENED
+
+    // ── 콘솔 링 ──
+    alias put = and(console.req, console.write)
+    console.req -> console.ack
+    console.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
+    console.error <- 0
+    console.read_data <- 0
+    console.address -> OPENED
+    console.write_data[8..WORD_SIZE] -> OPENED
+    used.a <- write_pointer.out
+    used.b <- not(read_pointer.out)
+    used.c_in <- 1
+    used.c_out -> OPENED
+    alias empty = not(or(used.sum[0..12]))
+    alias full = and(used.sum[0..12])
+    alias accept = and(put, not(full))
+    ring.w_en <- accept
+    write_pointer.out -> ring.w_addr
+    console.write_data[0..8] -> ring.w_data
+    write_pointer.w_en <- accept
+    write_pointer.out -> write_next.a
+    write_next.b <- 0
+    write_next.c_in <- 1
+    write_next.sum -> write_pointer.in
+    write_next.c_out -> OPENED
+    overflow.w_en <- and(put, full)
+    overflow.in <- 1
+
+    // JTAG 쪽이 take를 뒤집으면 한 바이트를 꺼낸다
+    { take_meta.w_en, take_sync.w_en, take_prev.w_en } <= 1
+    take.out -> take_meta.in
+    take_meta.out -> take_sync.in
+    take_sync.out -> take_prev.in
+    alias taken = and(xor(take_sync.out, take_prev.out), not(empty))
+    read_pointer.w_en <- taken
+    read_pointer.out -> read_next.a
+    read_next.b <- 0
+    read_next.c_in <- 1
+    read_next.sum -> read_pointer.in
+    read_next.c_out -> OPENED
+    ring.r_en <- 1
+    read_pointer.out -> ring.r_addr
+    // 포인터가 바뀌면 두 클록 동안 머리를 무효로 둔다(동기 읽기와 같은 칸 쓰기의 read-first 때문)
+    alias moved = or(taken, accept)
+    settle.w_en <- 1
+    settle.in[0] <- moved
+    settle.in[1] <- settle.out[0]
+    head.w_en <- 1
+    head.in[0] <- and(not(empty), not(moved), not(or(settle.out[0..2])))
+    ring.r_data -> head.in[1..9]
+
+    // ── USER1: 상태 ──
+    user1.tck => { status_meta.clock, status_sync.clock, status_shift.clock }
+    { status_meta.reset, status_sync.reset, status_shift.reset } <= 0
+    { status_meta.w_en, status_sync.w_en } <= 1
+    status_meta.in[0..64] <- halted_pc
+    status_meta.in[64..80] <- code
+    status_meta.in[80] <- faulted
+    status_meta.in[81] <- cpu_fault
+    status_meta.in[82..85] <- cpu_fault_reason
+    status_meta.in[85] <- mmio_timeout
+    status_meta.in[86] <- axi_timeout
+    status_meta.in[87] <- error_seen.out
+    status_meta.in[88..136] <- error_address.out
+    status_meta.in[136] <- error_write.out
+    status_meta.in[137..149] <- used.sum
+    status_meta.in[149..152] <- 0
+    status_meta.in[152] <- overflow.out
+    status_meta.in[153..160] <- 0
+    status_meta.in[160..192] <- requests.out
+    status_meta.in[192..224] <- applied.out
+    status_meta.in[224..248] <- 0
+    status_meta.in[248..256] <- 0x4D
+    status_meta.in[256..258] <- usb_typ
+    status_meta.in[258] <- usb_connerr
+    status_meta.in[259] <- usb_busy
+    status_meta.in[260..262] <- usb_line
+    status_meta.in[262..264] <- 0
+    status_meta.in[264..280] <- usb_reports.out
+    status_meta.in[280..296] <- usb_errors.out
+    status_meta.in[296..360] <- usb_report
+    status_meta.in[360..424] <- usb_device
+    status_meta.in[424..504] <- 0
+    status_meta.in[504..512] <- 0x55
+    status_meta.in[512..544] <- opl_address_writes
+    status_meta.in[544..576] <- opl_data_writes
+    status_meta.in[576..585] <- opl_register
+    status_meta.in[585..593] <- opl_data
+    status_meta.in[593..596] <- 0
+    status_meta.in[596..600] <- row.out
+    status_meta.in[600..608] <- 0x4F
+    status_meta.in[608..640] <- opl_samples
+    status_meta.in[640..672] <- opl_nonzero
+    status_meta.in[672..704] <- mixer_opl_arrivals
+    status_meta.in[704..736] <- mixer_opl_nonzero
+    status_meta.in[736..768] <- mixer_out_nonzero
+    status_meta.in[768..1024] <- opl_shadow
+    status_meta.in[1024..1040] <- opl_peak_left
+    status_meta.in[1040..1056] <- opl_peak_right
+    status_meta.in[1056..1072] <- mixer_opl_peak
+    status_meta.in[1072..1088] <- mixer_sfx_peak
+    status_meta.in[1088..1104] <- mixer_final_peak
+    status_meta.in[1104..1136] <- mixer_clips
+    status_meta.in[1136..1144] <- capture_row_q.out
+    status_meta.in[1144] <- capture_done
+    status_meta.in[1145..1152] <- 0
+    status_meta.in[1152..1160] <- 0x41
+    status_meta.in[1160..1352] <- capture_data
+    status_meta.in[1352..1536] <- 0
+    status_meta.out -> status_sync.in
+    status_shift.w_en <- and(user1.sel, or(user1.capture, user1.shift))
+    status_next.select <- user1.capture
+    status_next.option[0][0..1535] <- status_shift.out[1..1536]
+    status_next.option[0][1535] <- user1.tdi
+    status_next.option[1] <- status_sync.out
+    status_next.selected -> status_shift.in
+    status_shift.out[0] -> user1.tdo
+    // Update-DR: 밀어 넣은 값의 [0..4]를 OPL 사본 줄, [4..12]를 캡처 줄로 담고, [12]가 1이면 캡처 요청을 뒤집는다
+    alias update = and(user1.sel, user1.update)
+    user1.tck => { row.clock, capture_row_q.clock, capture_toggle_q.clock }
+    { row.reset, capture_row_q.reset, capture_toggle_q.reset } <= 0
+    row.w_en <- update
+    row.in <- status_shift.out[0..4]
+    capture_row_q.w_en <- update
+    capture_row_q.in <- status_shift.out[4..12]
+    capture_toggle_q.w_en <- and(update, status_shift.out[12])
+    capture_toggle_q.in <- not(capture_toggle_q.out)
+    capture_row_q.out -> capture_row
+    capture_toggle_q.out -> capture_toggle
+    { row_meta.reset, row_sync.reset } <= 0
+    { row_meta.w_en, row_sync.w_en } <= 1
+    row.out -> row_meta.in
+    row_meta.out -> row_sync.in
+    row_sync.out -> opl_row
+    user1.reset -> OPENED
+
+    // ── USER2: 콘솔 ──
+    user2.tck => { head_meta.clock, head_sync.clock, console_shift.clock, take.clock }
+    { head_meta.reset, head_sync.reset, console_shift.reset, take.reset } <= 0
+    { head_meta.w_en, head_sync.w_en } <= 1
+    head.out -> head_meta.in
+    head_meta.out -> head_sync.in
+    alias grab = and(user2.sel, user2.capture)
+    console_shift.w_en <- and(user2.sel, or(user2.capture, user2.shift))
+    console_next.select <- user2.capture
+    console_next.option[0][0..8] <- console_shift.out[1..9]
+    console_next.option[0][8] <- user2.tdi
+    console_next.option[1] <- head_sync.out
+    console_next.selected -> console_shift.in
+    console_shift.out[0] -> user2.tdo
+    take.w_en <- and(grab, head_sync.out[0])
+    take.in <- not(take.out)
+    user2.update -> OPENED
+    user2.reset -> OPENED
+}

@@ -13,4 +13,5 @@ set MIG_PRJ   [file join [file dirname [file normalize [info script]]] mig.prj]
 set FEATURES  {seven_segment}
 # 디버그 빌드(build.sh --debug)에서만 켜는 보드 기능
 #   debug_panel: DIP 스위치 SW1~SW16·KEY1~KEY3·nRST를 조이스틱 입력으로 쓴다(pins.xdc의 debug_sw·debug_key, nRST는 P)
-set DEBUG_FEATURES {debug_panel}
+#   jtag_debug:  JTAG 사용자 체인 USER1(상태)·USER2(콘솔, MMIO 블록 16)를 둔다. tools/jtag_debug.tcl로 읽는다
+set DEBUG_FEATURES {debug_panel jtag_debug}

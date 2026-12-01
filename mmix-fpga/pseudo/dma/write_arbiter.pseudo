@@ -1,0 +1,111 @@
+// CPU와 프레임 변환기의 AXI 쓰기 중재. 둘이 함께 기다리면 직전에 쓰지 않은 쪽을 고른다(번갈아).
+// 고른 쪽이 AWVALID나 WVALID를 낸 클록부터 B 응답까지 같은 쪽을 유지한다. 한 번에 거래 하나만 진행하므로
+// 응답을 ID로 나누지 않고 지금 쪽으로 보낸다. ID는 각 마스터가 낸 값을 그대로 전달한다.
+seq WriteArbiter {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub cpu: *AxiWrite
+    pub frame: *AxiWrite
+    pub bus: AxiWrite
+    mut locked: cpu::reg::ValueReg<1>
+    mut owner: cpu::reg::ValueReg<1>  // 0: CPU, 1: 프레임 변환기
+    mut last: cpu::reg::ValueReg<1>   // 직전 거래의 쪽
+    choice: Mux<2,1>
+    awid_mux: Mux<2,AXI_ID_WIDTH>
+    awaddr_mux: Mux<2,30>
+    awlen_mux: Mux<2,8>
+    awsize_mux: Mux<2,3>
+    awburst_mux: Mux<2,2>
+    awlock_mux: Mux<2,1>
+    awcache_mux: Mux<2,4>
+    awprot_mux: Mux<2,3>
+    awqos_mux: Mux<2,4>
+    awvalid_mux: Mux<2,1>
+    wdata_mux: Mux<2,256>
+    wstrb_mux: Mux<2,32>
+    wlast_mux: Mux<2,1>
+    wvalid_mux: Mux<2,1>
+    bready_mux: Mux<2,1>
+}
+wire WriteArbiter {
+    clock => { locked.clock, owner.clock, last.clock }
+    reset => { locked.reset, owner.reset, last.reset }
+    alias select = choice.selected
+    alias b_fire = and(bus.bvalid, bus.bready)
+    alias cpu_wants = or(cpu.awvalid, cpu.wvalid)
+    alias frame_wants = or(frame.awvalid, frame.wvalid)
+    // 잠기지 않았으면: 한쪽만 기다리면 그쪽, 둘 다면 직전에 쓰지 않은 쪽
+    alias pick_frame = and(frame_wants, or(not(cpu_wants), not(last.out)))
+    choice.select <- locked.out
+    choice.option[0] <- pick_frame
+    choice.option[1] <- owner.out
+    owner.w_en <- not(locked.out)
+    select -> owner.in
+    alias begin = and(not(locked.out), or(cpu_wants, frame_wants))
+    locked.w_en <- 1
+    locked.in <- and(or(locked.out, begin), not(b_fire))
+    last.w_en <- begin
+    select -> last.in
+
+    { awid_mux.select, awaddr_mux.select, awlen_mux.select, awsize_mux.select, awburst_mux.select,
+      awlock_mux.select, awcache_mux.select, awprot_mux.select, awqos_mux.select, awvalid_mux.select,
+      wdata_mux.select, wstrb_mux.select, wlast_mux.select, wvalid_mux.select, bready_mux.select } <= select
+    awid_mux.option[0] <- cpu.awid
+    awid_mux.option[1] <- frame.awid
+    awid_mux.selected -> bus.awid
+    awaddr_mux.option[0] <- cpu.awaddr
+    awaddr_mux.option[1] <- frame.awaddr
+    awaddr_mux.selected -> bus.awaddr
+    awlen_mux.option[0] <- cpu.awlen
+    awlen_mux.option[1] <- frame.awlen
+    awlen_mux.selected -> bus.awlen
+    awsize_mux.option[0] <- cpu.awsize
+    awsize_mux.option[1] <- frame.awsize
+    awsize_mux.selected -> bus.awsize
+    awburst_mux.option[0] <- cpu.awburst
+    awburst_mux.option[1] <- frame.awburst
+    awburst_mux.selected -> bus.awburst
+    awlock_mux.option[0] <- cpu.awlock
+    awlock_mux.option[1] <- frame.awlock
+    awlock_mux.selected -> bus.awlock
+    awcache_mux.option[0] <- cpu.awcache
+    awcache_mux.option[1] <- frame.awcache
+    awcache_mux.selected -> bus.awcache
+    awprot_mux.option[0] <- cpu.awprot
+    awprot_mux.option[1] <- frame.awprot
+    awprot_mux.selected -> bus.awprot
+    awqos_mux.option[0] <- cpu.awqos
+    awqos_mux.option[1] <- frame.awqos
+    awqos_mux.selected -> bus.awqos
+    wdata_mux.option[0] <- cpu.wdata
+    wdata_mux.option[1] <- frame.wdata
+    wdata_mux.selected -> bus.wdata
+    wstrb_mux.option[0] <- cpu.wstrb
+    wstrb_mux.option[1] <- frame.wstrb
+    wstrb_mux.selected -> bus.wstrb
+    wlast_mux.option[0] <- cpu.wlast
+    wlast_mux.option[1] <- frame.wlast
+    wlast_mux.selected -> bus.wlast
+    // 거래를 잡기 전에는 어느 쪽도 버스에 VALID를 내지 않는다
+    awvalid_mux.option[0] <- cpu.awvalid
+    awvalid_mux.option[1] <- frame.awvalid
+    wvalid_mux.option[0] <- cpu.wvalid
+    wvalid_mux.option[1] <- frame.wvalid
+    bus.awvalid <- and(awvalid_mux.selected, or(locked.out, begin))
+    bus.wvalid <- and(wvalid_mux.selected, or(locked.out, begin))
+    bready_mux.option[0] <- cpu.bready
+    bready_mux.option[1] <- frame.bready
+    bready_mux.selected -> bus.bready
+
+    alias to_cpu = not(select)
+    alias to_frame = select
+    alias live = or(locked.out, begin)
+    cpu.awready <- and(bus.awready, to_cpu, live)
+    frame.awready <- and(bus.awready, to_frame, live)
+    cpu.wready <- and(bus.wready, to_cpu, live)
+    frame.wready <- and(bus.wready, to_frame, live)
+    cpu.bvalid <- and(bus.bvalid, to_cpu, locked.out)
+    frame.bvalid <- and(bus.bvalid, to_frame, locked.out)
+    bus.bid => { cpu.bid, frame.bid }
+    bus.bresp => { cpu.bresp, frame.bresp }
+}

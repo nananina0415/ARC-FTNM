@@ -180,7 +180,8 @@ HALT는 정확한 TRAP 0,Halt,0(#00000000) 런타임 관례다. 그 명령이 PO
 fault는 POST에서 처리한다. 페치 오류·무효 명령·DIVU의 rD ≠ 0은 PRE가 판정해 표시로 넘기고(그 명령은 EX에서
 ALU를 돌리지 않는다), GET/PUT/SAVE의 허용 범위와 enable된 산술 trip, 레지스터 스택의 접근 오류는 POST가 판정한다.
 데이터 접근 오류는 WB가 응답을 받을 때 난다.
-rA/rH/rR 쓰기는 ALU 명령이 POST를 떠나는 클록에만 하고, fault인 명령은 쓰지 않는다.
+부호 있는 store(STB/STW/STT와 즉치형)는 EX에서 저장할 값이 그 크기의 부호 있는 범위를 벗어났는지 보고(`post_sv`), POST에서 ALU의 V와 같이 rA의 V 이벤트를 세우거나 V가 enable이면 trip으로 정지한다. trip이면 store를 요청하지 않는다.
+rA/rH/rR 쓰기는 ALU 명령이나 부호 있는 store가 POST를 떠나는 클록에만 하고(부호 있는 store는 rA만), fault인 명령은 쓰지 않는다.
 뒤 명령은 POST가 처리하는 클록에 `kill`로 막히므로 fault 뒤 명령의 부수효과는 남지 않는다. `done`/`fault`는 진행 중인 페치 AXI 읽기가
 끝난 뒤 1이 된다.
 

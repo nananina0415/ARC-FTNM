@@ -134,7 +134,7 @@ seq Control {
     pub rh_w_en: Out<bit,1>
     pub rr_out: WordOut
     pub rr_w_en: Out<bit,1>
-    pub trip: Out<bit,1>  // POST의 유효한 ALU 명령이 trip을 일으킨다
+    pub trip: Out<bit,1>  // POST의 유효한 ALU 명령이나 부호 있는 store가 trip을 일으킨다
     // 특수 레지스터 버스. GET은 PRE에서 번호를 내고 EX에서 값을 받으며, PUT은 POST에서 쓴다.
     pub special_enable: Out<bit,1>
     pub special_rw: Out<bit,1>  // r=1, w=0
@@ -158,6 +158,11 @@ seq Control {
     pub done: Out<bit,1>
     pub fault: Out<bit,1>
     pub fault_reason: Out<bit,3> // [0] fetch/data access, [1] decode, [2] trip
+    pub halted_pc: WordOut       // HALT·fault로 정지한 명령의 PC. reset까지 유지한다
+    pub trace_valid: Out<bit,1>
+    pub trace_pc: WordOut
+    pub trace_instruction: Out<bit,32>
+    pub trace_target: WordOut
     // 이번 클록에 POST 명령이 실행됐다(비워지지 않고 POST를 지남, 단독 실행 시도, trip). 검증 하네스가 센다.
     pub executed: Out<bit,1>
 
@@ -265,6 +270,7 @@ seq Control {
     mut post_rr: reg::ValueReg<1>
     mut post_v: reg::ValueReg<1>
     mut post_d: reg::ValueReg<1>
+    mut post_sv: reg::ValueReg<1>  // 부호 있는 store(STB/STW/STT)의 값이 저장 크기의 부호 있는 범위를 벗어난다
     mut post_taken: reg::ValueReg<1>  // 분기 조건이 참
     mut post_target: reg::ValueReg<WORD_SIZE>  // 상대 목표(분기, PUSHJ, POP)
     mut post_address: reg::ValueReg<WORD_SIZE>  // $Y+$Z: 메모리 주소, GO·PUSHGO 목표
@@ -337,6 +343,7 @@ seq Control {
     post_result: Mux<3,WORD_SIZE>  // POST가 WB로 넘기는 값: EX 값, SAVE의 컨텍스트 주소, GET 값
     special_sel_mux: Mux<4,5>  // 0: GET 읽기 주소(PRE), 1: GET 읽기(EX), 2: PUT 쓰기(POST), 3: StackControl
     redirect_pc: Mux<5,WORD_SIZE>
+    trace_target_select: Mux<2,WORD_SIZE>
     memory_address: Mux<2,WORD_SIZE>
     memory_data: Mux<2,WORD_SIZE>
     stop_pc: Mux<2,WORD_SIZE>  // POST에서 정지한 명령, WB에서 정지한 명령
@@ -358,7 +365,7 @@ wire Control {
         ex_fwd1.clock, ex_fwd2.clock, ex_fwdx.clock,
         post_full.clock, post_pc.clock, post_instruction_q.clock, post_error.clock, post_invalid.clock, post_unsupported.clock,
         post_r1.clock, post_r2.clock, post_dest.clock, post_serial.clock, post_required.clock, post_alu.clock, post_load.clock, post_mem.clock, post_new.clock,
-        post_write.clock, post_value.clock, post_aux.clock, post_rh.clock, post_rr.clock, post_v.clock, post_d.clock,
+        post_write.clock, post_value.clock, post_aux.clock, post_rh.clock, post_rr.clock, post_v.clock, post_d.clock, post_sv.clock,
         post_taken.clock, post_target.clock, post_address.clock, post_store_data.clock, post_next.clock, post_special.clock,
         post_stack.clock,
         wb_valid.clock, wb_pc.clock, wb_dest.clock, wb_write.clock, wb_value.clock, wb_mem.clock, wb_load.clock,
@@ -376,7 +383,7 @@ wire Control {
         ex_fwd1.reset, ex_fwd2.reset, ex_fwdx.reset,
         post_full.reset, post_pc.reset, post_instruction_q.reset, post_error.reset, post_invalid.reset, post_unsupported.reset,
         post_r1.reset, post_r2.reset, post_dest.reset, post_serial.reset, post_required.reset, post_alu.reset, post_load.reset, post_mem.reset, post_new.reset,
-        post_write.reset, post_value.reset, post_aux.reset, post_rh.reset, post_rr.reset, post_v.reset, post_d.reset,
+        post_write.reset, post_value.reset, post_aux.reset, post_rh.reset, post_rr.reset, post_v.reset, post_d.reset, post_sv.reset,
         post_taken.reset, post_target.reset, post_address.reset, post_store_data.reset, post_next.reset, post_special.reset,
         post_stack.reset,
         wb_valid.reset, wb_pc.reset, wb_dest.reset, wb_write.reset, wb_value.reset, wb_mem.reset, wb_load.reset,
@@ -422,7 +429,9 @@ wire Control {
     alias p_fetch_error = post_error.out
     alias p_invalid = post_invalid.out
     alias p_unsupported = post_unsupported.out
-    alias p_trip = and(p_alu, exc.trip_req)
+    // ExcCheck에는 ALU 명령의 V·D와 부호 있는 store의 V만 들어간다
+    alias p_store_v = and(p_mem, post_sv.out)
+    alias p_trip = exc.trip_req
     alias p_bad = or(p_fetch_error, p_invalid, p_unsupported, p_trip)
     alias post_run = and(run, post_full.out, not(hold_post), not(mem_fault))
 
@@ -460,18 +469,18 @@ wire Control {
     post_valid <- and(post_full.out, not(post_error.out))
     post_special.out -> post_special_value
 
-    // ALU 명령의 상태 쓰기: V·D 이벤트를 rA에 기록하거나 trip을 낸다. rH·rR은 결과와 함께 쓴다.
-    post_v.out -> exc.v
-    post_d.out -> exc.d
+    // ALU 명령과 부호 있는 store의 상태 쓰기: V·D 이벤트를 rA에 기록하거나 trip을 낸다. rH·rR은 ALU 결과와 함께 쓴다.
+    exc.v <- or(and(p_alu, post_v.out), p_store_v)
+    exc.d <- and(p_alu, post_d.out)
     ra_in -> exc.ra_in
     exc.ra_out -> ra_out
     alias alu_retire = and(normal_leave, p_alu)
-    ra_w_en <- and(alu_retire, exc.ra_w_en)
+    ra_w_en <- and(normal_leave, or(p_alu, p_mem), exc.ra_w_en)
     post_aux.out -> rh_out
     rh_w_en <- and(alu_retire, post_rh.out)
     post_aux.out -> rr_out
     rr_w_en <- and(alu_retire, post_rr.out)
-    trip <- and(post_full.out, p_alu, not(p_fetch_error), not(p_invalid), exc.trip_req)
+    trip <- and(post_full.out, not(p_fetch_error), not(p_invalid), exc.trip_req)
 
     // ---- 특수 레지스터 버스 ----
     // GET: PRE가 EX로 넘기는 클록에 번호를 내고(블록 RAM 동기 읽기), EX에서 같은 번호로 값을 받는다.
@@ -642,7 +651,7 @@ wire Control {
     {
         post_pc.w_en, post_instruction_q.w_en, post_error.w_en, post_invalid.w_en, post_unsupported.w_en,
         post_r1.w_en, post_r2.w_en, post_dest.w_en, post_serial.w_en, post_required.w_en, post_alu.w_en, post_load.w_en, post_mem.w_en,
-        post_write.w_en, post_value.w_en, post_aux.w_en, post_rh.w_en, post_rr.w_en, post_v.w_en, post_d.w_en,
+        post_write.w_en, post_value.w_en, post_aux.w_en, post_rh.w_en, post_rr.w_en, post_v.w_en, post_d.w_en, post_sv.w_en,
         post_taken.w_en, post_target.w_en, post_address.w_en, post_store_data.w_en, post_next.w_en, post_special.w_en,
     } <= ex_advance
     ex_pc.out -> post_pc.in
@@ -675,6 +684,18 @@ wire Control {
     post_rr.in <- and(ex_alu.out, alu_rR_write)
     alu_v -> post_v.in
     alu_d -> post_d.in
+    // 부호 있는 store: opcode #A0~#A9 중 bit 1이 0이고 크기(bit 2~3)가 octa가 아닌 것(STB/STW/STT와 즉치형).
+    // 값의 저장 크기 최상위 비트부터 bit 63까지가 모두 같아야 범위 안이다.
+    alias ex_signed_store = and(ex_mem.out, ex_instruction_q.out[31], not(ex_instruction_q.out[30]), ex_instruction_q.out[29], not(ex_instruction_q.out[28]),
+        not(ex_instruction_q.out[25]), not(and(ex_instruction_q.out[27], ex_instruction_q.out[26])))
+    alias fits_byte  = or(and(store_mux.selected[7..WORD_SIZE]), not(or(store_mux.selected[7..WORD_SIZE])))
+    alias fits_wyde  = or(and(store_mux.selected[15..WORD_SIZE]), not(or(store_mux.selected[15..WORD_SIZE])))
+    alias fits_tetra = or(and(store_mux.selected[31..WORD_SIZE]), not(or(store_mux.selected[31..WORD_SIZE])))
+    post_sv.in <- and(ex_signed_store, or(
+        and(not(ex_instruction_q.out[27]), not(ex_instruction_q.out[26]), not(fits_byte)),
+        and(not(ex_instruction_q.out[27]), ex_instruction_q.out[26], not(fits_wyde)),
+        and(ex_instruction_q.out[27], not(ex_instruction_q.out[26]), not(fits_tetra)),
+    ))
     branch.taken -> post_taken.in
     branch.target -> post_target.in
     effective_address -> post_address.in
@@ -926,6 +947,16 @@ wire Control {
     redirect_pc.option[3] <- stack_regs.rT_out
     redirect_pc.option[4] <- post_pc.out
 
+    // 예측이 맞은 taken 분기도 실제 선택한 목적지를 기록한다.
+    alias trace_taken = and(post_first, post_branch, post_taken.out)
+    trace_valid <- and(not(mem_fault), not(p_bad), or(trace_taken, mispredict, go_exec, and(stack_retire, or(post_pop, post_push, post_trap))))
+    post_pc.out -> trace_pc
+    post_instruction_q.out -> trace_instruction
+    trace_target_select.select <- trace_taken
+    redirect_pc.selected -> trace_target_select.option[0]
+    post_target.out -> trace_target_select.option[1]
+    trace_target_select.selected -> trace_target
+
     // ---- POST: 레지스터 스택 ----
     stack.start <- stack_start
     post_writes_x -> stack.writes_x
@@ -1003,7 +1034,7 @@ wire Control {
     stop_pc.option[0] <- post_pc.out
     stop_pc.option[1] <- wb_pc.out
     stop_pc.selected -> pc.in
-    pc.out -> OPENED  // 회로에서는 쓰지 않고 검증 하네스가 관찰한다
+    pc.out -> halted_pc  // 검증 하네스와 디버그 포트(System의 JTAG 상태)가 관찰한다
     reason.w_en <- stop_fault
     alias post_cause = and(not(mem_fault), not(p_fetch_error), not(stack_fault))
     reason.in[0] <- or(mem_fault, p_fetch_error, stack_fault)

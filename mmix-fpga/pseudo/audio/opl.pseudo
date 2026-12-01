@@ -15,6 +15,17 @@ seq OplDevice {
     pub sample_left: Out<bit,16>   // opl_clock 도메인, 부호 있는 16비트
     pub sample_right: Out<bit,16>
     pub sample_toggle: Out<bit,1>  // 새 샘플마다 뒤집힌다
+    // 관찰용. System은 jtag_debug일 때 JTAG 상태로 보내고 그 밖에는 버린다
+    pub debug_row: In<bit,4>                // clock 도메인. 레지스터 사본에서 읽을 줄(레지스터 32개씩)
+    pub debug_shadow: Out<bit,256>          // 그 줄의 사본. 바이트 k가 레지스터 row*32+k(bit8 = 보조 뱅크 포함 9비트 번호)
+    pub debug_address_writes: Out<bit,32>   // clock 도메인. addr 쓰기 횟수
+    pub debug_data_writes: Out<bit,32>      // clock 도메인. data 쓰기 횟수
+    pub debug_register: Out<bit,9>          // 마지막으로 래치한 레지스터 번호
+    pub debug_data: Out<bit,8>              // 마지막으로 쓴 데이터
+    pub debug_samples: Out<bit,32>          // opl_clock 도메인. 코어가 낸 샘플 수
+    pub debug_nonzero: Out<bit,32>          // opl_clock 도메인. 그중 L이나 R이 0이 아닌 샘플 수
+    pub debug_peak_left: Out<bit,16>        // opl_clock 도메인. 코어 샘플의 최대 |L|(음수는 1의 보수라 1 작다)
+    pub debug_peak_right: Out<bit,16>
     register: Decoder<2,4>
     mut bank: cpu::reg::ValueReg<1>
     mut bus_address: cpu::reg::ValueReg<2>
@@ -28,6 +39,24 @@ seq OplDevice {
     mut left: cpu::reg::ValueReg<16>
     mut right: cpu::reg::ValueReg<16>
     mut toggle: cpu::reg::ValueReg<1>
+    // 관찰용
+    mut latched: cpu::reg::ValueReg<9>
+    mut last_data: cpu::reg::ValueReg<8>
+    mut address_writes: cpu::reg::ValueReg<32>
+    mut data_writes: cpu::reg::ValueReg<32>
+    address_writes_next: Adder<32>
+    data_writes_next: Adder<32>
+    mut shadow: SyncRam<16,256,32>  // 쓴 레지스터 값의 사본(512바이트)
+    shadow_lane: Decoder<5,32>
+    shadow_enable: Mux<2,32>
+    mut samples: cpu::reg::ValueReg<32>
+    mut nonzero: cpu::reg::ValueReg<32>
+    samples_next: Adder<32>
+    nonzero_next: Adder<32>
+    mut peak_left: cpu::reg::ValueReg<16>
+    mut peak_right: cpu::reg::ValueReg<16>
+    peak_left_cmp: Adder<16>
+    peak_right_cmp: Adder<16>
 }
 wire OplDevice {
     clock => { bank.clock, bus_address.clock, bus_data.clock, strobe.clock, count.clock, core.host_clock }
@@ -39,6 +68,7 @@ wire OplDevice {
     io.address[3..5] -> register.in
     register.out[3] -> OPENED
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
     alias address_write = and(write, register.out[0])
     alias data_write = and(write, register.out[1])
@@ -85,4 +115,79 @@ wire OplDevice {
     left.out -> sample_left
     right.out -> sample_right
     toggle.out -> sample_toggle
+
+    // ── 관찰 (clock) ──
+    // addr 쓰기로 래치한 9비트 번호와 data 쓰기 값을 기록하고, 사본에 그 번호의 값을 쓴다.
+    // 사본 줄 = 번호[5..9], 줄 안 바이트 = 번호[0..5]
+    clock => { latched.clock, last_data.clock, address_writes.clock, data_writes.clock, shadow.clock }
+    reset => { latched.reset, last_data.reset, address_writes.reset, data_writes.reset }
+    latched.w_en <- address_write
+    latched.in <- io.write_data[0..9]
+    last_data.w_en <- data_write
+    last_data.in <- io.write_data[0..8]
+    address_writes.w_en <- address_write
+    address_writes.out -> address_writes_next.a
+    address_writes_next.b <- 0
+    address_writes_next.c_in <- 1
+    address_writes_next.sum -> address_writes.in
+    address_writes_next.c_out -> OPENED
+    data_writes.w_en <- data_write
+    data_writes.out -> data_writes_next.a
+    data_writes_next.b <- 0
+    data_writes_next.c_in <- 1
+    data_writes_next.sum -> data_writes.in
+    data_writes_next.c_out -> OPENED
+    latched.out[0..5] -> shadow_lane.in
+    shadow_enable.select <- data_write
+    shadow_enable.option[0] <- 0
+    shadow_enable.option[1] <- shadow_lane.out
+    shadow_enable.selected -> shadow.w_en
+    latched.out[5..9] -> shadow.w_addr
+    { [ shadow.w_data[0..8] ], [ shadow.w_data[8..16] ], [ shadow.w_data[16..24] ], [ shadow.w_data[24..32] ], [ shadow.w_data[32..40] ], [ shadow.w_data[40..48] ], [ shadow.w_data[48..56] ], [ shadow.w_data[56..64] ], [ shadow.w_data[64..72] ], [ shadow.w_data[72..80] ], [ shadow.w_data[80..88] ], [ shadow.w_data[88..96] ], [ shadow.w_data[96..104] ], [ shadow.w_data[104..112] ], [ shadow.w_data[112..120] ], [ shadow.w_data[120..128] ], [ shadow.w_data[128..136] ], [ shadow.w_data[136..144] ], [ shadow.w_data[144..152] ], [ shadow.w_data[152..160] ], [ shadow.w_data[160..168] ], [ shadow.w_data[168..176] ], [ shadow.w_data[176..184] ], [ shadow.w_data[184..192] ], [ shadow.w_data[192..200] ], [ shadow.w_data[200..208] ], [ shadow.w_data[208..216] ], [ shadow.w_data[216..224] ], [ shadow.w_data[224..232] ], [ shadow.w_data[232..240] ], [ shadow.w_data[240..248] ], [ shadow.w_data[248..256] ] } <= [ io.write_data[0..8] ]
+    shadow.r_en <- 1
+    debug_row -> shadow.r_addr
+    shadow.r_data -> debug_shadow
+    address_writes.out -> debug_address_writes
+    data_writes.out -> debug_data_writes
+    latched.out -> debug_register
+    last_data.out -> debug_data
+
+    // ── 관찰 (opl_clock) ──
+    opl_clock => { samples.clock, nonzero.clock }
+    { samples.reset, nonzero.reset } <= 0
+    samples.w_en <- core.sample_valid
+    samples.out -> samples_next.a
+    samples_next.b <- 0
+    samples_next.c_in <- 1
+    samples_next.sum -> samples.in
+    samples_next.c_out -> OPENED
+    nonzero.w_en <- and(core.sample_valid, or(core.sample_l[0..16], core.sample_r[0..16]))
+    nonzero.out -> nonzero_next.a
+    nonzero_next.b <- 0
+    nonzero_next.c_in <- 1
+    nonzero_next.sum -> nonzero.in
+    nonzero_next.c_out -> OPENED
+    samples.out -> debug_samples
+    nonzero.out -> debug_nonzero
+    // 최대 |x|: |x| ≥ 최대값이면(|x| + ~최대값 + 1의 올림) 바꾼다
+    alias sign_l = core.sample_l[15]
+    alias abs_l = xor(core.sample_l, [sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l, sign_l])
+    alias sign_r = core.sample_r[15]
+    alias abs_r = xor(core.sample_r, [sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r, sign_r])
+    opl_clock => { peak_left.clock, peak_right.clock }
+    { peak_left.reset, peak_right.reset } <= 0
+    peak_left_cmp.a <- abs_l
+    peak_left_cmp.b <- not(peak_left.out)
+    peak_left_cmp.c_in <- 1
+    peak_left_cmp.sum -> OPENED
+    peak_left.w_en <- and(core.sample_valid, peak_left_cmp.c_out)
+    peak_left.in <- abs_l
+    peak_right_cmp.a <- abs_r
+    peak_right_cmp.b <- not(peak_right.out)
+    peak_right_cmp.c_in <- 1
+    peak_right_cmp.sum -> OPENED
+    peak_right.w_en <- and(core.sample_valid, peak_right_cmp.c_out)
+    peak_right.in <- abs_r
+    peak_left.out -> debug_peak_left
+    peak_right.out -> debug_peak_right
 }

@@ -40,9 +40,9 @@ class Context:
 ARITIES = {"D_FlipFlop": 0, "Mux": 2, "Decoder": 2, "TriState": 1,
            "Adder": 1, "Multiplier": 1, "PipeMultiplier": 2, "Divider": 1, "IterDivider": 1, "SyncRam": 3,
            "Mig": 0, "Hdmi": 0, "PixelClock": 0, "DiffOut": 0, "DiffClockIn": 0, "AsyncFifo": 3, "Opl3": 0, "BootRom": 2,
-           "UsbClock": 0, "UsbHidHost": 0}
+           "UsbClock": 0, "UsbHidHost": 0, "JtagScan": 1}
 SEQUENTIAL_PRIMITIVES = ("D_FlipFlop", "SyncRam", "PipeMultiplier", "IterDivider", "Mig",
-                         "Hdmi", "PixelClock", "AsyncFifo", "Opl3", "BootRom", "UsbClock", "UsbHidHost")
+                         "Hdmi", "PixelClock", "AsyncFifo", "Opl3", "BootRom", "UsbClock", "UsbHidHost", "JtagScan")
 
 
 def leaves(type_, prefix=()):

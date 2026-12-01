@@ -7,12 +7,28 @@
 //   0x18 REPORT   마지막 HID 리포트 8바이트. 첫 바이트가 [0..8]
 //   0x20 DEVICE   열거 때 읽은 [0..16] VID, [16..32] PID, [32..40] 인터페이스 class, [40..48] subclass, [48..56] protocol
 // AXES와 BUTTONS는 조이스틱 0079:0006의 리포트 배치(drivers/usb-joystick-arc-968/README.md)로 해석한다.
-// 장치 종류가 게임패드가 아니거나 리포트가 모두 0(연결 직후 코어가 내는 빈 리포트)이면 둘 다 0이다.
+// 해석 여부는 열거 때 읽은 VID·PID가 그 조이스틱(drivers/usb-joystick-arc-968/joystick.conf)인지로 정한다.
+// 코어가 정한 장치 종류는 쓰지 않는다. 코어는 이 조이스틱의 interface class를 다른 바이트에서 읽어 종류를 없음(0)으로 둔다.
+// 그 조이스틱이 아니거나 리포트가 모두 0(연결 직후 코어가 내는 빈 리포트)이면 둘 다 0이다.
+// STATUS 장치 종류는 그 조이스틱이면 게임패드(3), 아니면 코어가 정한 종류다.
 // extra_*(디버그 조작판)는 USB 입력과 OR로 합친다. extra_present이면 STATUS 장치 종류를 게임패드(3)로 낸다.
 //
 // 코어는 usb_clock(12 MHz, low-speed) 도메인이다. 리포트를 받은 클록에 리포트·장치 정보·종류를 담고 toggle을
 // 뒤집는다. 레지스터 쪽(clock)은 toggle을 2단 동기화해 바뀐 클록에 담아 둔 값을 옮겨 온다. 담아 둔 값은
 // 다음 리포트(수 ms 뒤)까지 그대로다. 오류와 동작 중 비트는 한 비트씩 2단 동기화한다.
+include "../../../drivers/usb-joystick-arc-968/joystick.conf"
+
+// value가 expected와 같으면 1(VID·PID 비교)
+comb IdMatch {
+    pub value: In<bit,32>
+    pub expected: In<bit,32>
+    pub same: Out<bit,1>
+}
+wire IdMatch {
+    alias diff = xor(value, expected)
+    same <- not(or(diff[0..32]))
+}
+
 seq UsbHid {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
@@ -26,6 +42,14 @@ seq UsbHid {
     pub extra_present: In<bit,1>     // clock 도메인. 다른 조이스틱 입력이 있다
     pub extra_axes: In<bit,4>        // [0] 왼쪽 [1] 오른쪽 [2] 위 [3] 아래
     pub extra_buttons: In<bit,10>    // a b c d w x y z p m. p는 누름 상태
+    // 관찰용(clock 도메인). System은 jtag_debug일 때 JTAG 상태로 보내고 그 밖에는 버린다
+    pub debug_typ: Out<bit,2>        // 마지막 리포트 때 코어가 낸 장치 종류(조작판 입력과 합치지 않음)
+    pub debug_connerr: Out<bit,1>    // 코어의 연결·프로토콜 오류
+    pub debug_busy: Out<bit,1>       // 코어 동작 중
+    pub debug_line: Out<bit,2>       // [0] D+ [1] D− 핀 값
+    pub debug_arrived: Out<bit,1>    // 리포트를 옮겨 온 클록
+    pub debug_report: Out<bit,64>    // 마지막 리포트
+    pub debug_device: Out<bit,64>    // 열거 때 읽은 장치 정보(DEVICE 레지스터와 같다)
 
     // usb_clock 도메인
     mut usb_reset_meta: cpu::reg::ValueReg<1>
@@ -48,6 +72,9 @@ seq UsbHid {
     mut busy_meta: cpu::reg::ValueReg<1>
     mut busy: cpu::reg::ValueReg<1>
     mut p_released: cpu::reg::ValueReg<1>
+    mut line_meta: cpu::reg::ValueReg<2>
+    mut line_sync: cpu::reg::ValueReg<2>
+    joystick_id: IdMatch
     read_mux: Mux<8,WORD_SIZE>
 }
 wire UsbHid {
@@ -70,9 +97,9 @@ wire UsbHid {
     toggle.in <- not(toggle.out)
 
     // ── clock 도메인 ──
-    clock => { toggle_meta.clock, toggle_sync.clock, toggle_seen.clock, report.clock, device.clock, typ.clock, connerr_meta.clock, connerr.clock, busy_meta.clock, busy.clock, p_released.clock }
-    reset => { toggle_meta.reset, toggle_sync.reset, toggle_seen.reset, report.reset, device.reset, typ.reset, connerr_meta.reset, connerr.reset, busy_meta.reset, busy.reset, p_released.reset }
-    { toggle_meta.w_en, toggle_sync.w_en, toggle_seen.w_en, connerr_meta.w_en, connerr.w_en, busy_meta.w_en, busy.w_en } <= 1
+    clock => { toggle_meta.clock, toggle_sync.clock, toggle_seen.clock, report.clock, device.clock, typ.clock, connerr_meta.clock, connerr.clock, busy_meta.clock, busy.clock, p_released.clock, line_meta.clock, line_sync.clock }
+    reset => { toggle_meta.reset, toggle_sync.reset, toggle_seen.reset, report.reset, device.reset, typ.reset, connerr_meta.reset, connerr.reset, busy_meta.reset, busy.reset, p_released.reset, line_meta.reset, line_sync.reset }
+    { toggle_meta.w_en, toggle_sync.w_en, toggle_seen.w_en, connerr_meta.w_en, connerr.w_en, busy_meta.w_en, busy.w_en, line_meta.w_en, line_sync.w_en } <= 1
     toggle.out -> toggle_meta.in
     toggle_meta.out -> toggle_sync.in
     toggle_sync.out -> toggle_seen.in
@@ -86,19 +113,35 @@ wire UsbHid {
     core.busy -> busy_meta.in
     busy_meta.out -> busy.in
 
+    // ── 관찰 ──
+    core.line -> line_meta.in
+    line_meta.out -> line_sync.in
+    line_sync.out -> debug_line
+    typ.out -> debug_typ
+    connerr.out -> debug_connerr
+    busy.out -> debug_busy
+    arrived -> debug_arrived
+    report.out -> debug_report
+    device.out -> debug_device
+
     // 조이스틱 0079:0006 해석. 축은 0x00·0x7F·0xFF 세 값이라 위 두 비트로 끝을 가린다.
     // 1바이트 X(위 0xFF, 아래 0x00), 2바이트 Y(왼쪽 0x00, 오른쪽 0xFF), 6바이트 [4..8] a b c d, 7바이트 [0..6] w x y z m p
     alias r = report.out
-    alias pad = and(typ.out[0], typ.out[1], or(r[0..64]))
+    device.out[0..32] -> joystick_id.value
+    joystick_id.expected[0..16] <- JOYSTICK_VID
+    joystick_id.expected[16..32] <- JOYSTICK_PID
+    alias joystick = joystick_id.same
+    alias pad = and(joystick, or(r[0..64]))
     p_pressed <- or(and(pad, r[53]), extra_buttons[8])
 
     // ── 레지스터 ──
     alias in_range = and(not(or(io.address[6..12])), not(and(io.address[5], or(io.address[3], io.address[4]))))
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
     read_mux.select <- io.address[3..6]
-    read_mux.option[0][0] <- or(typ.out[0], extra_present)
-    read_mux.option[0][1] <- or(typ.out[1], extra_present)
+    read_mux.option[0][0] <- or(typ.out[0], joystick, extra_present)
+    read_mux.option[0][1] <- or(typ.out[1], joystick, extra_present)
     read_mux.option[0][2] <- connerr.out
     read_mux.option[0][3] <- busy.out
     read_mux.option[0][4..WORD_SIZE] <- 0

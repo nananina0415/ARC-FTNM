@@ -151,9 +151,22 @@ def source_map(module):
     }
 
 
-def external_sources(modules, out_dir):
+def patched_source(relative, path):
+    """builtins.EXTERNAL_PATCHES대로 고친 사본의 (출력 디렉토리 기준 이름, 내용)."""
+    notice, replacements = builtins.EXTERNAL_PATCHES[relative]
+    text = path.read_text(encoding="utf-8")
+    for old, new in replacements:
+        if text.count(old) != 1:
+            raise CompileError(f"Patch for {relative} expects exactly one '{old}', found {text.count(old)}")
+        text = text.replace(old, new)
+    header = "".join(f"// {line}\n" for line in [f"Modified copy of {relative}."] + notice.splitlines())
+    return "patched/" + Path(relative).name, header + text
+
+
+def external_sources(modules, out_dir, patched=None):
     """Third-party Verilog that builtin primitives instantiate, as paths relative to out_dir.
-    Each primitive's list order is kept: a SystemVerilog package must come before its users."""
+    Each primitive's list order is kept: a SystemVerilog package must come before its users.
+    patched가 주어지면 고쳐 쓰는 파일은 사본을 patched에 담고 사본 이름을 낸다."""
     root = Path(__file__).resolve().parent.parent
     found = []
     for module in modules:
@@ -162,6 +175,11 @@ def external_sources(modules, out_dir):
                 path = root / relative
                 if not path.is_file():
                     raise CompileError(f"{module.spec.name[-1]} needs {relative}; initialize the git submodule")
+                if relative in builtins.EXTERNAL_PATCHES and patched is not None:
+                    name, content = patched_source(relative, path)
+                    patched[name] = content
+                    found.append(name)
+                    continue
                 entry = relative if out_dir is None else os.path.relpath(path, Path(out_dir).resolve())
                 found.append(entry.replace("\\", "/"))
     return list(dict.fromkeys(found))
@@ -191,7 +209,9 @@ def artifacts(modules, top, single_file=False, out_dir=None):
         generated = {single_name: "\n".join(generated.values())}
     files = sorted(generated)
     # Third-party files come last: generated modules restore `default_nettype wire`.
-    generated["sources.f"] = "\n".join(files + external_sources(ordered, out_dir)) + "\n"
+    patched = {}
+    generated["sources.f"] = "\n".join(files + external_sources(ordered, out_dir, patched)) + "\n"
+    generated.update(patched)
     generated["top.txt"] = module_name(top.spec) + "\n"
     # Vivado IP that builtin primitives instantiate; the build generates them from board files.
     ip = sorted({builtins.EXTERNAL_IP[module.spec.name[-1]] for module in ordered

@@ -26,6 +26,23 @@ seq Mixer {
     pub opl_left: In<bit,16>    // OplDevice, opl_clock 도메인에서 다음 toggle까지 유지
     pub opl_right: In<bit,16>
     pub opl_toggle: In<bit,1>
+    // 관찰용(pixel_clock 도메인). System은 jtag_debug일 때 JTAG 상태로 보내고 그 밖에는 버린다
+    pub debug_opl_arrivals: Out<bit,32>   // OPL3 샘플을 받아 담은 횟수
+    pub debug_opl_nonzero: Out<bit,32>    // 그중 L이나 R이 0이 아닌 샘플 수
+    pub debug_out_nonzero: Out<bit,32>    // audio_tick 중 출력 L이나 R이 0이 아닌 횟수
+    // 크기와 파형(왼쪽 채널). 최대값은 |x|(음수는 1의 보수라 1 작다)이고 오디오 리셋 뒤부터 센다
+    pub debug_final_left: In<bit,16>      // HDMI로 가는 최종 샘플(비프음 선택 뒤)
+    pub debug_opl_peak: Out<bit,16>       // 담아 둔 OPL3 샘플(tick 때 값)의 최대 |L|
+    pub debug_sfx_peak: Out<bit,16>       // 효과음 샘플의 최대 |L|
+    pub debug_final_peak: Out<bit,16>     // 최종 샘플의 최대 |L|
+    pub debug_clips: Out<bit,32>          // 합산이 16비트를 넘어 포화한 tick 수(L 또는 R)
+    // 파형 캡처: audio_tick 1024번 동안 {OPL3 L, 효과음 L, 최종 L}(각 16비트)을 담는다.
+    // capture_toggle(tck)이 바뀌면 처음부터 다시 담고, 다 담으면 capture_done을 켠다.
+    // 줄 r(256줄)은 tick 4r..4r+3이고, 한 tick은 48비트 [0..16] OPL3, [16..32] 효과음, [32..48] 최종이다.
+    pub debug_capture_toggle: In<bit,1>   // tck 도메인
+    pub debug_capture_row: In<bit,8>      // tck 도메인
+    pub debug_capture_data: Out<bit,192>
+    pub debug_capture_done: Out<bit,1>
 
     // 레지스터와 DMA (clock)
     register: Decoder<2,4>
@@ -62,6 +79,33 @@ seq Mixer {
     clip_right: Mux<2,16>
     mut out_left: cpu::reg::ValueReg<16>
     mut out_right: cpu::reg::ValueReg<16>
+    // 관찰용 (pixel_clock)
+    mut opl_arrivals: cpu::reg::ValueReg<32>
+    mut opl_nonzero: cpu::reg::ValueReg<32>
+    mut out_nonzero: cpu::reg::ValueReg<32>
+    opl_arrivals_next: Adder<32>
+    opl_nonzero_next: Adder<32>
+    out_nonzero_next: Adder<32>
+    mut opl_peak: cpu::reg::ValueReg<16>
+    mut sfx_peak: cpu::reg::ValueReg<16>
+    mut final_peak: cpu::reg::ValueReg<16>
+    opl_peak_cmp: Adder<16>
+    sfx_peak_cmp: Adder<16>
+    final_peak_cmp: Adder<16>
+    mut clips: cpu::reg::ValueReg<32>
+    clips_next: Adder<32>
+    mut trigger_meta: cpu::reg::ValueReg<1>
+    mut trigger_sync: cpu::reg::ValueReg<1>
+    mut trigger_prev: cpu::reg::ValueReg<1>
+    mut capture_row_meta: cpu::reg::ValueReg<8>
+    mut capture_row_sync: cpu::reg::ValueReg<8>
+    mut capturing: cpu::reg::ValueReg<1>
+    mut captured: cpu::reg::ValueReg<1>
+    mut capture_index: cpu::reg::ValueReg<10>
+    capture_index_next: Adder<10>
+    mut capture: SyncRam<256,192,4>
+    capture_lane: Decoder<2,4>
+    capture_enable: Mux<2,4>
 }
 wire Mixer {
     clock => { pointer.clock, length.clock, rate.clock, pending.clock }
@@ -72,6 +116,7 @@ wire Mixer {
     alias write = and(io.req, io.write, in_range)
     io.address[3..5] -> register.in
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
     pointer.w_en <- and(write, register.out[0])
     pointer.in <- io.write_data[0..30]
@@ -204,4 +249,104 @@ wire Mixer {
     clip_right.selected -> out_right.in
     out_left.out -> audio_left
     out_right.out -> audio_right
+
+    // ── 관찰 (pixel_clock) ──
+    pixel => { opl_arrivals.clock, opl_nonzero.clock, out_nonzero.clock }
+    pixel_reset.out => { opl_arrivals.reset, opl_nonzero.reset, out_nonzero.reset }
+    opl_arrivals.w_en <- opl_new
+    opl_arrivals.out -> opl_arrivals_next.a
+    opl_arrivals_next.b <- 0
+    opl_arrivals_next.c_in <- 1
+    opl_arrivals_next.sum -> opl_arrivals.in
+    opl_arrivals_next.c_out -> OPENED
+    opl_nonzero.w_en <- and(opl_new, or(opl_left[0..16], opl_right[0..16]))
+    opl_nonzero.out -> opl_nonzero_next.a
+    opl_nonzero_next.b <- 0
+    opl_nonzero_next.c_in <- 1
+    opl_nonzero_next.sum -> opl_nonzero.in
+    opl_nonzero_next.c_out -> OPENED
+    out_nonzero.w_en <- and(audio_tick, or(out_left.out[0..16], out_right.out[0..16]))
+    out_nonzero.out -> out_nonzero_next.a
+    out_nonzero_next.b <- 0
+    out_nonzero_next.c_in <- 1
+    out_nonzero_next.sum -> out_nonzero.in
+    out_nonzero_next.c_out -> OPENED
+    opl_arrivals.out -> debug_opl_arrivals
+    opl_nonzero.out -> debug_opl_nonzero
+    out_nonzero.out -> debug_out_nonzero
+
+    // 최대 |L|: |x| ≥ 최대값이면(|x| + ~최대값 + 1의 올림) 바꾼다
+    alias opl_sign = opl_hold_left.out[15]
+    alias opl_abs = xor(opl_hold_left.out, [opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign, opl_sign])
+    alias sfx_sign = sfx_left.selected[15]
+    alias sfx_abs = xor(sfx_left.selected, [sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign, sfx_sign])
+    alias final_sign = debug_final_left[15]
+    alias final_abs = xor(debug_final_left, [final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign, final_sign])
+    pixel => { opl_peak.clock, sfx_peak.clock, final_peak.clock, clips.clock }
+    pixel_reset.out => { opl_peak.reset, sfx_peak.reset, final_peak.reset, clips.reset }
+    opl_peak_cmp.a <- opl_abs
+    opl_peak_cmp.b <- not(opl_peak.out)
+    opl_peak_cmp.c_in <- 1
+    opl_peak_cmp.sum -> OPENED
+    opl_peak.w_en <- and(audio_tick, opl_peak_cmp.c_out)
+    opl_peak.in <- opl_abs
+    sfx_peak_cmp.a <- sfx_abs
+    sfx_peak_cmp.b <- not(sfx_peak.out)
+    sfx_peak_cmp.c_in <- 1
+    sfx_peak_cmp.sum -> OPENED
+    sfx_peak.w_en <- and(audio_tick, sfx_peak_cmp.c_out)
+    sfx_peak.in <- sfx_abs
+    final_peak_cmp.a <- final_abs
+    final_peak_cmp.b <- not(final_peak.out)
+    final_peak_cmp.c_in <- 1
+    final_peak_cmp.sum -> OPENED
+    final_peak.w_en <- and(audio_tick, final_peak_cmp.c_out)
+    final_peak.in <- final_abs
+    opl_peak.out -> debug_opl_peak
+    sfx_peak.out -> debug_sfx_peak
+    final_peak.out -> debug_final_peak
+    clips.w_en <- and(audio_tick, or(xor(sum_left.sum[15], sum_left.sum[16]), xor(sum_right.sum[15], sum_right.sum[16])))
+    clips.out -> clips_next.a
+    clips_next.b <- 0
+    clips_next.c_in <- 1
+    clips_next.sum -> clips.in
+    clips_next.c_out -> OPENED
+    clips.out -> debug_clips
+
+    // 파형 캡처 (pixel_clock)
+    pixel => { trigger_meta.clock, trigger_sync.clock, trigger_prev.clock, capture_row_meta.clock, capture_row_sync.clock, capturing.clock, captured.clock, capture_index.clock, capture.clock }
+    { trigger_meta.reset, trigger_sync.reset, trigger_prev.reset, capture_row_meta.reset, capture_row_sync.reset } <= 0
+    pixel_reset.out => { capturing.reset, captured.reset }
+    { trigger_meta.w_en, trigger_sync.w_en, trigger_prev.w_en, capture_row_meta.w_en, capture_row_sync.w_en } <= 1
+    debug_capture_toggle -> trigger_meta.in
+    trigger_meta.out -> trigger_sync.in
+    trigger_sync.out -> trigger_prev.in
+    debug_capture_row -> capture_row_meta.in
+    capture_row_meta.out -> capture_row_sync.in
+    alias capture_start = xor(trigger_sync.out, trigger_prev.out)
+    alias capture_write = and(audio_tick, capturing.out)
+    alias capture_last = and(capture_write, and(capture_index.out[0..10]))
+    capturing.w_en <- 1
+    capturing.in <- or(capture_start, and(capturing.out, not(capture_last)))
+    captured.w_en <- or(capture_start, capture_last)
+    captured.in <- not(capture_start)
+    // 시작할 때 0부터 다시 센다
+    capture_index.reset <- or(pixel_reset.out, capture_start)
+    capture_index.w_en <- capture_write
+    capture_index.out -> capture_index_next.a
+    capture_index_next.b <- 0
+    capture_index_next.c_in <- 1
+    capture_index_next.c_out -> OPENED
+    capture_index_next.sum -> capture_index.in
+    capture_index.out[0..2] -> capture_lane.in
+    capture_enable.select <- capture_write
+    capture_enable.option[0] <- 0
+    capture_enable.option[1] <- capture_lane.out
+    capture_enable.selected -> capture.w_en
+    capture_index.out[2..10] -> capture.w_addr
+    { [ capture.w_data[0..48] ], [ capture.w_data[48..96] ], [ capture.w_data[96..144] ], [ capture.w_data[144..192] ] } <= [ opl_hold_left.out, sfx_left.selected, debug_final_left ]
+    capture.r_en <- 1
+    capture_row_sync.out -> capture.r_addr
+    capture.r_data -> debug_capture_data
+    captured.out -> debug_capture_done
 }

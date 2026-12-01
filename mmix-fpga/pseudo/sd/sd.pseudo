@@ -42,6 +42,7 @@ wire SdSpi {
     alias start = and(write, register.out[0])
     register.out[1] -> OPENED
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
 
     // 반주기 타이머: 시작과 반주기 끝(tick)에 CLKDIV를 다시 싣고, 그 사이엔 1씩 줄인다.

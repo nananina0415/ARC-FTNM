@@ -1,4 +1,4 @@
-// DDR3 접근을 한 곳에 모은다: MIG, 읽기 중재, HDMI·효과음 읽기 마스터, RAM 핀 배선.
+// DDR3 접근을 한 곳에 모은다: MIG, 읽기·쓰기 중재, HDMI·효과음 읽기 마스터, 프레임 변환기 쓰기 마스터, RAM 핀 배선.
 // 장치 쪽 FIFO와 클록 도메인 변환은 각 장치가 맡는다. 모든 신호는 MIG ui_clk 도메인이다.
 
 // DDR3 핀(MT41K256M16 2개, 데이터 32비트). 방향은 핀을 구동하는 쪽 입장.
@@ -43,12 +43,15 @@ seq Dma {
     pub cpu: *AxiMaster        // CPU의 AXI master
     pub hdmi: ReadStreamIO
     pub sfx: ReadStreamIO
+    pub frame: WriteStreamIO   // 프레임 변환기의 RGB 프레임 쓰기
     pub ddr3: Ddr3Pins
 
     mut mig: Mig
     mut arbiter: ReadArbiter
     mut hdmi_reader: ReadStream
     mut sfx_reader: ReadStream
+    mut write_arbiter: WriteArbiter
+    mut frame_writer: WriteStream
     aresetn: D_FlipFlop        // MIG AXI reset, ui_clk_sync_rst 또는 bus_reset을 한 클록 늦춰 반전
 }
 wire Dma {
@@ -60,9 +63,9 @@ wire Dma {
     ui_reset -> reset
     mig.calibrated -> calibrated
     mig.mmcm_locked -> OPENED
-    ui_clk => { arbiter.clock, hdmi_reader.clock, sfx_reader.clock, aresetn.clock }
+    ui_clk => { arbiter.clock, hdmi_reader.clock, sfx_reader.clock, write_arbiter.clock, frame_writer.clock, aresetn.clock }
     alias axi_reset = or(ui_reset, bus_reset)
-    axi_reset => { arbiter.reset, hdmi_reader.reset, sfx_reader.reset }
+    axi_reset => { arbiter.reset, hdmi_reader.reset, sfx_reader.reset, write_arbiter.reset, frame_writer.reset }
     aresetn.in <- not(axi_reset)
     aresetn.out -> mig.aresetn
 
@@ -155,27 +158,78 @@ wire Dma {
     mig.axi.read.rvalid -> arbiter.bus.rvalid
     arbiter.bus.rready -> mig.axi.read.rready
 
-    // 쓰기: 쓰는 쪽이 CPU뿐이라 MIG에 그대로 연결한다
-    cpu.write.awid -> mig.axi.write.awid
-    cpu.write.awaddr -> mig.axi.write.awaddr
-    cpu.write.awlen -> mig.axi.write.awlen
-    cpu.write.awsize -> mig.axi.write.awsize
-    cpu.write.awburst -> mig.axi.write.awburst
-    cpu.write.awlock -> mig.axi.write.awlock
-    cpu.write.awcache -> mig.axi.write.awcache
-    cpu.write.awprot -> mig.axi.write.awprot
-    cpu.write.awqos -> mig.axi.write.awqos
-    cpu.write.awvalid -> mig.axi.write.awvalid
-    mig.axi.write.awready -> cpu.write.awready
-    cpu.write.wdata -> mig.axi.write.wdata
-    cpu.write.wstrb -> mig.axi.write.wstrb
-    cpu.write.wlast -> mig.axi.write.wlast
-    cpu.write.wvalid -> mig.axi.write.wvalid
-    mig.axi.write.wready -> cpu.write.wready
-    mig.axi.write.bid -> cpu.write.bid
-    mig.axi.write.bresp -> cpu.write.bresp
-    mig.axi.write.bvalid -> cpu.write.bvalid
-    cpu.write.bready -> mig.axi.write.bready
+    // 쓰기: CPU·프레임 변환기 → 중재 → MIG
+    frame.start -> frame_writer.io.start
+    frame.address -> frame_writer.io.address
+    frame.beats -> frame_writer.io.beats
+    frame.valid -> frame_writer.io.valid
+    frame.data -> frame_writer.io.data
+    frame.strobe -> frame_writer.io.strobe
+    frame_writer.io.take -> frame.take
+    frame_writer.io.busy -> frame.busy
+
+    cpu.write.awid -> write_arbiter.cpu.awid
+    cpu.write.awaddr -> write_arbiter.cpu.awaddr
+    cpu.write.awlen -> write_arbiter.cpu.awlen
+    cpu.write.awsize -> write_arbiter.cpu.awsize
+    cpu.write.awburst -> write_arbiter.cpu.awburst
+    cpu.write.awlock -> write_arbiter.cpu.awlock
+    cpu.write.awcache -> write_arbiter.cpu.awcache
+    cpu.write.awprot -> write_arbiter.cpu.awprot
+    cpu.write.awqos -> write_arbiter.cpu.awqos
+    cpu.write.awvalid -> write_arbiter.cpu.awvalid
+    write_arbiter.cpu.awready -> cpu.write.awready
+    cpu.write.wdata -> write_arbiter.cpu.wdata
+    cpu.write.wstrb -> write_arbiter.cpu.wstrb
+    cpu.write.wlast -> write_arbiter.cpu.wlast
+    cpu.write.wvalid -> write_arbiter.cpu.wvalid
+    write_arbiter.cpu.wready -> cpu.write.wready
+    write_arbiter.cpu.bid -> cpu.write.bid
+    write_arbiter.cpu.bresp -> cpu.write.bresp
+    write_arbiter.cpu.bvalid -> cpu.write.bvalid
+    cpu.write.bready -> write_arbiter.cpu.bready
+
+    frame_writer.axi.awid -> write_arbiter.frame.awid
+    frame_writer.axi.awaddr -> write_arbiter.frame.awaddr
+    frame_writer.axi.awlen -> write_arbiter.frame.awlen
+    frame_writer.axi.awsize -> write_arbiter.frame.awsize
+    frame_writer.axi.awburst -> write_arbiter.frame.awburst
+    frame_writer.axi.awlock -> write_arbiter.frame.awlock
+    frame_writer.axi.awcache -> write_arbiter.frame.awcache
+    frame_writer.axi.awprot -> write_arbiter.frame.awprot
+    frame_writer.axi.awqos -> write_arbiter.frame.awqos
+    frame_writer.axi.awvalid -> write_arbiter.frame.awvalid
+    write_arbiter.frame.awready -> frame_writer.axi.awready
+    frame_writer.axi.wdata -> write_arbiter.frame.wdata
+    frame_writer.axi.wstrb -> write_arbiter.frame.wstrb
+    frame_writer.axi.wlast -> write_arbiter.frame.wlast
+    frame_writer.axi.wvalid -> write_arbiter.frame.wvalid
+    write_arbiter.frame.wready -> frame_writer.axi.wready
+    write_arbiter.frame.bid -> frame_writer.axi.bid
+    write_arbiter.frame.bresp -> frame_writer.axi.bresp
+    write_arbiter.frame.bvalid -> frame_writer.axi.bvalid
+    frame_writer.axi.bready -> write_arbiter.frame.bready
+
+    write_arbiter.bus.awid -> mig.axi.write.awid
+    write_arbiter.bus.awaddr -> mig.axi.write.awaddr
+    write_arbiter.bus.awlen -> mig.axi.write.awlen
+    write_arbiter.bus.awsize -> mig.axi.write.awsize
+    write_arbiter.bus.awburst -> mig.axi.write.awburst
+    write_arbiter.bus.awlock -> mig.axi.write.awlock
+    write_arbiter.bus.awcache -> mig.axi.write.awcache
+    write_arbiter.bus.awprot -> mig.axi.write.awprot
+    write_arbiter.bus.awqos -> mig.axi.write.awqos
+    write_arbiter.bus.awvalid -> mig.axi.write.awvalid
+    mig.axi.write.awready -> write_arbiter.bus.awready
+    write_arbiter.bus.wdata -> mig.axi.write.wdata
+    write_arbiter.bus.wstrb -> mig.axi.write.wstrb
+    write_arbiter.bus.wlast -> mig.axi.write.wlast
+    write_arbiter.bus.wvalid -> mig.axi.write.wvalid
+    mig.axi.write.wready -> write_arbiter.bus.wready
+    mig.axi.write.bid -> write_arbiter.bus.bid
+    mig.axi.write.bresp -> write_arbiter.bus.bresp
+    mig.axi.write.bvalid -> write_arbiter.bus.bvalid
+    write_arbiter.bus.bready -> mig.axi.write.bready
 
     // RAM 핀
     mig.ddr3.addr -> ddr3.addr

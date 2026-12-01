@@ -5,7 +5,10 @@
 # Save source spans before discarding S; semantic rules are in language-semantics.md.
 
 Source              <- BOM? S Declaration* S End
-Declaration         <- AliasDeclaration / BundleDeclaration / CircuitDeclaration / WireDeclaration
+Declaration         <- IncludeDeclaration / AliasDeclaration / BundleDeclaration / CircuitDeclaration / WireDeclaration
+
+IncludeDeclaration  <- KInclude String
+String              <- S '"' (!'"' !Newline .)* '"' H
 
 AliasDeclaration    <- KAlias (AliasBlock / AliasBinding)
 AliasBlock          <- LBrace (AliasBinding Comma?)* RBrace
@@ -73,8 +76,9 @@ Decimal             <- [0-9]+
 Identifier          <- S !Reserved IdentifierStart IdentifierContinue* H
 IdentifierStart     <- [A-Za-z_]
 IdentifierContinue  <- [A-Za-z0-9_]
-Reserved            <- ('alias' / 'bundle' / 'comb' / 'seq' / 'wire' / 'pub' / 'mut' / 'pin' / 'when') !IdentifierContinue
+Reserved            <- ('alias' / 'bundle' / 'comb' / 'seq' / 'wire' / 'pub' / 'mut' / 'pin' / 'when' / 'include') !IdentifierContinue
 
+KInclude            <- S 'include' !IdentifierContinue H
 KAlias              <- S 'alias' !IdentifierContinue H
 KBundle             <- S 'bundle' !IdentifierContinue H
 KComb               <- S 'comb' !IdentifierContinue H

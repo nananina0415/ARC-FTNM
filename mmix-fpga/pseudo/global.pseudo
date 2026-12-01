@@ -10,6 +10,7 @@ alias TriState = TriState<64>
 
 alias AXI_ID_WIDTH = ::axi::ID_WIDTH
 alias AxiRead = ::axi::AxiRead
+alias AxiWrite = ::axi::AxiWrite
 alias AxiMaster = ::axi::AxiMaster
 alias MmioMaster = ::mmio::MmioMaster
 alias MmioDevice = ::mmio::MmioDevice

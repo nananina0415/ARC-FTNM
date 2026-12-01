@@ -6,7 +6,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
+지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, 프레임 변환기, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
@@ -19,15 +19,17 @@ CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)
 | 블록 | 장치 | 모듈 |
 |---|---|---|
 | 0~15 | 부트 ROM (64KB) | `boot::BootRomDevice` |
+| 16 | 콘솔 (커널 표준 출력. octa 쓰기의 하위 8비트) | 디버그 빌드: `debug::JtagDebug`, 그 밖: 받아서 버림 |
 | 17 | SD (SPI) | `sd::SdSpi` |
 | 24~27 | HDMI | `hdmi::HdmiOut` |
 | 34 | 타이머 (0x00 MICROS: 리셋 이후 µs, 읽기 전용) | `timer::Timer` |
 | 35 | USB HID | `usb::UsbHid` |
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
-| 0xFFFD | 시스템 제어 (0x00 boot, 0x08 FAULT, 0x10 OFF) | `boot::SysControl` |
+| 0xFFFD | 시스템 제어 (0x00 boot, 0x08 FAULT, 0x10 OFF, 0x18 BEEP) | `boot::SysControl` |
+| 0xFF80~0xFFBF | 프레임 변환기 (원본 창 0xFF80~0xFF8F, 레지스터 0xFF90, 글자 마스크 창 0xFFA0~0xFFAF) | `frame::FrameConvert` |
 
-CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 페치도 MMIO를 읽는다(캐시 없음).
+CPU의 MMIO 경로는 모든 크기의 load와 store를 받고, 명령어 페치도 MMIO를 읽는다(캐시 없음). store는 바꿀 바이트를 `write_mask`로 함께 보낸다. 부분 store(octa가 아닌 store)는 프레임 변환기만 받고, 다른 장치로 가는 부분 store는 `MmioDecoder`가 장치에 보내지 않고 오류로 응답한다.
 
 ## 부트
 
@@ -43,7 +45,8 @@ CPU의 MMIO 경로는 모든 크기의 load와 octa store를 받고, 명령어 �
 - SD: SPI mode 0. `sd_clk`, `sd_cmd`(MOSI), `sd_data0`(MISO), `sd_data3`(CS)만 쓴다.
   SPI 클럭은 ui_clk 100 MHz 기준이다. 드라이버 주석은 60 MHz 기준이라 CLKDIV 74는 약 333 kHz, 1은 25 MHz가 된다.
 - HDMI: 640×480 60 Hz 고정, 화소 클럭 25.2 MHz(ui_clk에서 MMCM). 프레임은 DDR의 RGB 24비트를
-  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청은 다음 수직 공백에 반영한다. 첫 요청 전에는 640×480·4:3 확인용 시험 패턴(32화소 바둑판, 가장자리 색 선, 가운데 십자선)을 낸다. 오디오는 믹서 출력을 함께 보낸다(아래 "오디오").
+  `stride × height` 바이트만큼 이어서 읽는다. ctrl 요청과 프레임 변환기의 전환 요청은 다음 수직 공백에 반영한다. 첫 요청 전과 폴트 동안에는 640×480·4:3 확인용 시험 패턴(32화소 바둑판, 가장자리 색 선, 가운데 십자선)을 낸다. 오디오는 믹서 출력을 함께 보낸다(아래 "오디오").
+- 프레임 변환기: 아래 "프레임 변환기".
 
 빌드: `build.sh [보드명] system`. crosscompiler로 `src/system/`을 만들고 Vivado로
 MIG IP 생성·합성·배치·배선·비트스트림을 `build/system/`에 낸다. MIG IP는 `build/ip/`에 두고,
@@ -58,7 +61,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 | HDMI (`hdl-util/hdmi`) | 영상과 오디오를 TMDS로 직접 낸다 | `hdmi_*` |
 | OPL3 (`gtaylormb/opl3_fpga`) | 음악(FM 합성) | 없음 |
 | 오디오 믹서 | 효과음과 OPL3 출력을 섞어 HDMI로 보낸다(아래) | 없음 |
-| USB HID 호스트 (`m1nl/usb_hid_host`) | 조이스틱 입력(low-speed, 12 MHz). 리포트 해석은 `usb::UsbHid`가 한다 | `usb_dp`, `usb_dm` (J11 3·4번) |
+| USB HID 호스트 (`m1nl/usb_hid_host`) | 조이스틱 입력(low-speed, 12 MHz). 리포트 해석은 `usb::UsbHid`가 한다. 수신 바이트 strobe 한 곳을 고친 사본을 쓴다(`crosscompiler/builtins.py` `EXTERNAL_PATCHES`) | `usb_dp`, `usb_dm` (J11 3·4번) |
 | SD 카드 | 파일 시스템 저장소 | `sd_*` |
 | 타이머 (`timer::Timer`) | 리셋 이후 µs (ui_clk 100분주) | 없음 |
 | 클럭·리셋 | 200 MHz 차동 입력(System의 `DiffClockIn`이 받아 MIG와 나눠 쓴다), MIG `ui_clk`, HDMI 픽셀 클럭, OPL3 클럭, USB 12 MHz(200 MHz에서 PLL) | `sys_clk_p`, `sys_rstn` |
@@ -66,7 +69,7 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 보드의 7세그먼트는 폴트 에러 코드 표시에만 쓴다(아래 "전원과 폴트"). UART와 LED는 쓰지 않는다.
 핀 배정은 `board/PA100T-EDU/pins.xdc`에 있다.
 
-디버그 빌드(`build.sh [보드명] system --debug`)는 `board.tcl`의 `DEBUG_FEATURES`(`debug_panel`)를 켠다. `debug::DebugPanel`(`pseudo/debug/panel.pseudo`)이 보드 DIP 스위치와 키를 조이스틱 입력으로 바꾸고, `UsbHid`가 USB 조이스틱 입력과 OR로 합친다. STATUS 장치 종류는 게임패드로 나가므로 드라이버와 OS는 그대로다. 이 빌드에서 nRST(R14)는 보드 리셋 대신 P이고, MIG 리셋 입력은 쓰지 않는다.
+디버그 빌드(`build.sh [보드명] system --debug`)는 `board.tcl`의 `DEBUG_FEATURES`(`debug_panel`, `jtag_debug`)를 켠다. `debug::DebugPanel`(`pseudo/debug/panel.pseudo`)이 보드 DIP 스위치와 키를 조이스틱 입력으로 바꾸고, `UsbHid`가 USB 조이스틱 입력과 OR로 합친다. STATUS 장치 종류는 게임패드로 나가므로 드라이버와 OS는 그대로다. 이 빌드에서 nRST(R14)는 보드 리셋 대신 P이고, MIG 리셋 입력은 쓰지 않는다.
 
 | 보드 입력 | 조이스틱 |
 |---|---|
@@ -77,12 +80,25 @@ Vivado 버전·부품·`mig.prj` 내용이 같으면 생성과 IP 합성을 건�
 
 스위치는 ON이 눌림이다. 입력은 약 10 ms마다 표본을 떠서 튐을 거른다.
 
+`jtag_debug`는 비트스트림을 올리는 JTAG 연결을 디버깅에 사용한다.
+
+- USER1(상태): CPU 정지 PC, 에러 코드와 폴트 원인, 타임아웃, 마지막으로 오류 응답을 받은 MMIO 주소, 콘솔에 쌓인 바이트 수, HDMI 프레임 횟수, USB HID 코어 상태(장치 종류, 오류, 동작 중, D+/D− 핀 값, 리포트·오류 횟수, 마지막 리포트, 열거 때 읽은 VID/PID), OPL3 경로(addr·data 쓰기 횟수와 마지막 값, 코어 샘플 수, 믹서가 받은 샘플 수, 0이 아닌 샘플·출력 수, 쓴 OPL 레지스터 사본 512바이트를 줄 번호로 골라 한 줄씩). `opl` 모드가 사본 전체를 출력한다. 오디오 크기(OPL 코어 출력, 믹서가 쓴 OPL 샘플, 효과음, HDMI로 가는 최종 샘플의 최대 |L|, 합산 포화 횟수)도 보이고, `capture` 모드는 audio_tick 1024번의 {OPL, 효과음, 최종} 왼쪽 샘플을 담아 출력한다.
+- USER2(콘솔): MMIO 블록 16에 쓴 글자(커널 표준 출력)를 4096바이트 링에 쌓아 두고 한 바이트씩 꺼낸다. 가득 차면 새 글자를 버린다.
+- USER3(실행 기록): 가장 최근 제어 흐름 이벤트 256개의 출발 PC, 명령어, 목적지를 저장한다. 폴트가 나면 기록을 고정한다.
+- USER4(입력): `debug_panel`의 게임패드 A에 약 0.34초 동안 눌림을 보낸다.
+- 콘솔과 상태는 MIG 리셋만 받아 꺼짐·켜짐과 폴트 재시작 뒤에도 남는다.
+- 도구: `vivado -mode batch -nojournal -nolog -source tools/jtag_debug.tcl -tclargs status`. `console`은 글자를 읽고, `trace`는 고정된 실행 기록을 읽는다. 메뉴에서 `press-a`는 A를 누르고, `repro`는 A를 누른 뒤 폴트를 기다려 상태와 실행 기록을 출력한다.
+
 ## 전원과 폴트
 
 `PowerControl`(`pseudo/power/power.pseudo`)이 켜짐·꺼짐·폴트 상태와 P 버튼을 맡는다. 전원 회로, USB HID, 클럭 생성기만 MIG 리셋을 받고, CPU와 나머지 장치, Dma의 AXI 쪽은 전원 회로의 `run_reset`을 받는다. 실제 전원 차단은 전원 코드를 뽑는 것뿐이다.
 
 - 꺼짐: CPU와 장치를 리셋 상태로 묶어 화면과 소리를 끊는다. USB HID와 전원 회로만 동작한다. 켜지면 부트 ROM부터 시작한다(DDR3 보정은 다시 하지 않는다). 보드 전원 투입과 보드 리셋 뒤에는 켜짐이다.
-- 폴트: CPU는 스스로 멈춘 그대로, 화면도 그대로 두고 OPL3와 믹서만 리셋한다. 비프음(약 769 Hz, 166 ms씩 세 번)을 HDMI 오디오로 내고, 7세그먼트가 있는 보드(보드 기능 `seven_segment`)는 에러 코드를 16진수 4자리로 표시한다. 재시작하지 않는다.
+- 폴트: CPU는 스스로 멈춘 그대로 두고 OPL3와 믹서만 리셋한다. 화면은 부팅 때의 시험 패턴(바둑판)으로 바뀌어 크래시가 났음을 알린다. 비프음 세 번을 내고, 7세그먼트가 있는 보드(보드 기능 `seven_segment`)는 에러 코드를 16진수 4자리로 표시한다. 재시작하지 않는다.
+- 비프음(`power::Beeper`): 한 번 울림은 166 ms 소리와 166 ms 쉼이다. 종류마다 음 높이가 다르다. 소리 구간 동안 믹서 출력 대신 HDMI 오디오로 낸다.
+  - 1번(약 3초마다, 약 769 Hz): 동작 중. BIOS가 시작할 때 시스템 제어 BEEP의 [8]을 켜고, 커널이 nnix 메뉴 준비나 앱의 첫 화면(`sys_video_present`)에서 끈다.
+  - 2번(약 385 Hz): 성공적으로 완료. nnix 메뉴가 준비되면(부팅 완료) BEEP에 2를 쓴다.
+  - 3번(약 1538 Hz): 에러(폴트). 폴트가 시작될 때 하드웨어가 직접 낸다. 폴트 동안은 다른 비프음을 무시한다.
 - P 버튼: 평소에는 일반 USB 버튼이며 OS에는 뗄 때 전달한다(USB BUTTONS의 p는 뗀 뒤 1, 읽으면 0). 3초 누르면 꺼짐 ↔ 켜짐이고 폴트는 꺼짐으로 본다. 폴트에서는 누르기만 해도 처음부터 재시작한다. 상태를 바꾼 누름은 OS에 보내지 않는다.
 
 에러 코드:
@@ -114,7 +130,10 @@ BIOS와 커널은 시스템 제어 FAULT(0x08)에 코드를 쓴 뒤 멈춘다. �
 - `ReadStream` 2개(HDMI, 효과음): 장치가 `start`로 주소와 beat 수를 주면 32바이트 beat를
   버스트(512바이트 경계 안, 최대 16 beat)로 읽어 `valid`·`data`로 낸다.
   장치가 `space`(16 beat를 받을 자리)를 낼 때만 버스트를 요청한다. `start`는 `busy`=0일 때만 받는다.
-- 쓰기 채널: 쓰는 쪽이 CPU뿐이라 MIG에 그대로 연결한다.
+- `WriteArbiter`: CPU와 프레임 변환기의 쓰기를 중재한다. 둘이 함께 기다리면 번갈아 고르고,
+  AWVALID나 WVALID부터 B 응답까지 한 쪽을 유지해 한 번에 거래 하나만 진행한다.
+- `WriteStream`(프레임 변환기): 장치가 `start`로 주소와 beat 수를 주면, 장치가 `valid`로 내는 beat(`data`, 바이트별 `strobe`)를
+  버스트(512바이트 경계 안, 최대 16 beat)로 쓴다. 버스트마다 AW, W, B를 차례로 진행한다. `start`는 `busy`=0일 때만 받는다.
 - MIG AXI reset(`aresetn`)은 `ui_clk_sync_rst`를 한 클록 늦춰 반전한다.
 - 바깥 포트: `sys_clk`(200 MHz, 입력 버퍼를 거친 것), `reset_n`, DDR3 핀(`Ddr3Pins`), `clock`·`reset`·`calibrated`(CPU로).
 
@@ -126,6 +145,17 @@ DDR에서 직접 읽어야 하는 이유:
   640×480 한 프레임이 921,600바이트로, 전체 BRAM(135타일 × 36Kb, 약 607KB)에 들어가지 않는다.
 - 드라이버는 프레임과 효과음 버퍼를 DDR 주소로 넘긴다
   (`drivers/PA100T-EDU/video.c`의 `dma_addr`, `drivers/fpga/audio.c`의 `sfx_buf_ptr`).
+
+## 프레임 변환기
+
+`FrameConvert`(`pseudo/frame/frame.pseudo`)는 CPU가 그린 320×200 8비트 화면(팔레트 번호)을 640×480 RGB 24비트 프레임으로 바꿔 DMA로 RAM에 쓰고, 다 쓰면 HDMI에 그 프레임으로 바꾸라고 요청한다. 레지스터 배치는 `drivers/fpga/frame.c`, 앱 쪽 사용법은 `nnix-os/kernel/device/frame.h`에 있다.
+
+- 원본 창(블록 RAM 64KB, 320×200 바이트 사용)이 CPU의 화면이다. CPU는 모든 크기로 읽고 쓴다.
+- ctrl에 시작을 쓰면 원본 창과 팔레트(256칸)를 변환용 블록 RAM으로 복사한다(2049클록). 복사 동안 원본 창 접근은 ack를 미루고, 복사가 끝나면 CPU는 다음 화면을 그린다.
+- 변환은 화소 두 개를 한 클록에 만든다. 가로는 2배, 세로는 레터박스 안 높이(`bottom - top`)에 맞춰 원본 줄을 반복한다. 레터박스 밖은 검정이다.
+- 출력 버퍼 3개를 차례로 쓴다. 다음 출력 버퍼는 마지막으로 요청한 버퍼의 다음 번호라, ready(복사·변환이 끝나고 요청한 프레임이 화면에 나옴)일 때 화면에 쓰이지 않는다.
+- 글자 마스크 창(640×480비트, 줄 간격 128바이트): 비트가 1인 화소는 변환기가 쓰지 않는다(WSTRB=0). CPU가 그 화소(글자)를 다음 출력 버퍼에 먼저 그린다. 변환기는 읽은 줄을 0으로 지우고, 변환 동안 마스크 창 접근은 ack를 미룬다.
+- 블록 RAM: 원본 창과 변환용 원본 각 2048×256비트, 글자 마스크 512×640비트, 팔레트 3벌(CPU 쪽, 변환용 2벌) 256×24비트, 출력 FIFO 64×288비트.
 
 ## 오디오
 

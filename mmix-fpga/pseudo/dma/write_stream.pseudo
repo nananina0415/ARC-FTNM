@@ -1,0 +1,131 @@
+// 장치가 DDR의 연속 영역에 쓰게 하는 요청. 방향은 Dma 입장.
+bundle WriteStreamIO {
+    start:   In<bit,1>     // busy=0일 때 1이면 address부터 beats개를 쓰기 시작한다
+    address: In<bit,30>    // 바이트 주소. 하위 5비트는 무시한다(32바이트 정렬)
+    beats:   In<bit,24>    // 쓸 32바이트 beat 수
+    valid:   In<bit,1>     // 장치가 다음 beat(data, strobe)를 내고 있다
+    data:    In<bit,256>   // 가장 낮은 주소의 바이트가 [0..8]
+    strobe:  In<bit,32>    // 비트 i가 1이면 바이트 i를 쓴다
+    take:    Out<bit,1>    // 이번 클록에 data를 가져갔다. 장치는 다음 클록에 다음 beat를 낸다
+    busy:    Out<bit,1>    // 쓸 beat가 남았거나 응답을 기다리는 중
+}
+
+// 장치 하나의 연속 쓰기. start로 받은 주소부터 beats개의 32바이트 beat를 AXI 버스트로 쓴다.
+// 버스트는 512바이트(16 beat) 경계를 넘지 않고 남은 beat 수를 넘지 않는다.
+// 한 번에 버스트 하나만 진행한다: AW를 보내고, beat를 장치가 낼 때마다 W로 보내고, B 응답을 받은 뒤 다음 버스트로 간다.
+// 응답 오류(bresp)는 보지 않는다.
+seq WriteStream {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: WriteStreamIO
+    pub axi: AxiWrite
+    mut address: cpu::reg::ValueReg<25>    // 다음 버스트의 beat 주소(바이트 주소 비트 [5..30])
+    mut remaining: cpu::reg::ValueReg<24>  // 아직 버스트로 잡지 않은 beat 수
+    mut issuing: cpu::reg::ValueReg<1>     // AWVALID를 내는 중
+    mut sending: cpu::reg::ValueReg<1>     // AW를 보낸 뒤 이 버스트의 W를 보내는 중
+    mut waiting: cpu::reg::ValueReg<1>     // WLAST를 보낸 뒤 B까지
+    mut left: cpu::reg::ValueReg<4>        // 이 버스트에서 WLAST 전까지 남은 beat 수
+    count_less: Adder<24>       // remaining - 1
+    fit: Adder<4>               // (remaining - 1) - 경계까지 beat 수 - 1, c_out=1이면 경계가 먼저다
+    awlen_mux: Mux<2,4>
+    address_next: Adder<25>
+    remaining_next: Adder<24>
+    address_in: Mux<2,25>
+    remaining_in: Mux<2,24>
+    left_down: Adder<4>
+    left_in: Mux<2,4>
+}
+wire WriteStream {
+    clock => { address.clock, remaining.clock, issuing.clock, sending.clock, waiting.clock, left.clock }
+    reset => { address.reset, remaining.reset, issuing.reset, sending.reset, waiting.reset, left.reset }
+
+    alias pending = or(remaining.out[0..24])
+    alias busy = or(remaining.out[0..24], issuing.out, sending.out, waiting.out)
+    alias load = and(io.start, not(busy))
+    alias aw_fire = and(issuing.out, axi.awready)
+    alias w_fire = and(sending.out, io.valid, axi.wready)
+    alias last = not(or(left.out[0..4]))
+    alias last_fire = and(w_fire, last)
+    alias b_fire = and(waiting.out, axi.bvalid)
+    busy -> io.busy
+
+    // 버스트 길이 - 1: 512바이트 경계까지(not(beat 번호))와 remaining - 1 중 작은 값
+    count_less.a <- remaining.out
+    count_less.b <- 0xFFFFFF
+    count_less.c_in <- 0
+    count_less.c_out -> OPENED
+    fit.a <- count_less.sum[0..4]
+    fit.b <- address.out[0..4]
+    fit.c_in <- 1
+    fit.sum -> OPENED
+    alias short = and(not(or(count_less.sum[4..24])), not(fit.c_out))
+    awlen_mux.select <- short
+    awlen_mux.option[0] <- not([ address.out[0..4] ])
+    awlen_mux.option[1] <- count_less.sum[0..4]
+    alias burst = awlen_mux.selected
+
+    // 다음 주소 = 주소 + 버스트 길이, 남은 수 = remaining - 버스트 길이
+    address_next.a <- address.out
+    address_next.b[0..4] <- burst
+    { address_next.b[4..25] } <= 0
+    address_next.c_in <- 1
+    address_next.c_out -> OPENED
+    remaining_next.a <- remaining.out
+    remaining_next.b[0..4] <- not(burst)
+    { remaining_next.b[4..24] } <= 1
+    remaining_next.c_in <- 0
+    remaining_next.c_out -> OPENED
+
+    address_in.select <- load
+    address_in.option[0] <- address_next.sum
+    address_in.option[1] <- io.address[5..30]
+    address_in.selected -> address.in
+    address.w_en <- or(load, aw_fire)
+    remaining_in.select <- load
+    remaining_in.option[0] <- remaining_next.sum
+    remaining_in.option[1] <- io.beats
+    remaining_in.selected -> remaining.in
+    remaining.w_en <- or(load, aw_fire)
+
+    // AW를 보내는 클록에 이 버스트의 beat 수 - 1을 받아 두고, beat를 보낼 때마다 하나씩 줄인다
+    left_down.a <- left.out
+    left_down.b <- 0xF
+    left_down.c_in <- 0
+    left_down.c_out -> OPENED
+    left_in.select <- aw_fire
+    left_in.option[0] <- left_down.sum
+    left_in.option[1] <- burst
+    left_in.selected -> left.in
+    left.w_en <- or(aw_fire, w_fire)
+
+    issuing.w_en <- 1
+    issuing.in <- or(and(pending, not(issuing.out), not(sending.out), not(waiting.out)),
+                     and(issuing.out, not(axi.awready)))
+    sending.w_en <- 1
+    sending.in <- or(aw_fire, and(sending.out, not(last_fire)))
+    waiting.w_en <- 1
+    waiting.in <- or(last_fire, and(waiting.out, not(b_fire)))
+
+    { axi.awaddr[0..5] } <= 0
+    axi.awaddr[5..30] <- address.out
+    axi.awid <- 0
+    axi.awlen[0..4] <- burst
+    { axi.awlen[4..8] } <= 0
+    { axi.awsize[0,2] } <= 1
+    axi.awsize[1] <- 0
+    axi.awburst[0] <- 1
+    axi.awburst[1] <- 0
+    axi.awlock <- 0
+    axi.awcache <- 0
+    axi.awprot <- 0
+    axi.awqos <- 0
+    axi.awvalid <- issuing.out
+    axi.wvalid <- and(sending.out, io.valid)
+    io.data -> axi.wdata
+    io.strobe -> axi.wstrb
+    axi.wlast <- last
+    axi.bready <- waiting.out
+    axi.bid -> OPENED
+    axi.bresp -> OPENED
+    io.take <- w_fire
+}

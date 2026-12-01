@@ -39,6 +39,9 @@ wire MmioSelect {
     data_mux.option[0] <- instruction.write_data
     data_mux.option[1] <- data.write_data
     data_mux.selected -> bus.write_data
+    // 명령어 쪽은 쓰지 않으므로(write=0) 마스크는 데이터 쪽 것을 그대로 낸다
+    instruction.write_mask -> OPENED
+    data.write_mask -> bus.write_mask
     instruction.ack <- and(bus.ack, not(select))
     data.ack <- and(bus.ack, select)
     bus.read_data => { instruction.read_data, data.read_data }

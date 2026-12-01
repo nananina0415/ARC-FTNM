@@ -16,7 +16,7 @@
 | #C0~#CF | OR/ORN/NOR/XOR/AND/ANDN/NAND/NXOR 및 즉치형 |
 | #D8~#D9 | MUX/MUXI |
 | #80~#8F | LDB/LDBU/LDW/LDWU/LDT/LDTU/LDO/LDOU 및 즉치형 |
-| #A2~#A3, #A6~#A7, #AA~#AF | STBU/STWU/STTU/STO/STOU 및 즉치형 |
+| #A0~#AF | STB/STBU/STW/STWU/STT/STTU/STO/STOU 및 즉치형 |
 | #B4~#B5 | STCO/STCOI |
 | #E0~#E3 | SETH/SETMH/SETML/SETL |
 | #E4~#E7 | INCH/INCMH/INCML/INCL |
@@ -88,7 +88,7 @@ CPU는 같은 디코더를 세 단계에 둔다. ID 해독기는 페치 응답�
 분기 예측을, PRE 해독기는 PRE 명령에서 피연산자·즉치 선택과 EX 제어·판정을,
 POST 해독기는 POST 명령에서 상태 쓰기·레지스터 스택·메모리 요청·정지를 정한다.
 EX는 디코더를 쓰지 않고 PRE가 담아 둔 값으로 연산한다. `Cpu.decoded`는 PRE 해독 결과다.
-`Cpu.trip_req`는 POST의 유효한 ALU 명령으로 한정한다.
+`Cpu.trip_req`는 POST의 유효한 ALU 명령과 부호 있는 store로 한정한다.
 
 PC 저장은 Control이 담당한다. 내부 Control이 순차/분기 PC 갱신과
 HALT/미지원 명령/페치 오류/trip의 정지를 담당한다. rA·rH·rR과 ALU 결과 쓰기는
@@ -96,7 +96,7 @@ POST가 ALU 명령에만 한다. 실제 예외 처리기 진입은 아직 구현
 
 메모리 크기는 `memory_size`의 log2(bytes), signed/unsigned 선택은 `load_unsigned`로
 전달한다. `store_constant`는 STCO에서 $X 대신 0 확장한 X 바이트를 선택한다.
-STB/STW/STT의 signed overflow 처리는 미지원이다.
+STB/STW/STT의 범위 검사는 Control이 한다(`pseudo/cpu/control/README.md`).
 
 GETA는 분기와 같은 RelativeOffset과 Control의 주소 가산기를 재사용해 현재 PC 기준
 주소를 $X에 쓴다. PC 자체는 PC+4로 진행하며 ALU 및 특수 레지스터 쓰기는 발생하지 않는다.

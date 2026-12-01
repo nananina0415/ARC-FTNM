@@ -35,6 +35,7 @@ wire Timer {
 
     alias in_range = not(or(io.address[3..12]))
     io.req -> io.ack
+    io.write_mask -> OPENED
     io.error <- and(io.req, or(io.write, not(in_range)))
     micros.out -> io.read_data
     io.write_data -> OPENED

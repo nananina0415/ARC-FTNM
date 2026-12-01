@@ -23,6 +23,7 @@ wire BootRomDevice {
     io.address[0..3] -> OPENED
     io.address[16..48] -> OPENED
     io.write_data -> OPENED
+    io.write_mask -> OPENED
     reading.w_en <- 1
     reading.in <- and(read, not(reading.out))
     rom.r_data -> io.read_data
@@ -34,6 +35,8 @@ wire BootRomDevice {
 //   0x00 boot   bit0: 1이면 [0, 2^16)이 부트 ROM을 가리킨다. reset 뒤 1, 쓰기로 바꾼다
 //   0x08 FAULT  쓰기 전용. [0..16]을 에러 코드로 폴트에 들어간다(power::PowerControl). 읽으면 0
 //   0x10 OFF    쓰기 전용. 값과 무관하게 꺼짐으로 간다. 읽으면 0
+//   0x18 BEEP   쓰기 전용. [8] 동작 중 비프(약 3초마다 1번)를 켜거나 끈다. [0..3] = n이 0이 아니면 n번 울린다. 읽으면 0
+//               비프음은 power::Beeper가 낸다. reset 뒤 동작 중 비프는 꺼짐이다
 seq SysControl {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
@@ -42,22 +45,44 @@ seq SysControl {
     pub fault: Out<bit,1>        // FAULT 쓰기 클록
     pub fault_code: Out<bit,16>
     pub off: Out<bit,1>          // OFF 쓰기 클록
+    pub beep_heartbeat: Out<bit,1>   // 동작 중 비프 켜짐
+    pub beep_toggle: Out<bit,1>      // n번 울리기 요청마다 뒤집힌다(화소 클럭 도메인으로 넘기기 위함)
+    pub beep_count: Out<bit,3>       // 마지막 요청의 n
     mut booted: cpu::reg::ValueReg<1>  // boot의 반전(reset 값 0)
+    mut heartbeat: cpu::reg::ValueReg<1>
+    mut toggle: cpu::reg::ValueReg<1>
+    mut count: cpu::reg::ValueReg<3>
 }
 wire SysControl {
-    clock -> booted.clock
-    reset -> booted.reset
-    alias in_range = and(not(or(io.address[5..12])), not(and(io.address[3], io.address[4])))
+    clock => { booted.clock, heartbeat.clock, toggle.clock, count.clock }
+    reset => { booted.reset, heartbeat.reset, toggle.reset, count.reset }
+    alias in_range = not(or(io.address[5..12]))
     alias at_boot = and(not(io.address[3]), not(io.address[4]))
+    alias at_fault = and(io.address[3], not(io.address[4]))
+    alias at_off = and(not(io.address[3]), io.address[4])
+    alias at_beep = and(io.address[3], io.address[4])
     alias writing = and(io.req, io.write, in_range)
     io.req -> io.ack
+    io.write_mask -> OPENED  // octa 쓰기만 온다(주소 디코더)
     io.error <- and(io.req, not(in_range))
     booted.w_en <- and(writing, at_boot)
     booted.in <- not(io.write_data[0])
     boot <- not(booted.out)
-    fault <- and(writing, io.address[3])
+    fault <- and(writing, at_fault)
     io.write_data[0..16] -> fault_code
-    off <- and(writing, io.address[4])
+    off <- and(writing, at_off)
+
+    alias beep_write = and(writing, at_beep)
+    alias play = and(beep_write, or(io.write_data[0..3]))
+    heartbeat.w_en <- beep_write
+    heartbeat.in <- io.write_data[8]
+    toggle.w_en <- play
+    toggle.in <- not(toggle.out)
+    count.w_en <- play
+    count.in <- io.write_data[0..3]
+    heartbeat.out -> beep_heartbeat
+    toggle.out -> beep_toggle
+    count.out -> beep_count
     io.write_data[16..WORD_SIZE] -> OPENED
     io.read_data[0] <- and(at_boot, not(booted.out))
     io.read_data[1..WORD_SIZE] <- 0
