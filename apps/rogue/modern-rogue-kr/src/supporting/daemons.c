@@ -11,7 +11,7 @@
  */
 
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * doctor:
@@ -98,7 +98,7 @@ unsee()
 
     for (th = mlist; th != NULL; th = next(th))
 	if (on(*th, ISINVIS) && see_monst(th))
-	    mvaddch(th->t_pos.y, th->t_pos.x, th->t_oldch);
+	    mvwaddch(game_screen, th->t_pos.y, th->t_pos.x, th->t_oldch);
     player.t_flags &= ~CANSEE;
 }
 
@@ -210,7 +210,7 @@ come_down()
      */
     for (tp = lvl_obj; tp != NULL; tp = next(tp))
 	if (cansee(tp->o_pos.y, tp->o_pos.x))
-	    mvaddch(tp->o_pos.y, tp->o_pos.x, tp->o_type);
+	    mvwaddch(game_screen, tp->o_pos.y, tp->o_pos.x, tp->o_type);
 
     /*
      * undo the monsters
@@ -218,17 +218,17 @@ come_down()
     seemonst = on(player, SEEMONST);
     for (tp = mlist; tp != NULL; tp = next(tp))
     {
-	move(tp->t_pos.y, tp->t_pos.x);
+	wmove(game_screen, tp->t_pos.y, tp->t_pos.x);
 	if (cansee(tp->t_pos.y, tp->t_pos.x))
 	    if (!on(*tp, ISINVIS) || on(player, CANSEE))
-		addch(tp->t_disguise);
+		waddch(game_screen, tp->t_disguise);
 	    else
-		addch(chat(tp->t_pos.y, tp->t_pos.x));
+		waddch(game_screen, ground_symbol_at(tp->t_pos.y, tp->t_pos.x));
 	else if (seemonst)
 	{
-	    standout();
-	    addch(tp->t_type);
-	    standend();
+	    wstandout(game_screen);
+	    waddch(game_screen, tp->t_type);
+	    wstandend(game_screen);
 	}
     }
     msg("Everything looks SO boring now.");
@@ -251,13 +251,13 @@ visuals()
      */
     for (tp = lvl_obj; tp != NULL; tp = next(tp))
 	if (cansee(tp->o_pos.y, tp->o_pos.x))
-	    mvaddch(tp->o_pos.y, tp->o_pos.x, rnd_thing());
+	    mvwaddch(game_screen, tp->o_pos.y, tp->o_pos.x, rnd_thing());
 
     /*
      * change the stairs
      */
     if (!seenstairs && cansee(stairs.y, stairs.x))
-	mvaddch(stairs.y, stairs.x, rnd_thing());
+	mvwaddch(game_screen, stairs.y, stairs.x, rnd_thing());
 
     /*
      * change the monsters
@@ -265,19 +265,19 @@ visuals()
     seemonst = on(player, SEEMONST);
     for (tp = mlist; tp != NULL; tp = next(tp))
     {
-	move(tp->t_pos.y, tp->t_pos.x);
+	wmove(game_screen, tp->t_pos.y, tp->t_pos.x);
 	if (see_monst(tp))
 	{
-	    if (tp->t_type == 'X' && tp->t_disguise != 'X')
-		addch(rnd_thing());
+	    if (tp->t_type == MONSTER_XEROC && tp->t_disguise != 'X')
+		waddch(game_screen, rnd_thing());
 	    else
-		addch(rnd(26) + 'A');
+		waddch(game_screen, rnd(26) + 'A');
 	}
 	else if (seemonst)
 	{
-	    standout();
-	    addch(rnd(26) + 'A');
-	    standend();
+	    wstandout(game_screen);
+	    waddch(game_screen, rnd(26) + 'A');
+	    wstandend(game_screen);
 	}
     }
 }

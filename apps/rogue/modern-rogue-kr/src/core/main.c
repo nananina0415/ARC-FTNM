@@ -8,6 +8,7 @@
  * @(#)main.c	4.22 (Berkeley) 02/05/99
  */
 
+#include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
@@ -25,6 +26,7 @@ main(int argc, char **argv, char **envp)
     char *env;
     int lowtime;
 
+    setlocale(LC_CTYPE, "");
     md_init();
 
 #ifdef MASTER
@@ -94,6 +96,7 @@ main(int argc, char **argv, char **envp)
 	    purse = rnd(100) + 1;
 	    level = rnd(100) + 1;
 	    initscr();
+	    init_game_screen();
 	    getltchars();
 	    death(death_monst());
 	    exit(0);
@@ -112,7 +115,8 @@ main(int argc, char **argv, char **envp)
 	printf("Hello %s, just a moment while I dig the dungeon...", whoami);
     fflush(stdout);
 
-    initscr();				/* Start up cursor package */
+    initscr();
+    init_game_screen();
     init_probs();			/* Set up prob tables for objects */
     init_player();			/* Set up initial player stats */
     init_names();			/* Set up names of scrolls */
@@ -121,21 +125,7 @@ main(int argc, char **argv, char **envp)
     init_materials();			/* Set up materials of wands */
     setup();
 
-    /*
-     * The screen must be at least NUMLINES x NUMCOLS
-     */
-    if (LINES < NUMLINES || COLS < NUMCOLS)
-    {
-	printf("\nSorry, the screen must be at least %dx%d\n", NUMLINES, NUMCOLS);
-	endwin();
-	my_exit(1);
-    }
-
-    /*
-     * Set up windows
-     */
-    hw = newwin(LINES, COLS, 0, 0);
-    idlok(stdscr, TRUE);
+    idlok(game_screen, TRUE);
     idlok(hw, TRUE);
 #ifdef MASTER
     noscore = wizard;
@@ -172,8 +162,9 @@ endit(int sig)
 void
 fatal(char *s)
 {
-    mvaddstr(LINES - 2, 0, s);
-    refresh();
+    set_dungeon_visible(FALSE);
+    mvwaddstr(game_screen, NUMLINES - 2, 0, s);
+    refresh_game_window(game_screen);
     endwin();
     my_exit(0);
 }
@@ -212,14 +203,16 @@ tstp(int ignored)
 {
     int y, x;
     int oy, ox;
+    int logical_y, logical_x;
 
 	NOOP(ignored);
 
     /*
      * leave nicely
      */
+    getyx(game_screen, logical_y, logical_x);
     getyx(curscr, oy, ox);
-    mvcur(0, COLS - 1, LINES - 1, 0);
+    mvcur(0, NUMCOLS - 1, NUMLINES - 1, 0);
     endwin();
     resetltchars();
     fflush(stdout);
@@ -231,13 +224,13 @@ tstp(int ignored)
 	md_tstpresume();
     raw();
     noecho();
-    keypad(stdscr,1);
+    keypad(game_screen,1);
     playltchars();
     clearok(curscr, TRUE);
-    wrefresh(curscr);
+    refresh_game_window(game_screen);
     getyx(curscr, y, x);
     mvcur(y, x, oy, ox);
-    move(oy, ox);  /* Use public API instead of internal structure access */
+    wmove(game_screen, logical_y, logical_x);
     fflush(stdout);
 }
 
@@ -297,25 +290,26 @@ quit(int sig)
      */
     if (!q_comm)
 	mpos = 0;
-    getyx(curscr, oy, ox);
+    getyx(game_screen, oy, ox);
     msg("really quit?");
     if (readchar() == 'y')
     {
 	signal(SIGINT, leave);
-	clear();
-	mvprintw(LINES - 2, 0, "You quit with %d gold pieces", purse);
-	move(LINES - 1, 0);
-	refresh();
+	set_dungeon_visible(FALSE);
+	wclear(game_screen);
+	mvwprintw(game_screen, NUMLINES - 2, 0, "You quit with %d gold pieces", purse);
+	wmove(game_screen, NUMLINES - 1, 0);
+	refresh_game_window(game_screen);
 	score(purse, 1, 0);
 	my_exit(0);
     }
     else
     {
-	move(0, 0);
-	clrtoeol();
+	wmove(game_screen, 0, 0);
+	wclrtoeol(game_screen);
 	status();
-	move(oy, ox);
-	refresh();
+	wmove(game_screen, oy, ox);
+	refresh_game_window(game_screen);
 	mpos = 0;
 	count = 0;
 	to_death = FALSE;
@@ -338,7 +332,7 @@ leave(int sig)
 
     if (!isendwin())
     {
-	mvcur(0, COLS - 1, LINES - 1, 0);
+	mvcur(0, NUMCOLS - 1, NUMLINES - 1, 0);
 	endwin();
     }
 
@@ -357,8 +351,8 @@ shell()
     /*
      * Set the terminal back to original mode
      */
-    move(LINES-1, 0);
-    refresh();
+    wmove(game_screen, NUMLINES-1, 0);
+    refresh_game_window(game_screen);
     endwin();
     resetltchars();
     putchar('\n');
@@ -374,11 +368,13 @@ shell()
     fflush(stdout);
     noecho();
     raw();
-    keypad(stdscr,1);
+    keypad(game_screen,1);
     playltchars();
     in_shell = FALSE;
+    mvwaddstr(game_screen, NUMLINES - 1, 0, "[Press return to continue]");
+    refresh_game_window(game_screen);
     wait_for('\n');
-    clearok(stdscr, TRUE);
+    clearok(game_screen, TRUE);
 }
 
 /*

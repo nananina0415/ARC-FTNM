@@ -19,8 +19,9 @@
 #include <ctype.h>
 #include <fcntl.h>
 #include <curses.h>
-#include "rogue.h"
-#include "score.h"
+#include "core/rogue.h"
+#include "platform/pixel_display.h"
+#include "core/score.h"
 
 static char *rip[] = {
 "                       __________\n",
@@ -72,17 +73,22 @@ score(int amount, int flags, char monst)
 #endif
         )
     {
-	mvaddstr(LINES - 1, 0 , "[Press return to continue]");
-        refresh();
-        wgetnstr(stdscr,prbuf,80);
- 	endwin();
+	mvwaddstr(game_screen, NUMLINES - 1, 0 , "[Press return to continue]");
+        refresh_game_window(game_screen);
+#ifdef MASTER
+        if (wizard)
+            get_str(prbuf, game_screen);
+        else
+#endif
+            wait_for('\n');
+        pixel_hide();
+        endwin();
         printf("\n");
         resetltchars();
 	/*
 	 * free up space to "guarantee" there is space for the top_ten
 	 */
-	delwin(stdscr);
-	delwin(curscr);
+	delwin(game_screen);
 	if (hw != NULL)
 	    delwin(hw);
     }
@@ -234,38 +240,39 @@ death(char monst)
     signal(SIGINT, SIG_IGN);
     purse -= purse / 10;
     signal(SIGINT, leave);
-    clear();
+    set_dungeon_visible(FALSE);
+    wclear(game_screen);
     killer = killname(monst, FALSE);
     if (!tombstone)
     {
-	mvprintw(LINES - 2, 0, "Killed by ");
+	mvwprintw(game_screen, NUMLINES - 2, 0, "Killed by ");
 	killer = killname(monst, FALSE);
 	if (monst != 's' && monst != 'h')
-	    printw("a%s ", vowelstr(killer));
-	printw("%s with %d gold", killer, purse);
+	    wprintw(game_screen, "a%s ", vowelstr(killer));
+	wprintw(game_screen, "%s with %d gold", killer, purse);
     }
     else
     {
 	time(&date);
 	lt = localtime(&date);
-	move(8, 0);
+	wmove(game_screen, 8, 0);
 	dp = rip;
 	while (*dp)
-	    addstr(*dp++);
-	mvaddstr(17, center(killer), killer);
+	    waddstr(game_screen, *dp++);
+	mvwaddstr(game_screen, 17, center(killer), killer);
 	if (monst == 's' || monst == 'h')
-	    mvaddch(16, 32, ' ');
+	    mvwaddch(game_screen, 16, 32, ' ');
 	else
-	    mvaddstr(16, 33, vowelstr(killer));
-	mvaddstr(14, center(whoami), whoami);
+	    mvwaddstr(game_screen, 16, 33, vowelstr(killer));
+	mvwaddstr(game_screen, 14, center(whoami), whoami);
 	sprintf(prbuf, "%d Au", purse);
-	move(15, center(prbuf));
-	addstr(prbuf);
+	wmove(game_screen, 15, center(prbuf));
+	waddstr(game_screen, prbuf);
 	sprintf(prbuf, "%4d", 1900+lt->tm_year);
-	mvaddstr(18, 26, prbuf);
+	mvwaddstr(game_screen, 18, 26, prbuf);
     }
-    move(LINES - 1, 0);
-    refresh();
+    wmove(game_screen, NUMLINES - 1, 0);
+    refresh_game_window(game_screen);
     score(purse, amulet ? 3 : 0, monst);
     printf("[Press return to continue]");
     fflush(stdout);
@@ -296,27 +303,28 @@ total_winner()
     int worth = 0;
     int oldpurse;
 
-    clear();
-    standout();
-    addstr("                                                               \n");
-    addstr("  @   @               @   @           @          @@@  @     @  \n");
-    addstr("  @   @               @@ @@           @           @   @     @  \n");
-    addstr("  @   @  @@@  @   @   @ @ @  @@@   @@@@  @@@      @  @@@    @  \n");
-    addstr("   @@@@ @   @ @   @   @   @     @ @   @ @   @     @   @     @  \n");
-    addstr("      @ @   @ @   @   @   @  @@@@ @   @ @@@@@     @   @     @  \n");
-    addstr("  @   @ @   @ @  @@   @   @ @   @ @   @ @         @   @  @     \n");
-    addstr("   @@@   @@@   @@ @   @   @  @@@@  @@@@  @@@     @@@   @@   @  \n");
-    addstr("                                                               \n");
-    addstr("     Congratulations, you have made it to the light of day!    \n");
-    standend();
-    addstr("\nYou have joined the elite ranks of those who have escaped the\n");
-    addstr("Dungeons of Doom alive.  You journey home and sell all your loot at\n");
-    addstr("a great profit and are admitted to the Fighters' Guild.\n");
-    mvaddstr(LINES - 1, 0, "--Press space to continue--");
-    refresh();
+    set_dungeon_visible(FALSE);
+    wclear(game_screen);
+    wstandout(game_screen);
+    waddstr(game_screen, "                                                               \n");
+    waddstr(game_screen, "  @   @               @   @           @          @@@  @     @  \n");
+    waddstr(game_screen, "  @   @               @@ @@           @           @   @     @  \n");
+    waddstr(game_screen, "  @   @  @@@  @   @   @ @ @  @@@   @@@@  @@@      @  @@@    @  \n");
+    waddstr(game_screen, "   @@@@ @   @ @   @   @   @     @ @   @ @   @     @   @     @  \n");
+    waddstr(game_screen, "      @ @   @ @   @   @   @  @@@@ @   @ @@@@@     @   @     @  \n");
+    waddstr(game_screen, "  @   @ @   @ @  @@   @   @ @   @ @   @ @         @   @  @     \n");
+    waddstr(game_screen, "   @@@   @@@   @@ @   @   @  @@@@  @@@@  @@@     @@@   @@   @  \n");
+    waddstr(game_screen, "                                                               \n");
+    waddstr(game_screen, "     Congratulations, you have made it to the light of day!    \n");
+    wstandend(game_screen);
+    waddstr(game_screen, "\nYou have joined the elite ranks of those who have escaped the\n");
+    waddstr(game_screen, "Dungeons of Doom alive.  You journey home and sell all your loot at\n");
+    waddstr(game_screen, "a great profit and are admitted to the Fighters' Guild.\n");
+    mvwaddstr(game_screen, NUMLINES - 1, 0, "--Press space to continue--");
+    refresh_game_window(game_screen);
     wait_for(' ');
-    clear();
-    mvaddstr(0, 0, "   Worth  Item\n");
+    wclear(game_screen);
+    mvwaddstr(game_screen, 0, 0, "   Worth  Item\n");
     oldpurse = purse;
     for (obj = pack; obj != NULL; obj = next(obj))
     {
@@ -375,11 +383,11 @@ total_winner()
 	}
 	if (worth < 0)
 	    worth = 0;
-	printw("%c) %5d  %s\n", obj->o_packch, worth, inv_name(obj, FALSE));
+	wprintw(game_screen, "%c) %5d  %s\n", obj->o_packch, worth, inv_name(obj, FALSE));
 	purse += worth;
     }
-    printw("   %5d  Gold Pieces          ", oldpurse);
-    refresh();
+    wprintw(game_screen, "   %5d  Gold Pieces          ", oldpurse);
+    refresh_game_window(game_screen);
     score(purse, 2, ' ');
     my_exit(0);
 }

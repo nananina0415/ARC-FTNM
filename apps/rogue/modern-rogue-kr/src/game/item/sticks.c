@@ -14,7 +14,7 @@
 #include <curses.h>
 #include <string.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * fix_stick:
@@ -107,12 +107,12 @@ do_zap()
 	case WS_CANCEL:
 	    y = hero.y;
 	    x = hero.x;
-	    while (step_ok(winat(y, x)))
+	    while (step_ok(dungeon_symbol_at(y, x)))
 	    {
 		y += delta.y;
 		x += delta.x;
 	    }
-	    if ((tp = moat(y, x)) != NULL)
+	    if ((tp = monster_at(y, x)) != NULL)
 	    {
 		monster = tp->t_type;
 		if (monster == 'F')
@@ -121,7 +121,7 @@ do_zap()
 		    case WS_INVIS:
 			tp->t_flags |= ISINVIS;
 			if (cansee(y, x))
-			    mvaddch(y, x, tp->t_oldch);
+			    mvwaddch(game_screen, y, x, tp->t_oldch);
 			break;
 		    case WS_POLYMORPH:
 		    {
@@ -130,13 +130,13 @@ do_zap()
 			pp = tp->t_pack;
 			detach(mlist, tp);
 			if (see_monst(tp))
-			    mvaddch(y, x, chat(y, x));
+			    mvwaddch(game_screen, y, x, ground_symbol_at(y, x));
 			oldch = tp->t_oldch;
 			delta.y = y;
 			delta.x = x;
 			new_monster(tp, monster = (char)(rnd(26) + 'A'), &delta);
 			if (see_monst(tp))
-			    mvaddch(y, x, monster);
+			    mvwaddch(game_screen, y, x, monster);
 			tp->t_oldch = oldch;
 			tp->t_pack = pp;
 			ws_info[WS_POLYMORPH].oi_know |= see_monst(tp);
@@ -147,7 +147,7 @@ do_zap()
 			tp->t_flags &= ~(ISINVIS|CANHUH);
 			tp->t_disguise = tp->t_type;
 			if (see_monst(tp))
-			    mvaddch(y, x, tp->t_disguise);
+			    mvwaddch(game_screen, y, x, tp->t_disguise);
 			break;
 		    case WS_TELAWAY:
 		    case WS_TELTO:
@@ -182,7 +182,7 @@ do_zap()
 	    if (cur_weapon != NULL)
 		bolt.o_launch = cur_weapon->o_which;
 	    do_motion(&bolt, delta.y, delta.x);
-	    if ((tp = moat(bolt.o_pos.y, bolt.o_pos.x)) != NULL
+	    if ((tp = monster_at(bolt.o_pos.y, bolt.o_pos.x)) != NULL
 		&& !save_throw(VS_MAGIC, tp))
 		    hit_monster(unc(bolt.o_pos), &bolt);
 	    else if (terse)
@@ -193,12 +193,12 @@ do_zap()
 	case WS_SLOW_M:
 	    y = hero.y;
 	    x = hero.x;
-	    while (step_ok(winat(y, x)))
+	    while (step_ok(dungeon_symbol_at(y, x)))
 	    {
 		y += delta.y;
 		x += delta.x;
 	    }
-	    if ((tp = moat(y, x)) != NULL)
+	    if ((tp = monster_at(y, x)) != NULL)
 	    {
 		if (obj->o_which == WS_HASTE_M)
 		{
@@ -259,16 +259,16 @@ drain()
      * First cnt how many things we need to spread the hit points among
      */
     cnt = 0;
-    if (chat(hero.y, hero.x) == DOOR)
-	corp = &passages[flat(hero.y, hero.x) & F_PNUM];
+    if (ground_symbol_at(hero.y, hero.x) == DOOR)
+	corp = &passages[terrain_flags(hero.y, hero.x) & F_PNUM];
     else
 	corp = NULL;
     inpass = (bool)(proom->r_flags & ISGONE);
     dp = drainee;
     for (mp = mlist; mp != NULL; mp = next(mp))
 	if (mp->t_room == proom || mp->t_room == corp ||
-	    (inpass && chat(mp->t_pos.y, mp->t_pos.x) == DOOR &&
-	    &passages[flat(mp->t_pos.y, mp->t_pos.x) & F_PNUM] == proom))
+	    (inpass && ground_symbol_at(mp->t_pos.y, mp->t_pos.x) == DOOR &&
+	    &passages[terrain_flags(mp->t_pos.y, mp->t_pos.x) & F_PNUM] == proom))
 		*dp++ = mp;
     if ((cnt = (int)(dp - drainee)) == 0)
     {
@@ -315,7 +315,7 @@ fire_bolt(coord *start, coord *dir, char *name)
     weap_info[FLAME].oi_name = name;
     switch (dir->y + dir->x)
     {
-	case 0: dirch = '/';
+	case 0: dirch = '~';
 	when 1: case -1: dirch = (dir->y == 0 ? '-' : '|');
 	when 2: case -2: dirch = '\\';
     }
@@ -328,7 +328,7 @@ fire_bolt(coord *start, coord *dir, char *name)
 	pos.y += dir->y;
 	pos.x += dir->x;
 	*c1 = pos;
-	ch = winat(pos.y, pos.x);
+	ch = dungeon_symbol_at(pos.y, pos.x);
 	switch (ch)
 	{
 	    case DOOR:
@@ -353,16 +353,16 @@ fire_bolt(coord *start, coord *dir, char *name)
 		break;
 	    default:
 def:
-		if (!hit_hero && (tp = moat(pos.y, pos.x)) != NULL)
+		if (!hit_hero && (tp = monster_at(pos.y, pos.x)) != NULL)
 		{
 		    hit_hero = TRUE;
 		    changed = !changed;
-		    tp->t_oldch = chat(pos.y, pos.x);
+		    tp->t_oldch = ground_symbol_at(pos.y, pos.x);
 		    if (!save_throw(VS_MAGIC, tp))
 		    {
 			bolt.o_pos = pos;
 			used = TRUE;
-			if (tp->t_type == 'D' && strcmp(name, "flame") == 0)
+			if (tp->t_type == MONSTER_DRAGON && strcmp(name, "flame") == 0)
 			{
 			    addmsg("the flame bounces");
 			    if (!terse)
@@ -393,7 +393,7 @@ def:
 			    if (start == &hero)
 				death('b');
 			    else
-				death(moat(start->y, start->x)->t_type);
+				death(monster_at(start->y, start->x)->t_type);
 			}
 			used = TRUE;
 			if (terse)
@@ -404,12 +404,12 @@ def:
 		    else
 			msg("the %s whizzes by you", name);
 		}
-		mvaddch(pos.y, pos.x, dirch);
-		refresh();
+		mvwaddch(game_screen, pos.y, pos.x, dirch);
+		refresh_game_window(game_screen);
 	}
     }
     for (c2 = spotpos; c2 < c1; c2++)
-	mvaddch(c2->y, c2->x, chat(c2->y, c2->x));
+	mvwaddch(game_screen, c2->y, c2->x, ground_symbol_at(c2->y, c2->x));
 }
 
 /*

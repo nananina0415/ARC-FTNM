@@ -13,18 +13,16 @@
 
 #include <curses.h>
 #include <string.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #define TREAS_ROOM 20	/* one chance in TREAS_ROOM for a treasure room */
 #define MAXTREAS 10	/* maximum number of treasures in a treasure room */
 #define MINTREAS 2	/* minimum number of treasures in a treasure room */
 
 void
-new_level()
+generate_level(void)
 {
     THING *tp;
-    PLACE *pp;
-    char *sp;
     int i;
 
     player.t_flags &= ~ISHELD;	/* unhold when you go down just in case */
@@ -33,13 +31,7 @@ new_level()
     /*
      * Clean things off from last level
      */
-    for (pp = places; pp < &places[MAXCOLS*MAXLINES]; pp++)
-    {
-	pp->p_ch = ' ';
-	pp->p_flags = F_REAL;
-	pp->p_monst = NULL;
-    }
-    clear();
+    clear_terrain();
     /*
      * Free up the monsters on the last level
      */
@@ -74,25 +66,32 @@ new_level()
 	    do
 	    {
 		find_floor((struct room *) NULL, &stairs, FALSE, FALSE);
-	    } while (chat(stairs.y, stairs.x) != FLOOR);
-	    sp = &flat(stairs.y, stairs.x);
-	    *sp &= ~F_REAL;
-	    *sp |= rnd(NTRAPS);
+	    } while (ground_symbol_at(stairs.y, stairs.x) != FLOOR);
+	    set_terrain_flags(stairs.y, stairs.x,
+		(terrain_flags(stairs.y, stairs.x) & ~F_REAL) | rnd(NTRAPS));
 	}
     }
     /*
      * Place the staircase down.
      */
     find_floor((struct room *) NULL, &stairs, FALSE, FALSE);
-    chat(stairs.y, stairs.x) = STAIRS;
+    set_terrain(stairs.y, stairs.x, TERRAIN_STAIRS);
     seenstairs = FALSE;
 
     for (tp = mlist; tp != NULL; tp = next(tp))
 	tp->t_room = roomin(&tp->t_pos);
 
     find_floor((struct room *) NULL, &hero, FALSE, TRUE);
+}
+
+void
+new_level(void)
+{
+    set_dungeon_visible(TRUE);
+    wclear(game_screen);
+    generate_level();
     enter_room(&hero);
-    mvaddch(hero.y, hero.x, PLAYER);
+    mvwaddch(game_screen, hero.y, hero.x, PLAYER);
     if (on(player, SEEMONST))
 	turn_see(FALSE);
     if (on(player, ISHALU))
@@ -147,12 +146,11 @@ put_things()
 	     * Pick a new object and link it in the list
 	     */
 	    obj = new_thing();
-	    attach(lvl_obj, obj);
 	    /*
 	     * Put it somewhere
 	     */
 	    find_floor((struct room *) NULL, &obj->o_pos, FALSE, FALSE);
-	    chat(obj->o_pos.y, obj->o_pos.x) = (char) obj->o_type;
+	    attach(lvl_obj, obj);
 	}
     /*
      * If he is really deep in the dungeon and he hasn't found the
@@ -161,7 +159,6 @@ put_things()
     if (level >= AMULETLEVEL && !amulet)
     {
 	obj = new_item();
-	attach(lvl_obj, obj);
 	obj->o_hplus = 0;
 	obj->o_dplus = 0;
 	strncpy(obj->o_damage,"0x0",sizeof(obj->o_damage));
@@ -172,7 +169,7 @@ put_things()
 	 * Put it somewhere
 	 */
 	find_floor((struct room *) NULL, &obj->o_pos, FALSE, FALSE);
-	chat(obj->o_pos.y, obj->o_pos.x) = AMULET;
+	attach(lvl_obj, obj);
     }
 }
 
@@ -199,11 +196,11 @@ treas_room()
     num_monst = nm = rnd(spots) + MINTREAS;
     while (nm--)
     {
-	find_floor(rp, &mp, 2 * MAXTRIES, FALSE);
+	if (!find_floor(rp, &mp, 2 * MAXTRIES, FALSE))
+	    break;
 	tp = new_thing();
 	tp->o_pos = mp;
 	attach(lvl_obj, tp);
-	chat(mp.y, mp.x) = (char) tp->o_type;
     }
 
     /*
@@ -222,7 +219,7 @@ treas_room()
 	if (find_floor(rp, &mp, MAXTRIES, TRUE))
 	{
 	    tp = new_item();
-	    new_monster(tp, randmonster(FALSE), &mp);
+	    place_monster(tp, randmonster(FALSE), &mp, ' ');
 	    tp->t_flags |= ISMEAN;	/* no sloughers in THIS room */
 	    give_pack(tp);
 	}

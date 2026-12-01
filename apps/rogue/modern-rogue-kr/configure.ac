@@ -3,9 +3,9 @@
 
 AC_PREREQ(2.56)
 AC_INIT([Rogue],[5.4.4], [yendor@rogueforge.net])
-AC_CONFIG_SRCDIR([armor.c])
+AC_CONFIG_SRCDIR([src/game/combat/armor.c])
 AC_CONFIG_HEADER([config.h])
-AC_CONFIG_FILES([Makefile rogue.6 rogue.cat rogue.doc rogue.html rogue.me])
+AC_CONFIG_FILES([Makefile rogue.6:docs/manual/rogue.6.in rogue.cat:docs/manual/rogue.cat.in rogue.doc:docs/manual/rogue.doc.in rogue.html:docs/manual/rogue.html.in rogue.me:docs/manual/rogue.me.in])
 AC_CANONICAL_SYSTEM([])
 
 # Checks for programs.
@@ -23,7 +23,8 @@ AC_C_CONST
 AC_TYPE_UID_T
 AC_TYPE_SIZE_T
 AC_STRUCT_TM
-MP_WITH_CURSES
+CPPFLAGS="$CPPFLAGS -D_XOPEN_SOURCE_EXTENDED=1"
+AC_SEARCH_LIBS([waddnwstr], [ncursesw curses pdcurses], [], [AC_MSG_ERROR([a wide-character curses library is required])])
 # Checks for library functions.
 AC_FUNC_FORK
 AC_PROG_GCC_TRADITIONAL

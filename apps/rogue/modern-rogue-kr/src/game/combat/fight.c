@@ -14,7 +14,7 @@
 #include <curses.h>
 #include <string.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #define	EQSTR(a, b)	(strcmp(a, b) == 0)
 
@@ -71,10 +71,10 @@ fight(coord *mp, THING *weap, bool thrown)
      * Find the monster we want to fight
      */
 #ifdef MASTER
-    if ((tp = moat(mp->y, mp->x)) == NULL)
+    if ((tp = monster_at(mp->y, mp->x)) == NULL)
 	debug("Fight what @ %d,%d", mp->y, mp->x);
 #else
-    tp = moat(mp->y, mp->x);
+    tp = monster_at(mp->y, mp->x);
 #endif
     /*
      * Since we are fighting, things are not quiet so no healing takes
@@ -87,12 +87,12 @@ fight(coord *mp, THING *weap, bool thrown)
      * Let him know it was really a xeroc (if it was one).
      */
     ch = '\0';
-    if (tp->t_type == 'X' && tp->t_disguise != 'X' && !on(player, ISBLIND))
+    if (tp->t_type == MONSTER_XEROC && tp->t_disguise != 'X' && !on(player, ISBLIND))
     {
 	tp->t_disguise = 'X';
 	if (on(player, ISHALU)) {
 	    ch = (char)(rnd(26) + 'A');
-	    mvaddch(tp->t_pos.y, tp->t_pos.x, ch);
+	    mvwaddch(game_screen, tp->t_pos.y, tp->t_pos.x, ch);
 	}
 	msg(choose_str("heavy!  That's a nasty critter!",
 		       "wait!  That's a xeroc!"));
@@ -154,17 +154,17 @@ attack(THING *mp)
 	to_death = FALSE;
 	kamikaze = FALSE;
     }
-    if (mp->t_type == 'X' && mp->t_disguise != 'X' && !on(player, ISBLIND))
+    if (mp->t_type == MONSTER_XEROC && mp->t_disguise != 'X' && !on(player, ISBLIND))
     {
 	mp->t_disguise = 'X';
 	if (on(player, ISHALU))
-	    mvaddch(mp->t_pos.y, mp->t_pos.x, rnd(26) + 'A');
+	    mvwaddch(game_screen, mp->t_pos.y, mp->t_pos.x, rnd(26) + 'A');
     }
     mname = set_mname(mp);
     oldhp = pstats.s_hpt;
     if (roll_em(mp, &player, (THING *) NULL, FALSE))
     {
-	if (mp->t_type != 'I')
+	if (mp->t_type != MONSTER_ICE_MONSTER)
 	{
 	    if (has_hit)
 		addmsg(".  ");
@@ -235,11 +235,11 @@ attack(THING *mp)
 		     * Wraiths might drain energy levels, and Vampires
 		     * can steal max_hp
 		     */
-		    if (rnd(100) < (mp->t_type == 'W' ? 15 : 30))
+		    if (rnd(100) < (mp->t_type == MONSTER_WRAITH ? 15 : 30))
 		    {
 			register int fewer;
 
-			if (mp->t_type == 'W')
+			if (mp->t_type == MONSTER_WRAITH)
 			{
 			    if (pstats.s_exp == 0)
 				death('W');		/* All levels gone */
@@ -305,7 +305,7 @@ attack(THING *mp)
 				steal = obj;
 		    if (steal != NULL)
 		    {
-			remove_mon(&mp->t_pos, moat(mp->t_pos.y, mp->t_pos.x), FALSE);
+			remove_mon(&mp->t_pos, monster_at(mp->t_pos.y, mp->t_pos.x), FALSE);
                         mp=NULL;
 			leave_pack(steal, FALSE, FALSE);
 			msg("she stole %s!", inv_name(steal, TRUE));
@@ -316,14 +316,14 @@ attack(THING *mp)
 		    break;
 	    }
     }
-    else if (mp->t_type != 'I')
+    else if (mp->t_type != MONSTER_ICE_MONSTER)
     {
 	if (has_hit)
 	{
 	    addmsg(".  ");
 	    has_hit = FALSE;
 	}
-	if (mp->t_type == 'F')
+	if (mp->t_type == MONSTER_VENUS_FLYTRAP)
 	{
 	    pstats.s_hpt -= vf_hit;
 	    if (pstats.s_hpt <= 0)
@@ -356,8 +356,8 @@ set_mname(THING *tp)
 	return (terse ? "it" : "something");
     else if (on(player, ISHALU))
     {
-	move(tp->t_pos.y, tp->t_pos.x);
-	ch = toascii(inch());
+	wmove(game_screen, tp->t_pos.y, tp->t_pos.x);
+	ch = toascii(winch(game_screen));
 	if (!isupper(ch))
 	    ch = rnd(26);
 	else
@@ -608,8 +608,7 @@ remove_mon(coord *mp, THING *tp, bool waskill)
 	else
 	    discard(obj);
     }
-    moat(mp->y, mp->x) = NULL;
-    mvaddch(mp->y, mp->x, tp->t_oldch);
+    mvwaddch(game_screen, mp->y, mp->x, tp->t_oldch);
     detach(mlist, tp);
     if (on(*tp, ISTARGET))
     {

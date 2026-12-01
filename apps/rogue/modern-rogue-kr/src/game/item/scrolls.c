@@ -12,7 +12,7 @@
 
 #include <curses.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * read_scroll:
@@ -23,7 +23,6 @@ void
 read_scroll()
 {
     THING *obj;
-    PLACE *pp;
     int y, x;
     char ch;
     int i;
@@ -81,7 +80,7 @@ read_scroll()
 		if (x >= 0 && x < NUMCOLS)
 		    for (y = hero.y - 2; y <= hero.y + 2; y++)
 			if (y >= 0 && y <= NUMLINES - 1)
-			    if ((obj = moat(y, x)) != NULL && on(*obj, ISRUN))
+			    if ((obj = monster_at(y, x)) != NULL && on(*obj, ISRUN))
 			    {
 				obj->t_flags &= ~ISRUN;
 				obj->t_flags |= ISHELD;
@@ -125,7 +124,7 @@ read_scroll()
 		    /*
 		     * Or anything else nasty
 		     */
-		    else if (step_ok(ch = winat(y, x)))
+		    else if (step_ok(ch = dungeon_symbol_at(y, x)))
 		    {
 			if (ch == SCROLL
 			    && find_obj(y, x)->o_which == S_SCARE)
@@ -170,8 +169,7 @@ read_scroll()
 	    for (y = 1; y < NUMLINES - 1; y++)
 		for (x = 0; x < NUMCOLS; x++)
 		{
-		    pp = INDEX(y, x);
-		    switch (ch = pp->p_ch)
+		    switch (ch = terrain_at(y, x))
 		    {
 			case DOOR:
 			case STAIRS:
@@ -179,52 +177,54 @@ read_scroll()
 
 			case '-':
 			case '|':
-			    if (!(pp->p_flags & F_REAL))
+			    if (!(terrain_flags(y, x) & F_REAL))
 			    {
-				ch = pp->p_ch = DOOR;
-				pp->p_flags |= F_REAL;
+				set_terrain(y, x, TERRAIN_DOOR);
+				ch = DOOR;
+				mark_terrain(y, x, F_REAL);
 			    }
 			    break;
 
 			case ' ':
-			    if (pp->p_flags & F_REAL)
+			    if (terrain_flags(y, x) & F_REAL)
 				goto def;
-			    pp->p_flags |= F_REAL;
-			    ch = pp->p_ch = PASSAGE;
+			    mark_terrain(y, x, F_REAL);
+			    set_terrain(y, x, TERRAIN_PASSAGE);
+			    ch = PASSAGE;
 			    /* FALLTHROUGH */
 
 			case PASSAGE:
 pass:
-			    if (!(pp->p_flags & F_REAL))
-				pp->p_ch = PASSAGE;
-			    pp->p_flags |= (F_SEEN|F_REAL);
+			    if (!(terrain_flags(y, x) & F_REAL))
+				set_terrain(y, x, TERRAIN_PASSAGE);
+			    mark_terrain(y, x, (F_SEEN|F_REAL));
 			    ch = PASSAGE;
 			    break;
 
 			case FLOOR:
-			    if (pp->p_flags & F_REAL)
+			    if (terrain_flags(y, x) & F_REAL)
 				ch = ' ';
 			    else
 			    {
 				ch = TRAP;
-				pp->p_ch = TRAP;
-				pp->p_flags |= (F_SEEN|F_REAL);
+				set_terrain(y, x, TERRAIN_TRAP);
+				mark_terrain(y, x, (F_SEEN|F_REAL));
 			    }
 			    break;
 
 			default:
 def:
-			    if (pp->p_flags & F_PASS)
+			    if (terrain_flags(y, x) & F_PASS)
 				goto pass;
 			    ch = ' ';
 			    break;
 		    }
 		    if (ch != ' ')
 		    {
-			if ((obj = pp->p_monst) != NULL)
+			if ((obj = monster_at(y, x)) != NULL)
 			    obj->t_oldch = ch;
 			if (obj == NULL || !on(player, SEEMONST))
-			    mvaddch(y, x, ch);
+			    mvwaddch(game_screen, y, x, ch);
 		    }
 		}
 	when S_FDET:

@@ -47,7 +47,8 @@
 #include <errno.h>
 #include <time.h>
 #include <curses.h>
-#include "extern.h"
+#include "core/extern.h"
+#include "platform/pixel_display.h"
 
 #define NOOP(x) (x += 0)
 
@@ -153,7 +154,6 @@ setup()
 
     raw();				/* Raw mode */
     noecho();				/* Echo off */
-    keypad(stdscr,1);
     getltchars();			/* get the local tty chars */
 }
 
@@ -453,5 +453,5 @@ unlock_sc()
 void
 flush_type()
 {
-    flushinp();
+    pixel_flush_keys();
 }

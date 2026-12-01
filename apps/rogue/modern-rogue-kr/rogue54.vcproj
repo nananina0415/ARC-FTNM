@@ -24,6 +24,7 @@
 			>
 			<Tool
 				Name="VCPreBuildEventTool"
+				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf src/game/ui/map_display.c &quot;$(IntDir)/rogue_font.inc&quot;"
 			/>
 			<Tool
 				Name="VCCustomBuildTool"
@@ -41,8 +42,8 @@
 				Name="VCCLCompilerTool"
 				Optimization="0"
 				InlineFunctionExpansion="0"
-				AdditionalIncludeDirectories="../pdcurses"
-				PreprocessorDefinitions="WIN32;_DEBUG;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;ALLSCORES;MASTER;SCOREFILE=\&quot;rogue54.scr\&quot;;LOCKFILE=\&quot;rogue54.lck\&quot;"
+				AdditionalIncludeDirectories="src;.;../pdcurses;$(IntDir);$(SDL3_DIR)/include"
+				PreprocessorDefinitions="PDC_WIDE;WIN32;_DEBUG;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;ALLSCORES;MASTER;SCOREFILE=\&quot;rogue54.scr\&quot;;LOCKFILE=\&quot;rogue54.lck\&quot;"
 				StringPooling="true"
 				MinimalRebuild="false"
 				ExceptionHandling="0"
@@ -70,10 +71,10 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="Ws2_32.lib pdcurses.lib advapi32.lib shfolder.lib user32.lib"
+				AdditionalDependencies="SDL3.lib Ws2_32.lib pdcurses.lib advapi32.lib shfolder.lib user32.lib"
 				OutputFile="$(OutDir)/rogue54.exe"
 				LinkIncremental="2"
-				AdditionalLibraryDirectories="..\pdcurses"
+				AdditionalLibraryDirectories="..\pdcurses;$(SDL3_DIR)/lib"
 				IgnoreAllDefaultLibraries="false"
 				IgnoreDefaultLibraryNames=""
 				GenerateDebugInformation="true"
@@ -116,6 +117,7 @@
 			>
 			<Tool
 				Name="VCPreBuildEventTool"
+				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf src/game/ui/map_display.c &quot;$(IntDir)/rogue_font.inc&quot;"
 			/>
 			<Tool
 				Name="VCCustomBuildTool"
@@ -131,10 +133,11 @@
 			/>
 			<Tool
 				Name="VCCLCompilerTool"
+				AdditionalIncludeDirectories="src;.;../pdcurses;$(IntDir);$(SDL3_DIR)/include"
 				Optimization="2"
 				InlineFunctionExpansion="1"
 				OmitFramePointers="true"
-				PreprocessorDefinitions="WIN32;NDEBUG;_WINDOWS"
+				PreprocessorDefinitions="PDC_WIDE;WIN32;NDEBUG;_WINDOWS"
 				StringPooling="true"
 				RuntimeLibrary="0"
 				EnableFunctionLevelLinking="true"
@@ -154,6 +157,8 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
+				AdditionalDependencies="SDL3.lib pdcurses.lib Ws2_32.lib advapi32.lib shfolder.lib user32.lib"
+				AdditionalLibraryDirectories="..\pdcurses;$(SDL3_DIR)/lib"
 				OutputFile="$(OutDir)/rogue54.exe"
 				LinkIncremental="1"
 				GenerateDebugInformation="true"
@@ -196,171 +201,143 @@
 			Filter="cpp;c;cxx;def;odl;idl;hpj;bat;asm"
 			>
 			<File
-				RelativePath="armor.c"
+				RelativePath="src\game\combat\armor.c"
 				>
 			</File>
 			<File
-				RelativePath="chase.c"
+				RelativePath="src\game\monster\chase.c"
 				>
 			</File>
 			<File
-				RelativePath="command.c"
+				RelativePath="src\core\command.c"
 				>
 			</File>
 			<File
-				RelativePath="daemon.c"
+				RelativePath="src\supporting\daemon.c"
 				>
 			</File>
 			<File
-				RelativePath="daemons.c"
+				RelativePath="src\supporting\daemons.c"
 				>
 			</File>
 			<File
-				RelativePath="extern.c"
+				RelativePath="src\supporting\extern.c"
 				>
 			</File>
 			<File
-				RelativePath="fight.c"
+				RelativePath="src\game\combat\fight.c"
 				>
 			</File>
 			<File
-				RelativePath="findpw.c"
-				>
-				<FileConfiguration
-					Name="Debug|Win32"
-					ExcludedFromBuild="true"
-					>
-					<Tool
-						Name="VCCLCompilerTool"
-					/>
-				</FileConfiguration>
-			</File>
-			<File
-				RelativePath="init.c"
+				RelativePath="src\supporting\init.c"
 				>
 			</File>
 			<File
-				RelativePath="io.c"
+				RelativePath="src\game\ui\io.c"
+				>
+			</File>
+			<File RelativePath="src\game\dungeon\terrain.c" />
+			<File RelativePath="src\game\dungeon\entities.c" />
+			<File RelativePath="src\game\ui\glyph_bitmap.c" />
+			<File RelativePath="src\platform\pixel_display.c" />
+			<File
+				RelativePath="src\game\ui\map_display.c"
 				>
 			</File>
 			<File
-				RelativePath="list.c"
+				RelativePath="src\game\ui\list.c"
 				>
 			</File>
 			<File
-				RelativePath="mach_dep.c"
+				RelativePath="src\platform\mach_dep.c"
 				>
 			</File>
 			<File
-				RelativePath="main.c"
+				RelativePath="src\core\main.c"
 				>
 			</File>
 			<File
-				RelativePath="mdport.c"
+				RelativePath="src\platform\mdport.c"
 				>
 			</File>
 			<File
-				RelativePath="misc.c"
+				RelativePath="src\supporting\misc.c"
 				>
 			</File>
 			<File
-				RelativePath="monsters.c"
+				RelativePath="src\game\monster\monsters.c"
 				>
 			</File>
 			<File
-				RelativePath="move.c"
+				RelativePath="src\supporting\move.c"
 				>
 			</File>
 			<File
-				RelativePath="new_level.c"
+				RelativePath="src\game\dungeon\new_level.c"
 				>
 			</File>
 			<File
-				RelativePath="options.c"
+				RelativePath="src\game\ui\options.c"
 				>
 			</File>
 			<File
-				RelativePath="pack.c"
+				RelativePath="src\supporting\pack.c"
 				>
 			</File>
 			<File
-				RelativePath="passages.c"
+				RelativePath="src\game\dungeon\passages.c"
 				>
 			</File>
 			<File
-				RelativePath="potions.c"
+				RelativePath="src\game\item\potions.c"
 				>
 			</File>
 			<File
-				RelativePath="rings.c"
+				RelativePath="src\game\item\rings.c"
 				>
 			</File>
 			<File
-				RelativePath="rip.c"
+				RelativePath="src\game\ui\rip.c"
 				>
 			</File>
 			<File
-				RelativePath="rooms.c"
+				RelativePath="src\game\dungeon\rooms.c"
 				>
 			</File>
 			<File
-				RelativePath="save.c"
+				RelativePath="src\supporting\save.c"
 				>
 			</File>
 			<File
-				RelativePath="scedit.c"
-				>
-				<FileConfiguration
-					Name="Debug|Win32"
-					ExcludedFromBuild="true"
-					>
-					<Tool
-						Name="VCCLCompilerTool"
-					/>
-				</FileConfiguration>
-			</File>
-			<File
-				RelativePath="scmisc.c"
-				>
-				<FileConfiguration
-					Name="Debug|Win32"
-					ExcludedFromBuild="true"
-					>
-					<Tool
-						Name="VCCLCompilerTool"
-					/>
-				</FileConfiguration>
-			</File>
-			<File
-				RelativePath="scrolls.c"
+				RelativePath="src\game\item\scrolls.c"
 				>
 			</File>
 			<File
-				RelativePath="state.c"
+				RelativePath="src\supporting\state.c"
 				>
 			</File>
 			<File
-				RelativePath="sticks.c"
+				RelativePath="src\game\item\sticks.c"
 				>
 			</File>
 			<File
-				RelativePath="things.c"
+				RelativePath="src\game\item\things.c"
 				>
 			</File>
 			<File
-				RelativePath="vers.c"
+				RelativePath="src\core\vers.c"
 				>
 			</File>
 			<File
-				RelativePath="weapons.c"
+				RelativePath="src\game\combat\weapons.c"
 				>
 			</File>
 			<File
-				RelativePath="wizard.c"
+				RelativePath="src\core\wizard.c"
 				>
 			</File>
 			<File
-				RelativePath="xcrypt.c"
+				RelativePath="src\platform\xcrypt.c"
 				>
 			</File>
 		</Filter>
@@ -369,15 +346,15 @@
 			Filter="h;hpp;hxx;hm;inl;inc"
 			>
 			<File
-				RelativePath="extern.h"
+				RelativePath="src\core\extern.h"
 				>
 			</File>
 			<File
-				RelativePath="rogue.h"
+				RelativePath="src\core\rogue.h"
 				>
 			</File>
 			<File
-				RelativePath="score.h"
+				RelativePath="src\core\score.h"
 				>
 			</File>
 		</Filter>

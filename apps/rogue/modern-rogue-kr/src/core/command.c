@@ -15,6 +15,16 @@
 #include <curses.h>
 #include <ctype.h>
 #include "rogue.h"
+#include "platform/pixel_display.h"
+
+static char read_turn_command(void)
+{
+    char ch;
+    do {
+        ch = readchar();
+    } while (ch == 'g' && pixel_toggle_debug_grid());
+    return ch;
+}
 
 /*
  * command:
@@ -25,7 +35,7 @@ command()
 {
     register char ch;
     register int ntimes = 1;			/* Number of player moves */
-    char *fp;
+    int flags;
     THING *mp;
     static char countch, direction, newcount = FALSE;
 
@@ -56,9 +66,9 @@ command()
 	    door_stop = FALSE;
 	status();
 	lastscore = purse;
-	move(hero.y, hero.x);
+	wmove(game_screen, hero.y, hero.x);
 	if (!((running || count) && jump))
-	    refresh();			/* Draw screen */
+	    refresh_game_window(game_screen);			/* Draw screen */
 	take = 0;
 	after = TRUE;
 	/*
@@ -76,7 +86,7 @@ command()
 		ch = countch;
 	    else
 	    {
-		ch = readchar();
+		ch = read_turn_command();
 		move_on = FALSE;
 		if (mpos != 0)		/* Erase message if its there */
 		    msg("");
@@ -107,7 +117,7 @@ command()
 		    count = count * 10 + (ch - '0');
 		    if (count > 255)
 			count = 255;
-		    ch = readchar();
+		    ch = read_turn_command();
 		}
 		countch = ch;
 		/*
@@ -222,7 +232,7 @@ over:
 		    }
 		    delta.y += hero.y;
 		    delta.x += hero.x;
-		    if ( ((mp = moat(delta.y, delta.x)) == NULL)
+		    if ( ((mp = monster_at(delta.y, delta.x)) == NULL)
 			|| ((!see_monst(mp)) && !on(player, SEEMONST)))
 		    {
 			if (!terse)
@@ -288,7 +298,7 @@ over:
 		when CTRL('R'):
 		    after = FALSE;
 		    clearok(curscr,TRUE);
-		    wrefresh(curscr);
+		    refresh_game_window(game_screen);
 		when 'v':
 		    after = FALSE;
 		    msg("version %s. (mctesq was here)", release);
@@ -302,16 +312,16 @@ over:
 		    if (get_dir()) {
 			delta.y += hero.y;
 			delta.x += hero.x;
-			fp = &flat(delta.y, delta.x);
+			flags = terrain_flags(delta.y, delta.x);
                         if (!terse)
                             addmsg("You have found ");
-			if (chat(delta.y, delta.x) != TRAP)
+			if (ground_symbol_at(delta.y, delta.x) != TRAP)
 			    msg("no trap there");
 			else if (on(player, ISHALU))
 			    msg(tr_name[rnd(NTRAPS)]);
 			else {
-			    msg(tr_name[*fp & F_TMASK]);
-			    *fp |= F_SEEN;
+			    msg(tr_name[flags & F_TMASK]);
+			    mark_terrain(delta.y, delta.x, F_SEEN);
 			}
 		    }
 #ifdef MASTER
@@ -474,7 +484,7 @@ void
 search()
 {
     register int y, x;
-    register char *fp;
+    register int flags;
     register int ey, ex;
     int probinc;
     bool found;
@@ -489,40 +499,40 @@ search()
 	{
 	    if (y == hero.y && x == hero.x)
 		continue;
-	    fp = &flat(y, x);
-	    if (!(*fp & F_REAL))
-		switch (chat(y, x))
+	    flags = terrain_flags(y, x);
+	    if (!(flags & F_REAL))
+		switch (ground_symbol_at(y, x))
 		{
 		    case '|':
 		    case '-':
 			if (rnd(5 + probinc) != 0)
 			    break;
-			chat(y, x) = DOOR;
+			set_terrain(y, x, TERRAIN_DOOR);
                         msg("a secret door");
 foundone:
 			found = TRUE;
-			*fp |= F_REAL;
+			mark_terrain(y, x, F_REAL);
 			count = FALSE;
 			running = FALSE;
 			break;
 		    case FLOOR:
 			if (rnd(2 + probinc) != 0)
 			    break;
-			chat(y, x) = TRAP;
+			set_terrain(y, x, TERRAIN_TRAP);
 			if (!terse)
 			    addmsg("you found ");
 			if (on(player, ISHALU))
 			    msg(tr_name[rnd(NTRAPS)]);
 			else {
-			    msg(tr_name[*fp & F_TMASK]);
-			    *fp |= F_SEEN;
+			    msg(tr_name[flags & F_TMASK]);
+			    mark_terrain(y, x, F_SEEN);
 			}
 			goto foundone;
 			break;
 		    case ' ':
 			if (rnd(3 + probinc) != 0)
 			    break;
-			chat(y, x) = PASSAGE;
+			set_terrain(y, x, TERRAIN_PASSAGE);
 			goto foundone;
 		}
 	}
@@ -549,7 +559,7 @@ help()
      */
     if (helpch != '*')
     {
-	move(0, 0);
+	wmove(game_screen, 0, 0);
 	for (strp = helpstr; strp->h_desc != NULL; strp++)
 	    if (strp->h_ch == helpch)
 	    {
@@ -572,32 +582,29 @@ help()
     if (numprint & 01)		/* round odd numbers up */
 	numprint++;
     numprint /= 2;
-    if (numprint > LINES - 1)
-	numprint = LINES - 1;
+    if (numprint > NUMLINES - 1)
+	numprint = NUMLINES - 1;
 
     wclear(hw);
     cnt = 0;
     for (strp = helpstr; strp->h_desc != NULL; strp++)
 	if (strp->h_print)
 	{
-	    wmove(hw, cnt % numprint, cnt >= numprint ? COLS / 2 : 0);
+	    wmove(hw, cnt % numprint, cnt >= numprint ? NUMCOLS / 2 : 0);
 	    if (strp->h_ch)
 		waddstr(hw, unctrl(strp->h_ch));
 	    waddstr(hw, strp->h_desc);
 	    if (++cnt >= numprint * 2)
 		break;
 	}
-    wmove(hw, LINES - 1, 0);
+    wmove(hw, NUMLINES - 1, 0);
     waddstr(hw, "--Press space to continue--");
-    wrefresh(hw);
+    refresh_game_window(hw);
     wait_for(' ');
-    clearok(stdscr, TRUE);
-/*
-    refresh();
-*/
+    clearok(game_screen, TRUE);
     msg("");
-    touchwin(stdscr);
-    wrefresh(stdscr);
+    touchwin(game_screen);
+    refresh_game_window(game_screen);
 }
 
 /*
@@ -664,7 +671,7 @@ d_level()
 {
     if (levit_check())
 	return;
-    if (chat(hero.y, hero.x) != STAIRS)
+    if (ground_symbol_at(hero.y, hero.x) != STAIRS)
 	msg("I see no way down");
     else
     {
@@ -683,7 +690,7 @@ u_level()
 {
     if (levit_check())
 	return;
-    if (chat(hero.y, hero.x) == STAIRS)
+    if (ground_symbol_at(hero.y, hero.x) == STAIRS)
 	if (amulet)
 	{
 	    level--;
@@ -780,7 +787,7 @@ norm:
 	strcpy(prbuf, "");
     else
 	strcpy(prbuf, elsewise);
-    if (get_str(prbuf, stdscr) == NORM)
+    if (get_str(prbuf, game_screen) == NORM)
     {
 	if (*guess != NULL)
 	    free(*guess);

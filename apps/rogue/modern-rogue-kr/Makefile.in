@@ -30,6 +30,8 @@ CFLAGS= @CFLAGS@
 
 #LIBS=-lcurses
 LIBS =	@LIBS@
+SDL_LIBS ?= -lSDL3
+PYTHON ?= python3
 
 #RM=rm -f
 RM    = rm -f
@@ -64,7 +66,7 @@ CPPFLAGS =@DEFS@ @CPPFLAGS@
 #DISTFILE = $(PROGRAM)
 DISTFILE = $(DISTNAME)-@TARGET@
 
-INSTALL=./install-sh
+INSTALL=$(srcdir)/install-sh
 
 #INSTGROUP=-g games
 INSTGROUP=
@@ -97,48 +99,71 @@ man6dir = $(mandir)/man6
 # It should not be necessary to change anything below this comment
 ############################################################################### 
 
-HDRS     = rogue.h extern.h score.h
-OBJS1    = vers.$(O) extern.$(O) armor.$(O) chase.$(O) command.$(O) \
-           daemon.$(O) daemons.$(O) fight.$(O) init.$(O) io.$(O) list.$(O) \
-           mach_dep.$(O) main.$(O) mdport.$(O) misc.$(O) monsters.$(O) \
-           move.$(O) new_level.$(O)
-OBJS2    = options.$(O) pack.$(O) passages.$(O) potions.$(O) rings.$(O) \
-           rip.$(O) rooms.$(O) save.$(O) scrolls.$(O) state.$(O) sticks.$(O) \
-           things.$(O) weapons.$(O) wizard.$(O) xcrypt.$(O)
-OBJS     = $(OBJS1) $(OBJS2)
-CFILES   = vers.c extern.c armor.c chase.c command.c daemon.c \
-           daemons.c fight.c init.c io.c list.c mach_dep.c \
-           main.c  mdport.c misc.c monsters.c move.c new_level.c \
-           options.c pack.c passages.c potions.c rings.c rip.c \
-           rooms.c save.c scrolls.c state.c sticks.c things.c \
-           weapons.c wizard.c xcrypt.c
-MISC_C   = findpw.c scedit.c scmisc.c
-DOCSRC   = rogue.me.in rogue.6.in rogue.doc.in rogue.html.in rogue.cat.in
+srcdir   = @srcdir@
+VPATH    = $(srcdir)
+HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
+CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
+           src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
+           src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
+           src/game/ui/io.c src/game/ui/map_display.c src/game/ui/glyph_bitmap.c \
+           src/game/dungeon/terrain.c src/game/dungeon/entities.c src/platform/pixel_display.c src/game/ui/list.c src/platform/mach_dep.c \
+           src/core/main.c src/platform/mdport.c src/supporting/misc.c \
+           src/game/monster/monsters.c src/supporting/move.c src/game/dungeon/new_level.c \
+           src/game/ui/options.c src/supporting/pack.c src/game/dungeon/passages.c \
+           src/game/item/potions.c src/game/item/rings.c src/game/ui/rip.c \
+           src/game/dungeon/rooms.c src/supporting/save.c src/game/item/scrolls.c \
+           src/supporting/state.c src/game/item/sticks.c src/game/item/things.c \
+           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c
+OBJS     = $(CFILES:.c=.$(O))
+DOCSRC   = docs/manual/rogue.me.in docs/manual/rogue.6.in docs/manual/rogue.doc.in \
+           docs/manual/rogue.html.in docs/manual/rogue.cat.in
 DOCS     = $(PROGRAM).doc $(PROGRAM).html $(PROGRAM).cat $(PROGRAM).me \
            $(PROGRAM).6
 AFILES   = configure Makefile.in configure.ac config.h.in config.sub config.guess \
-           install-sh rogue.6.in rogue.me.in rogue.html.in rogue.doc.in rogue.cat.in
-MISC     = Makefile.std LICENSE.TXT rogue54.sln rogue54.vcproj rogue.spec \
-           rogue.png rogue.desktop
+           install-sh $(DOCSRC)
+MISC     = res/Unifont-OFL.txt tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
+           docs/ROGUE_README.md docs/MODERNIZATION_LOG.md docs/BUILD_ISSUES.md \
+           packaging/linux/rogue.spec packaging/linux/rogue.png packaging/linux/rogue.desktop
+
+.DEFAULT_GOAL := $(PROGRAM)
+UNIFONT_BDF ?= $(srcdir)/../../../nnix-os/res/unifont-17.0.05.bdf
+
+rogue_font.inc: $(srcdir)/tools/font_subset.py $(srcdir)/src/game/ui/map_display.c $(UNIFONT_BDF)
+	"$(PYTHON)" "$<" "$(UNIFONT_BDF)" "$(srcdir)/src/game/ui/map_display.c" "$@"
+
+src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap.h
 
 .SUFFIXES: .obj
 
 .c.obj:
-	$(CC) $(CFLAGS) $(CPPFLAGS) /c $*.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I. -I"$(srcdir)/src" /c "$<" /Fo"$@"
     
 .c.o:
-	$(CC) $(CFLAGS) $(CPPFLAGS) -c $*.c
+	@mkdir -p "$(@D)"
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
     
-$(PROGRAM): $(HDRS) $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
+$(PROGRAM): $(HDRS) $(OBJS) | check
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) -o $@
     
+$(OBJS): $(HDRS) config.h
+
+.PHONY: check
+check: map-test
+	./map-test
+
+map-test: $(filter-out src/core/main.o,$(OBJS)) tests/map_test.o tests/game_main.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LIBS) $(SDL_LIBS) -o $@
+
+tests/game_main.o: $(srcdir)/src/core/main.c $(HDRS) config.h
+	@mkdir -p "$(@D)"
+	$(CC) $(CFLAGS) $(CPPFLAGS) -I. -I"$(srcdir)/src" -Dmain=rogue_game_main -c "$<" -o "$@"
+
+tests/map_test.o: $(HDRS) config.h
+
 clean:
-	$(RM) $(OBJS1)
-	$(RM) $(OBJS2)
+	$(RM) rogue_font.inc $(OBJS) tests/map_test.o tests/game_main.o map-test map-test.exe
 	$(RM) core a.exe a.out a.exe.stackdump $(PROGRAM) $(PROGRAM).exe
 	$(RM) $(PROGRAM).tar $(PROGRAM).tar.gz $(PROGRAM).zip 
-	$(RM) $(DISTNAME)/*
-	-rmdir $(DISTNAME)
     
 maintainer-clean:
 	$(RM) config.h
@@ -149,28 +174,31 @@ maintainer-clean:
 	$(RM) $(PROGRAM).scr $(PROGRAM).lck
 
 stddocs:
-	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' rogue.6.in > rogue.6
-	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' rogue.me.in > rogue.me
-	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' rogue.html.in > rogue,html
-	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' rogue.doc.in > rogue.doc
-	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' rogue.cat.in > rogue.cat
+	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' $(srcdir)/docs/manual/rogue.6.in > rogue.6
+	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' $(srcdir)/docs/manual/rogue.me.in > rogue.me
+	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' $(srcdir)/docs/manual/rogue.html.in > rogue.html
+	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' $(srcdir)/docs/manual/rogue.doc.in > rogue.doc
+	sed -e 's/@PROGRAM@/rogue/' -e 's/@SCOREFILE@/rogue.scr/' $(srcdir)/docs/manual/rogue.cat.in > rogue.cat
 
 dist.src:
 	$(MAKE) $(MAKEFILE) clean
 	mkdir $(DISTNAME)
-	cp $(CFILES) $(HDRS) $(MISC) $(AFILES) $(DISTNAME)
+	for file in $(CFILES) $(HDRS) $(MISC) $(AFILES); do \
+	    mkdir -p "$(DISTNAME)/$$(dirname "$$file")" && \
+	    cp -p "$(srcdir)/$$file" "$(DISTNAME)/$$file" || exit 1; \
+	done
 	tar cf $(DISTNAME)-src.tar $(DISTNAME)
 	gzip -f $(DISTNAME)-src.tar
 	rm -fr $(DISTNAME)
 
-findpw: findpw.c xcrypt.o mdport.o xcrypt.o
-	$(CC) -s -o findpw findpw.c xcrypt.o mdport.o -lcurses
+findpw: findpw.c src/platform/xcrypt.o src/platform/mdport.o
+	$(CC) -s -o findpw -I. -I"$(srcdir)/src" -I"$(srcdir)/src/core" findpw.c src/platform/xcrypt.o src/platform/mdport.o -lcurses
 
-scedit: scedit.o scmisc.o vers.o mdport.o xcrypt.o
-	$(CC) -s -o scedit vers.o scedit.o scmisc.o mdport.o xcrypt.o -lcurses
+scedit: scedit.o scmisc.o src/core/vers.o src/platform/mdport.o src/platform/xcrypt.o
+	$(CC) -s -o scedit src/core/vers.o scedit.o scmisc.o src/platform/mdport.o src/platform/xcrypt.o -lcurses
 
 scmisc.o scedit.o:
-	$(CC) -O -c $(SF) $*.c
+	$(CC) -O -I. -I"$(srcdir)/src" -I"$(srcdir)/src/core" -c $(SF) $*.c
 
 $(PROGRAM).doc: rogue.me
 	if test "x$(GROFF)" != "x" -a "x$(SED)" != "x" ; then \
@@ -187,7 +215,7 @@ $(PROGRAM).cat: rogue.6
 	fi
 
 dist: clean $(PROGRAM)
-	tar cf $(DISTFILE).tar $(PROGRAM) LICENSE.TXT $(DOCS)
+	tar cf $(DISTFILE).tar $(PROGRAM) $(DOCS) -C $(srcdir) LICENSE.TXT res/Unifont-OFL.txt
 	gzip -f $(DISTFILE).tar
 
 install: $(PROGRAM)
@@ -205,7 +233,8 @@ install: $(PROGRAM)
 	-$(INSTALL) -m 0644 rogue.doc $(DESTDIR)$(docdir)/$(PROGRAM).doc
 	-$(INSTALL) -m 0644 rogue.html $(DESTDIR)$(docdir)/$(PROGRAM).html
 	-$(INSTALL) -m 0644 rogue.cat $(DESTDIR)$(docdir)/$(PROGRAM).cat
-	-$(INSTALL) -m 0644 LICENSE.TXT $(DESTDIR)$(docdir)/LICENSE.TXT
+	-$(INSTALL) -m 0644 $(srcdir)/res/Unifont-OFL.txt $(DESTDIR)$(docdir)/Unifont-OFL.txt
+	-$(INSTALL) -m 0644 $(srcdir)/LICENSE.TXT $(DESTDIR)$(docdir)/LICENSE.TXT
 	-$(INSTALL) -m 0644 rogue.me $(DESTDIR)$(docdir)/$(PROGRAM).me
 	-if test ! -f $(DESTDIR)$(LOCKFILE)  ; then $(INSTALL) -m 0666 test $(DESTDIR)$(LOCKFILE)  ; $(RM) $(DESTDIR)$(LOCKFILE) ; fi
 	-$(RM) test

@@ -185,7 +185,7 @@ create_obj()
     else if (obj->o_type == GOLD)
     {
 	msg("how much?");
-	get_num(&obj->o_goldval, stdscr);
+	get_num(&obj->o_goldval, game_screen);
     }
     add_pack(obj, FALSE);
 }
@@ -201,7 +201,7 @@ teleport()
 {
     static coord c;
 
-    mvaddch(hero.y, hero.x, floor_at());
+    mvwaddch(game_screen, hero.y, hero.x, floor_at());
     find_floor((struct room *) NULL, &c, FALSE, TRUE);
     if (roomin(&c) != proom)
     {
@@ -214,7 +214,7 @@ teleport()
 	hero = c;
 	look(TRUE);
     }
-    mvaddch(hero.y, hero.x, PLAYER);
+    mvwaddch(game_screen, hero.y, hero.x, PLAYER);
     /*
      * turn off ISHELD in case teleportation was done while fighting
      * a Flytrap
@@ -271,11 +271,11 @@ show_map()
     for (y = 1; y < NUMLINES - 1; y++)
 	for (x = 0; x < NUMCOLS; x++)
 	{
-	    real = flat(y, x);
+	    real = terrain_flags(y, x);
 	    if (!(real & F_REAL))
 		wstandout(hw);
 	    wmove(hw, y, x);
-	    waddch(hw, chat(y, x));
+	    waddch(hw, ground_symbol_at(y, x));
 	    if (!real)
 		wstandend(hw);
 	}

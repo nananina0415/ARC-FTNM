@@ -12,91 +12,130 @@
 DISTNAME = rogue5.4.4
 PROGRAM  = rogue54
 O        = o
-HDRS     = rogue.h extern.h score.h
-OBJS1    = vers.$(O) extern.$(O) armor.$(O) chase.$(O) command.$(O) \
-           daemon.$(O) daemons.$(O) fight.$(O) init.$(O) io.$(O) list.$(O) \
-	   mach_dep.$(O) main.$(O) mdport.$(O) misc.$(O) monsters.$(O) \
-	   move.$(O) new_level.$(O)
-OBJS2    = options.$(O) pack.$(O) passages.$(O) potions.$(O) rings.$(O) \
-           rip.$(O) rooms.$(O) save.$(O) scrolls.$(O) state.$(O) sticks.$(O) \
-	   things.$(O) weapons.$(O) wizard.$(O) xcrypt.$(O)
-OBJS     = $(OBJS1) $(OBJS2)
-CFILES   = vers.c extern.c armor.c chase.c command.c daemon.c \
-	   daemons.c fight.c init.c io.c list.c mach_dep.c \
-	   main.c  mdport.c misc.c monsters.c move.c new_level.c \
-	   options.c pack.c passages.c potions.c rings.c rip.c \
-	   rooms.c save.c scrolls.c state.c sticks.c things.c \
-	   weapons.c wizard.c xcrypt.c
-MISC_C   = findpw.c scedit.c scmisc.c
-DOCSRC   = rogue.me.in rogue.6.in rogue.doc.in rogue.html.in rogue.cat.in
+srcdir   = .
+HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
+CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
+           src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
+           src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
+           src/game/ui/io.c src/game/ui/map_display.c src/game/ui/glyph_bitmap.c \
+           src/game/dungeon/terrain.c src/game/dungeon/entities.c src/platform/pixel_display.c src/game/ui/list.c src/platform/mach_dep.c \
+           src/core/main.c src/platform/mdport.c src/supporting/misc.c \
+           src/game/monster/monsters.c src/supporting/move.c src/game/dungeon/new_level.c \
+           src/game/ui/options.c src/supporting/pack.c src/game/dungeon/passages.c \
+           src/game/item/potions.c src/game/item/rings.c src/game/ui/rip.c \
+           src/game/dungeon/rooms.c src/supporting/save.c src/game/item/scrolls.c \
+           src/supporting/state.c src/game/item/sticks.c src/game/item/things.c \
+           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c
+COMMON_OBJS = src/core/vers.$(O) src/supporting/extern.$(O) src/game/combat/armor.$(O) \
+           src/game/monster/chase.$(O) src/core/command.$(O) src/supporting/daemon.$(O) \
+           src/supporting/daemons.$(O) src/game/combat/fight.$(O) src/supporting/init.$(O) \
+           src/game/ui/io.$(O) src/game/ui/map_display.$(O) src/game/ui/glyph_bitmap.$(O) \
+           src/game/dungeon/terrain.$(O) src/game/dungeon/entities.$(O) src/platform/pixel_display.$(O) src/game/ui/list.$(O) src/platform/mach_dep.$(O) \
+           src/platform/mdport.$(O) src/supporting/misc.$(O) \
+           src/game/monster/monsters.$(O) src/supporting/move.$(O) src/game/dungeon/new_level.$(O) \
+           src/game/ui/options.$(O) src/supporting/pack.$(O) src/game/dungeon/passages.$(O) \
+           src/game/item/potions.$(O) src/game/item/rings.$(O) src/game/ui/rip.$(O) \
+           src/game/dungeon/rooms.$(O) src/supporting/save.$(O) src/game/item/scrolls.$(O) \
+           src/supporting/state.$(O) src/game/item/sticks.$(O) src/game/item/things.$(O) \
+           src/game/combat/weapons.$(O) src/core/wizard.$(O) src/platform/xcrypt.$(O)
+OBJS     = $(COMMON_OBJS) src/core/main.$(O)
+DOCSRC   = docs/manual/rogue.me.in docs/manual/rogue.6.in docs/manual/rogue.doc.in \
+           docs/manual/rogue.html.in docs/manual/rogue.cat.in
 DOCS     = $(PROGRAM).doc $(PROGRAM).html $(PROGRAM).cat $(PROGRAM).me \
            $(PROGRAM).6
 AFILES   = configure Makefile.in configure.ac config.h.in config.sub config.guess \
-           install-sh rogue.6.in rogue.me.in rogue.html.in rogue.doc.in rogue.cat.in
-MISC     = Makefile.std LICENSE.TXT rogue54.sln rogue54.vcproj rogue.spec \
-           rogue.png rogue.desktop
+           install-sh $(DOCSRC)
+MISC     = res/Unifont-OFL.txt tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
+           docs/ROGUE_README.md docs/MODERNIZATION_LOG.md docs/BUILD_ISSUES.md \
+           packaging/linux/rogue.spec packaging/linux/rogue.png packaging/linux/rogue.desktop
 CC       = gcc
 FEATURES = -DALLSCORES -DSCOREFILE=\"$(SCOREFILE)\" -DLOCKFILE=\"$(LOCKFILE)\"
 CPPFLAGS =
 CFLAGS   = -O3
 LDFLAGS  =
-LIBS     = -lcurses
+LIBS     = -lncursesw
+SDL_LIBS = -lSDL3
+PYTHON = python3
 RM       = rm -f
 MAKEFILE = -f Makefile.std
 SCOREFILE= $(PROGRAM).scr
 LOCKFILE = $(PROGRAM).lck
+OBJECT_OUT = -o
+COMPILE_ONLY = -c
+RUN_PREFIX = ./
 OUTFLAG  = -o
 EXE      =
+
+.DEFAULT_GOAL := $(PROGRAM)
+UNIFONT_BDF ?= $(srcdir)/../../../nnix-os/res/unifont-17.0.05.bdf
+
+rogue_font.inc: $(srcdir)/tools/font_subset.py $(srcdir)/src/game/ui/map_display.c $(UNIFONT_BDF)
+	"$(PYTHON)" "$<" "$(UNIFONT_BDF)" "$(srcdir)/src/game/ui/map_display.c" "$@"
+
+src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap.h
 
 .SUFFIXES: .obj
 
 .c.obj:
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) /c $*.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" /c "$<" /Fo"$@"
     
 .c.o:
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -c $*.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
     
-$(PROGRAM): $(HDRS) $(OBJS) fixdocs
-	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) $(OUTFLAG)$@$(EXE)
+$(PROGRAM): $(HDRS) $(OBJS) fixdocs check
+	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) $(OUTFLAG)$@$(EXE)
  
+$(OBJS) tests/map_test.$(O): $(HDRS)
+
+.PHONY: check
+check: map-test$(EXE)
+	$(RUN_PREFIX)map-test$(EXE)
+
+map-test$(EXE): $(COMMON_OBJS) tests/map_test.$(O) tests/game_main.$(O)
+	$(CC) $(LDFLAGS) $(COMMON_OBJS) tests/map_test.$(O) tests/game_main.$(O) $(LIBS) $(SDL_LIBS) $(OUTFLAG)$@
+
+tests/game_main.$(O): src/core/main.c $(HDRS)
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" -Dmain=rogue_game_main $(COMPILE_ONLY) src/core/main.c $(OBJECT_OUT)"$@"
+
 clean:
-	$(RM) $(OBJS1)
-	$(RM) $(OBJS2)
+	$(RM) rogue_font.inc $(OBJS) tests/map_test.$(O) tests/game_main.$(O) map-test map-test.exe
 	$(RM) core a.exe a.out a.exe.stackdump $(PROGRAM) $(PROGRAM).exe $(PROGRAM).lck
 	$(RM) $(PROGRAM).tar $(PROGRAM).tar.gz $(PROGRAM).zip 
-	$(RM) $(DISTNAME)/*
     
 dist.src:
 	$(MAKE) $(MAKEFILE) clean
 	mkdir $(DISTNAME)
-	cp $(CFILES) $(HDRS) $(MISC) $(AFILES) $(DISTNAME)
+	for file in $(CFILES) $(HDRS) $(MISC) $(AFILES); do \
+	    mkdir -p "$(DISTNAME)/$$(dirname "$$file")" && \
+	    cp -p "$(srcdir)/$$file" "$(DISTNAME)/$$file" || exit 1; \
+	done
 	tar cf $(DISTNAME)-src.tar $(DISTNAME)
 	gzip -f $(DISTNAME)-src.tar
 	rm -fr $(DISTNAME)
 
-findpw: findpw.c xcrypt.o mdport.o xcrypt.o
-	$(CC) -s -o findpw findpw.c xcrypt.o mdport.o -lcurses
+findpw: findpw.c src/platform/xcrypt.o src/platform/mdport.o
+	$(CC) -s -o findpw -I. -I"$(srcdir)/src" -I"$(srcdir)/src/core" findpw.c src/platform/xcrypt.o src/platform/mdport.o -lcurses
 
-scedit: scedit.o scmisc.o vers.o mdport.o xcrypt.o
-	$(CC) -s -o scedit vers.o scedit.o scmisc.o mdport.o xcrypt.o -lcurses
+scedit: scedit.o scmisc.o src/core/vers.o src/platform/mdport.o src/platform/xcrypt.o
+	$(CC) -s -o scedit src/core/vers.o scedit.o scmisc.o src/platform/mdport.o src/platform/xcrypt.o -lcurses
 
 scmisc.o scedit.o:
-	$(CC) -O -c $(SF) $*.c
+	$(CC) -O -I. -I"$(srcdir)/src" -I"$(srcdir)/src/core" -c $(SF) $*.c
 
-doc.nroff:
-	tbl rogue.me | nroff -me | colcrt - > rogue.doc
-	nroff -man rogue.6 | colcrt - > rogue.cat
+doc.nroff: fixdocs
+	tbl $(PROGRAM).me | nroff -me | colcrt - > $(PROGRAM).doc
+	nroff -man $(PROGRAM).6 | colcrt - > $(PROGRAM).cat
 
-doc.groff:
-	groff -P-c -t -me -Tascii rogue.me | sed -e 's/.\x08//g' > rogue.doc
-	groff -man rogue.6 | sed -e 's/.\x08//g' > rogue.cat
+doc.groff: fixdocs
+	groff -P-c -t -me -Tascii $(PROGRAM).me | sed -e 's/.\x08//g' > $(PROGRAM).doc
+	groff -man $(PROGRAM).6 | sed -e 's/.\x08//g' > $(PROGRAM).cat
 
 fixdocs:
-	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' rogue.6.in > $(PROGRAM).6
-	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' rogue.me.in > $(PROGRAM).me
-	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' rogue.html.in > $(PROGRAM).html
-	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' rogue.doc.in > $(PROGRAM).doc
-	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' rogue.cat.in > $(PROGRAM).cat
+	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' $(srcdir)/docs/manual/rogue.6.in > $(PROGRAM).6
+	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' $(srcdir)/docs/manual/rogue.me.in > $(PROGRAM).me
+	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' $(srcdir)/docs/manual/rogue.html.in > $(PROGRAM).html
+	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' $(srcdir)/docs/manual/rogue.doc.in > $(PROGRAM).doc
+	sed -e 's/@PROGRAM@/$(PROGRAM)/' -e 's/@SCOREFILE@/$(SCOREFILE)/' $(srcdir)/docs/manual/rogue.cat.in > $(PROGRAM).cat
 
 dist.irix:
 	$(MAKE) $(MAKEFILE) clean
@@ -133,7 +172,7 @@ dist.cygwin:
 #
 dist.mingw32:
 	@$(MAKE) $(MAKEFILE) --no-print-directory RM="cmd /c del" clean
-	@$(MAKE) $(MAKEFILE) --no-print-directory CPPFLAGS="-I../pdcurses" LIBS="../pdcurses/pdcurses.a" $(PROGRAM)
+	@$(MAKE) $(MAKEFILE) --no-print-directory CPPFLAGS="-DPDC_WIDE -I../pdcurses" LIBS="../pdcurses/pdcurses.a" $(PROGRAM)
 	cmd /c del $(DISTNAME)-mingw32.zip
 	zip $(DISTNAME)-mingw32.zip $(PROGRAM).exe LICENSE.TXT $(DOCS)
 	
@@ -150,9 +189,9 @@ dist.djgpp:
 
 dist.win32:
 	@$(MAKE) $(MAKEFILE) /NOLOGO O="obj" RM="-del" clean
-	@$(MAKE) $(MAKEFILE) /NOLOGO O="obj" CC="CL" \
+	@$(MAKE) $(MAKEFILE) /NOLOGO O="obj" CC="CL" OBJECT_OUT="/Fo" COMPILE_ONLY="/c" RUN_PREFIX="" \
 	    LIBS="..\pdcurses\pdcurses.lib shell32.lib user32.lib Advapi32.lib" \
-	    EXE=".exe" OUTFLAG="/Fe" CPPFLAGS="-I..\pdcurses" \
+	    EXE=".exe" OUTFLAG="/Fe" CPPFLAGS="-DPDC_WIDE -I..\pdcurses" \
 	    CFLAGS="-nologo -Ox -wd4033 -wd4716" $(PROGRAM)
 	-del $(DISTNAME)-win32.zip
 	zip $(DISTNAME)-win32.zip $(PROGRAM).exe LICENSE.TXT $(DOCS)

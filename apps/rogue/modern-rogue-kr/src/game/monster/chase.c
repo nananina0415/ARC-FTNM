@@ -12,7 +12,7 @@
 
 #include <stdlib.h>
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #define DRAGONSHOT  5	/* one chance in DRAGONSHOT that a dragon will flame */
 
@@ -85,25 +85,23 @@ relocate(THING *th, coord *new_loc)
 
     if (!ce(*new_loc, th->t_pos))
     {
-	mvaddch(th->t_pos.y, th->t_pos.x, th->t_oldch);
+	mvwaddch(game_screen, th->t_pos.y, th->t_pos.x, th->t_oldch);
 	th->t_room = roomin(new_loc);
 	set_oldch(th, new_loc);
 	oroom = th->t_room;
-	moat(th->t_pos.y, th->t_pos.x) = NULL;
 
 	if (oroom != th->t_room)
 	    th->t_dest = find_dest(th);
 	th->t_pos = *new_loc;
-	moat(new_loc->y, new_loc->x) = th;
     }
-    move(new_loc->y, new_loc->x);
+    wmove(game_screen, new_loc->y, new_loc->x);
     if (see_monst(th))
-	addch(th->t_disguise);
+	waddch(game_screen, th->t_disguise);
     else if (on(player, SEEMONST))
     {
-	standout();
-	addch(th->t_type);
-	standend();
+	wstandout(game_screen);
+	waddch(game_screen, th->t_type);
+	wstandend(game_screen);
     }
 }
 
@@ -132,7 +130,7 @@ do_chase(THING *th)
     /*
      * We don't count doors as inside rooms for this routine
      */
-    door = (chat(th->t_pos.y, th->t_pos.x) == DOOR);
+    door = (ground_symbol_at(th->t_pos.y, th->t_pos.x) == DOOR);
     /*
      * If the object of our desire is in a different room,
      * and we are not in a corridor, run to the door nearest to
@@ -152,7 +150,7 @@ over:
 	}
 	if (door)
 	{
-	    rer = &passages[flat(th->t_pos.y, th->t_pos.x) & F_PNUM];
+	    rer = &passages[terrain_flags(th->t_pos.y, th->t_pos.x) & F_PNUM];
 	    door = FALSE;
 	    goto over;
 	}
@@ -165,7 +163,7 @@ over:
 	 * line from it, and (b) that it is within shooting distance,
 	 * but outside of striking range.
 	 */
-	if (th->t_type == 'D' && (th->t_pos.y == hero.y || th->t_pos.x == hero.x
+	if (th->t_type == MONSTER_DRAGON && (th->t_pos.y == hero.y || th->t_pos.x == hero.x
 	    || abs(th->t_pos.y - hero.y) == abs(th->t_pos.x - hero.x))
 	    && dist_cp(&th->t_pos, &hero) <= BOLT_LENGTH * BOLT_LENGTH
 	    && !on(*th, ISCANC) && rnd(DRAGONSHOT) == 0)
@@ -204,18 +202,16 @@ over:
 		{
 		    detach(lvl_obj, obj);
 		    attach(th->t_pack, obj);
-		    chat(obj->o_pos.y, obj->o_pos.x) =
-			(th->t_room->r_flags & ISGONE) ? PASSAGE : FLOOR;
 		    th->t_dest = find_dest(th);
 		    break;
 		}
-	    if (th->t_type != 'F')
+	    if (th->t_type != MONSTER_VENUS_FLYTRAP)
 		stoprun = TRUE;
 	}
     }
     else
     {
-	if (th->t_type == 'F')
+	if (th->t_type == MONSTER_VENUS_FLYTRAP)
 	    return(0);
     }
     relocate(th, &ch_ret);
@@ -240,14 +236,14 @@ set_oldch(THING *tp, coord *cp)
         return;
 
     sch = tp->t_oldch;
-    tp->t_oldch = CCHAR( mvinch(cp->y,cp->x) );
+    tp->t_oldch = CCHAR( mvwinch(game_screen, cp->y,cp->x) );
     if (!on(player, ISBLIND))
     {
 	    if ((sch == FLOOR || tp->t_oldch == FLOOR) &&
 		(tp->t_room->r_flags & ISDARK))
 		    tp->t_oldch = ' ';
 	    else if (dist_cp(cp, &hero) <= LAMPDIST && see_floor)
-		tp->t_oldch = chat(cp->y, cp->x);
+		tp->t_oldch = ground_symbol_at(cp->y, cp->x);
     }
 }
 
@@ -269,7 +265,7 @@ see_monst(THING *mp)
     if (dist(y, x, hero.y, hero.x) < LAMPDIST)
     {
 	if (y != hero.y && x != hero.x &&
-	    !step_ok(chat(y, hero.x)) && !step_ok(chat(hero.y, x)))
+	    !step_ok(ground_symbol_at(y, hero.x)) && !step_ok(ground_symbol_at(hero.y, x)))
 		return FALSE;
 	return TRUE;
     }
@@ -291,10 +287,10 @@ runto(coord *runner)
      * If we couldn't find him, something is funny
      */
 #ifdef MASTER
-    if ((tp = moat(runner->y, runner->x)) == NULL)
+    if ((tp = monster_at(runner->y, runner->x)) == NULL)
 	msg("couldn't find monster in runto at (%d,%d)", runner->y, runner->x);
 #else
-    tp = moat(runner->y, runner->x);
+    tp = monster_at(runner->y, runner->x);
 #endif
     /*
      * Start the beastie running
@@ -326,8 +322,8 @@ chase(THING *tp, coord *ee)
      * Stalkers are slightly confused all of the time, and bats are
      * quite confused all the time
      */
-    if ((on(*tp, ISHUH) && rnd(5) != 0) || (tp->t_type == 'P' && rnd(5) == 0)
-	|| (tp->t_type == 'B' && rnd(2) == 0))
+    if ((on(*tp, ISHUH) && rnd(5) != 0) || (tp->t_type == MONSTER_PHANTOM && rnd(5) == 0)
+	|| (tp->t_type == MONSTER_BAT && rnd(2) == 0))
     {
 	/*
 	 * get a valid random move
@@ -371,7 +367,7 @@ chase(THING *tp, coord *ee)
 		tryp.y = y;
 		if (!diag_ok(er, &tryp))
 		    continue;
-		ch = winat(y, x);
+		ch = dungeon_symbol_at(y, x);
 		if (step_ok(ch))
 		{
 		    /*
@@ -391,7 +387,7 @@ chase(THING *tp, coord *ee)
 		    /*
 		     * It can also be a Xeroc, which we shouldn't step on
 		     */
-		    if ((obj = moat(y, x)) != NULL && obj->t_type == 'X')
+		    if ((obj = monster_at(y, x)) != NULL && obj->t_type == MONSTER_XEROC)
 			continue;
 		    /*
 		     * If we didn't find any scrolls at this place or it
@@ -425,12 +421,12 @@ struct room *
 roomin(coord *cp)
 {
     register struct room *rp;
-    register char *fp;
+    int flags;
 
 
-    fp = &flat(cp->y, cp->x);
-    if (*fp & F_PASS)
-	return &passages[*fp & F_PNUM];
+    flags = terrain_flags(cp->y, cp->x);
+    if (flags & F_PASS)
+	return &passages[flags & F_PNUM];
 
     for (rp = rooms; rp < &rooms[MAXROOMS]; rp++)
 	if (cp->x <= rp->r_pos.x + rp->r_max.x && rp->r_pos.x <= cp->x
@@ -457,7 +453,7 @@ diag_ok(coord *sp, coord *ep)
 	return FALSE;
     if (ep->x == sp->x || ep->y == sp->y)
 	return TRUE;
-    return (bool)(step_ok(chat(ep->y, sp->x)) && step_ok(chat(sp->y, ep->x)));
+    return (bool)(step_ok(ground_symbol_at(ep->y, sp->x)) && step_ok(ground_symbol_at(sp->y, ep->x)));
 }
 
 /*
@@ -474,9 +470,9 @@ cansee(int y, int x)
 	return FALSE;
     if (dist(y, x, hero.y, hero.x) < LAMPDIST)
     {
-	if (flat(y, x) & F_PASS)
+	if (terrain_flags(y, x) & F_PASS)
 	    if (y != hero.y && x != hero.x &&
-		!step_ok(chat(y, hero.x)) && !step_ok(chat(hero.y, x)))
+		!step_ok(ground_symbol_at(y, hero.x)) && !step_ok(ground_symbol_at(hero.y, x)))
 		    return FALSE;
 	return TRUE;
     }

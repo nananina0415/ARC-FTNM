@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /************************************************************************/
 /* Save State Code                                                      */
@@ -1366,7 +1366,9 @@ rs_read_object(FILE *inf, THING *o)
         return(READSTAT);
 
     rs_read_marker(inf, RSID_OBJECT);
-    rs_read_int(inf, &o->_o._o_type);
+    int kind = 0;
+    rs_read_int(inf, &kind);
+    o->o_type = (item_kind)kind;
     rs_read_coord(inf, &o->_o._o_pos);
     rs_read_int(inf, &o->_o._o_launch);
     rs_read_char(inf, &o->_o._o_packch);
@@ -1627,7 +1629,9 @@ rs_read_thing(FILE *inf, THING *t)
 
     rs_read_coord(inf,&t->_t._t_pos);
     rs_read_boolean(inf,&t->_t._t_turn);
-    rs_read_char(inf,&t->_t._t_type);
+    char kind = 0;
+    rs_read_char(inf, &kind);
+    t->t_type = (actor_kind)kind;
     rs_read_char(inf,&t->_t._t_disguise);
     rs_read_char(inf,&t->_t._t_oldch);
 
@@ -1843,7 +1847,7 @@ rs_read_thing_references(FILE *inf, THING *list, THING *items[], int count)
 }
 
 int
-rs_write_places(FILE *savef, PLACE *places, int count)
+rs_write_places(FILE *savef, int count)
 {
     int i = 0;
 
@@ -1852,27 +1856,42 @@ rs_write_places(FILE *savef, PLACE *places, int count)
 
     for(i = 0; i < count; i++)
     {
-        rs_write_char(savef, places[i].p_ch);
-        rs_write_char(savef, places[i].p_flags);
-        rs_write_thing_reference(savef, mlist, places[i].p_monst);
+        int y = i % MAXLINES, x = i / MAXLINES;
+        terrain_kind terrain = terrain_at(y, x);
+        int flags = terrain_flags(y, x);
+        int stored = terrain == ((flags & F_PASS) ? TERRAIN_PASSAGE : TERRAIN_FLOOR)
+                     ? ground_symbol_at(y, x) : (int)terrain;
+        rs_write_char(savef, stored);
+        rs_write_char(savef, flags);
+        rs_write_thing_reference(savef, mlist, monster_at(y, x));
     }
 
     return(WRITESTAT);
 }
 
 int
-rs_read_places(FILE *inf, PLACE *places, int count)
+rs_read_places(FILE *inf, int count)
 {
     int i = 0;
 
     if (read_error || format_error)
         return(READSTAT);
 
+    clear_terrain();
     for(i = 0; i < count; i++)
     {
-        rs_read_char(inf,&places[i].p_ch);
-        rs_read_char(inf,&places[i].p_flags);
-        rs_read_thing_reference(inf, mlist, &places[i].p_monst);
+        char symbol = TERRAIN_ROCK;
+        rs_read_char(inf, &symbol);
+        char flags = F_REAL;
+        rs_read_char(inf, &flags);
+        set_terrain_flags(i % MAXLINES, i / MAXLINES, flags);
+        /* 구형 저장 파일은 바닥 아이템과 지형을 한 바이트에 기록한다. */
+        const THING *item = find_obj(i % MAXLINES, i / MAXLINES);
+        if (item && item->o_type == (unsigned char)symbol)
+            symbol = flags & F_PASS ? PASSAGE : FLOOR;
+        set_terrain(i % MAXLINES, i / MAXLINES, (terrain_kind)symbol);
+        THING *saved_monster = NULL;
+        rs_read_thing_reference(inf, mlist, &saved_monster);
     }
 
     return(READSTAT);
@@ -1974,7 +1993,7 @@ rs_save_file(FILE *savef)
     rs_write_object_list(savef, lvl_obj);
     rs_write_thing_list(savef, mlist);
 
-    rs_write_places(savef,places,MAXLINES*MAXCOLS);
+    rs_write_places(savef,MAXLINES*MAXCOLS);
 
     rs_write_stats(savef,&max_stats);
     rs_write_rooms(savef, rooms, MAXROOMS);
@@ -2001,7 +2020,7 @@ rs_save_file(FILE *savef)
     rs_write_coord(savef, nh);                          /* 5.4-move.c    */
     rs_write_int(savef, group);                         /* 5.4-weapons.c */
 
-    rs_write_window(savef,stdscr);
+    rs_write_window(savef,game_screen);
 
     return(WRITESTAT);
 }
@@ -2106,7 +2125,7 @@ rs_restore_file(FILE *inf)
     rs_fix_thing(&player);
     rs_fix_thing_list(mlist);
 
-    rs_read_places(inf,places,MAXLINES*MAXCOLS);
+    rs_read_places(inf,MAXLINES*MAXCOLS);
 
     rs_read_stats(inf, &max_stats);
     rs_read_rooms(inf, rooms, MAXROOMS);
@@ -2128,7 +2147,7 @@ rs_restore_file(FILE *inf)
     rs_read_coord(inf, &nh);                            /* 5.4-move.c       */
     rs_read_int(inf,&group);                            /* 5.4-weapons.c    */
 
-    rs_read_window(inf,stdscr);
+    rs_read_window(inf,game_screen);
 
     return(READSTAT);
 }

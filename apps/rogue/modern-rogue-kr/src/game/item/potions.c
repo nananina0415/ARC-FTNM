@@ -12,7 +12,7 @@
 
 #include <curses.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 typedef struct
 {
@@ -260,7 +260,7 @@ invis_on()
     player.t_flags |= CANSEE;
     for (mp = mlist; mp != NULL; mp = next(mp))
 	if (on(*mp, ISINVIS) && see_monst(mp) && !on(player, ISHALU))
-	    mvaddch(mp->t_pos.y, mp->t_pos.x, mp->t_disguise);
+	    mvwaddch(game_screen, mp->t_pos.y, mp->t_pos.x, mp->t_disguise);
 }
 
 /*
@@ -276,24 +276,24 @@ turn_see(bool turn_off)
     add_new = FALSE;
     for (mp = mlist; mp != NULL; mp = next(mp))
     {
-	move(mp->t_pos.y, mp->t_pos.x);
+	wmove(game_screen, mp->t_pos.y, mp->t_pos.x);
 	can_see = see_monst(mp);
 	if (turn_off)
 	{
 	    if (!can_see)
-		addch(mp->t_oldch);
+		waddch(game_screen, mp->t_oldch);
 	}
 	else
 	{
 	    if (!can_see)
-		standout();
+		wstandout(game_screen);
 	    if (!on(player, ISHALU))
-		addch(mp->t_type);
+		waddch(game_screen, mp->t_type);
 	    else
-		addch(rnd(26) + 'A');
+		waddch(game_screen, rnd(26) + 'A');
 	    if (!can_see)
 	    {
-		standend();
+		wstandend(game_screen);
 		add_new++;
 	    }
 	}
@@ -314,8 +314,8 @@ seen_stairs()
 {
     THING	*tp;
 
-    move(stairs.y, stairs.x);
-    if (inch() == STAIRS)			/* it's on the map */
+    wmove(game_screen, stairs.y, stairs.x);
+    if (winch(game_screen) == STAIRS)			/* it's on the map */
 	return TRUE;
     if (ce(hero, stairs))			/* It's under him */
 	return TRUE;
@@ -323,7 +323,7 @@ seen_stairs()
     /*
      * if a monster is on the stairs, this gets hairy
      */
-    if ((tp = moat(stairs.y, stairs.x)) != NULL)
+    if ((tp = monster_at(stairs.y, stairs.x)) != NULL)
     {
 	if (see_monst(tp) && on(*tp, ISRUN))	/* if it's visible and awake */
 	    return TRUE;			/* it must have moved there */

@@ -12,7 +12,7 @@
 
 #include <stdlib.h>
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #ifdef MASTER
 int total = 0;			/* total dynamic memory bytes */

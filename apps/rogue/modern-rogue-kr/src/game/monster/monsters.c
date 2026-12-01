@@ -12,7 +12,7 @@
 
 #include <curses.h>
 #include <string.h>
-#include "rogue.h"
+#include "core/rogue.h"
 #include <ctype.h>
 
 /*
@@ -59,6 +59,13 @@ randmonster(bool wander)
 void
 new_monster(THING *tp, char type, coord *cp)
 {
+    wmove(game_screen, cp->y, cp->x);
+    place_monster(tp, type, cp, CCHAR(winch(game_screen)));
+}
+
+void
+place_monster(THING *tp, char type, coord *cp, char background)
+{
     struct monster *mp;
     int lev_add;
 
@@ -68,11 +75,9 @@ new_monster(THING *tp, char type, coord *cp)
     tp->t_type = type;
     tp->t_disguise = type;
     tp->t_pos = *cp;
-    move(cp->y, cp->x);
-    tp->t_oldch = CCHAR( inch() );
+    tp->t_oldch = background;
     tp->t_room = roomin(cp);
-    moat(cp->y, cp->x) = tp;
-    mp = &monsters[tp->t_type-'A'];
+    mp = &monsters[tp->t_type - MONSTER_AQUATOR];
     tp->t_stats.s_lvl = mp->m_stats.s_lvl + lev_add;
     tp->t_stats.s_maxhp = tp->t_stats.s_hpt = roll(tp->t_stats.s_lvl, 8);
     tp->t_stats.s_arm = mp->m_stats.s_arm - lev_add;
@@ -129,17 +134,17 @@ wanderer()
     new_monster(tp, randmonster(TRUE), &cp);
     if (on(player, SEEMONST))
     {
-	standout();
+	wstandout(game_screen);
 	if (!on(player, ISHALU))
-	    addch(tp->t_type);
+	    waddch(game_screen, tp->t_type);
 	else
-	    addch(rnd(26) + 'A');
-	standend();
+	    waddch(game_screen, rnd(26) + 'A');
+	wstandend(game_screen);
     }
     runto(&tp->t_pos);
 #ifdef MASTER
     if (wizard)
-	msg("started a wandering %s", monsters[tp->t_type-'A'].m_name);
+	msg("started a wandering %s", monsters[tp->t_type - MONSTER_AQUATOR].m_name);
 #endif
 }
 
@@ -155,10 +160,10 @@ wake_monster(int y, int x)
     char ch, *mname;
 
 #ifdef MASTER
-    if ((tp = moat(y, x)) == NULL)
+    if ((tp = monster_at(y, x)) == NULL)
 	msg("can't find monster in wake_monster");
 #else
-    tp = moat(y, x);
+    tp = monster_at(y, x);
     if (tp == NULL) 	 	 
 	endwin(), abort(); 
 #endif
@@ -217,7 +222,7 @@ wake_monster(int y, int x)
 void
 give_pack(THING *tp)
 {
-    if (level >= max_level && rnd(100) < monsters[tp->t_type-'A'].m_carry)
+    if (level >= max_level && rnd(100) < monsters[tp->t_type - MONSTER_AQUATOR].m_carry)
 	attach(tp->t_pack, new_thing());
 }
 

@@ -10,7 +10,7 @@
  */
 
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * wear:

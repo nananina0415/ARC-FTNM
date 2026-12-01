@@ -10,9 +10,18 @@
  * See the file LICENSE.TXT for full copyright and licensing information.
  */
 
+#include <stdint.h>
 #include "extern.h"
 
 #undef lines
+
+uint16_t dungeon_glyph(int y, int x, int symbol);
+extern WINDOW *game_screen;
+void init_game_screen(void);
+void refresh_inventory_overlay(WINDOW *win);
+void set_dungeon_visible(int visible);
+int refresh_dungeon(WINDOW *source);
+int refresh_game_window(WINDOW *win);
 
 #define NOOP(x) (x += 0)
 #define CCHAR(x) ( (char) (x & A_CHARTEXT) )
@@ -54,7 +63,6 @@
 #define until(expr)	while(!(expr))
 #define next(ptr)	(*ptr).l_next
 #define prev(ptr)	(*ptr).l_prev
-#define winat(y,x)	(moat(y,x) != NULL ? moat(y,x)->t_disguise : chat(y,x))
 #define ce(a,b)		((a).x == (b).x && (a).y == (b).y)
 #define hero		player.t_pos
 #define pstats		player.t_stats
@@ -71,10 +79,6 @@
 #define ISRING(h,r)	(cur_ring[h] != NULL && cur_ring[h]->o_which == r)
 #define ISWEARING(r)	(ISRING(LEFT, r) || ISRING(RIGHT, r))
 #define ISMULT(type) 	(type == POTION || type == SCROLL || type == FOOD)
-#define INDEX(y,x)	(&places[((x) << 5) + (y)])
-#define chat(y,x)	(places[((x) << 5) + (y)].p_ch)
-#define flat(y,x)	(places[((x) << 5) + (y)].p_flags)
-#define moat(y,x)	(places[((x) << 5) + (y)].p_monst)
 #define unc(cp)		(cp).y, (cp).x
 #ifdef MASTER
 #define debug		if (wizard) msg
@@ -89,16 +93,41 @@
 #define PLAYER		'@'
 #define TRAP		'^'
 #define STAIRS		'%'
-#define GOLD		'*'
-#define POTION		'!'
-#define SCROLL		'?'
-#define MAGIC		'$'
-#define FOOD		':'
-#define WEAPON		')'
-#define ARMOR		']'
-#define AMULET		','
-#define RING		'='
-#define STICK		'/'
+#define MAGIC '$'
+
+typedef enum {
+    GOLD = '*', POTION = '!', SCROLL = '?', FOOD = ':', WEAPON = ')',
+    ARMOR = ']', AMULET = ',', RING = '=', STICK = '/'
+} item_kind;
+
+typedef enum {
+    ACTOR_PLAYER = PLAYER,
+    MONSTER_AQUATOR = 'A', MONSTER_BAT = 'B', MONSTER_CENTAUR = 'C',
+    MONSTER_DRAGON = 'D', MONSTER_EMU = 'E', MONSTER_VENUS_FLYTRAP = 'F',
+    MONSTER_GRIFFIN = 'G', MONSTER_HOBGOBLIN = 'H', MONSTER_ICE_MONSTER = 'I',
+    MONSTER_JABBERWOCK = 'J', MONSTER_KESTREL = 'K', MONSTER_LEPRECHAUN = 'L',
+    MONSTER_MEDUSA = 'M', MONSTER_NYMPH = 'N', MONSTER_ORC = 'O',
+    MONSTER_PHANTOM = 'P', MONSTER_QUAGGA = 'Q', MONSTER_RATTLESNAKE = 'R',
+    MONSTER_SNAKE = 'S', MONSTER_TROLL = 'T', MONSTER_BLACK_UNICORN = 'U',
+    MONSTER_VAMPIRE = 'V', MONSTER_WRAITH = 'W', MONSTER_XEROC = 'X',
+    MONSTER_YETI = 'Y', MONSTER_ZOMBIE = 'Z'
+} actor_kind;
+
+typedef enum {
+    TERRAIN_ROCK = ' ', TERRAIN_FLOOR = FLOOR, TERRAIN_PASSAGE = PASSAGE,
+    TERRAIN_DOOR = DOOR, TERRAIN_HORIZONTAL = '-', TERRAIN_VERTICAL = '|',
+    TERRAIN_TRAP = TRAP, TERRAIN_STAIRS = STAIRS
+} terrain_kind;
+
+terrain_kind terrain_at(int y, int x);
+void set_terrain(int y, int x, terrain_kind terrain);
+void clear_terrain(void);
+int terrain_flags(int y, int x);
+void set_terrain_flags(int y, int x, int flags);
+void mark_terrain(int y, int x, int flags);
+void unmark_terrain(int y, int x, int flags);
+int ground_symbol_at(int y, int x);
+
 #define CALLABLE	-1
 #define R_OR_S		-2
 
@@ -375,7 +404,7 @@ union thing {
 	union thing *_l_next, *_l_prev;	/* Next pointer in link */
 	coord _t_pos;			/* Position */
 	bool _t_turn;			/* If slowed, is it a turn to move */
-	char _t_type;			/* What it is */
+	actor_kind _t_type;			/* What it is */
 	char _t_disguise;		/* What mimic looks like */
 	char _t_oldch;			/* Character that was where it was */
 	coord *_t_dest;			/* Where it is running to */
@@ -387,7 +416,7 @@ union thing {
     } _t;
     struct {
 	union thing *_l_next, *_l_prev;	/* Next pointer in link */
-	int _o_type;			/* What kind of object it is */
+	item_kind _o_type;			/* What kind of object it is */
 	coord _o_pos;			/* Where it lives on the screen */
 	char *_o_text;			/* What it says if you read it */
 	int  _o_launch;			/* What you need to launch it */
@@ -439,15 +468,6 @@ typedef union thing THING;
 #define o_label		_o._o_label
 
 /*
- * describe a place on the level map
- */
-typedef struct {
-    char p_ch;
-    char p_flags;
-    THING *p_monst;
-} PLACE;
-
-/*
  * Array containing information on all the various types of monsters
  */
 struct monster {
@@ -485,7 +505,6 @@ extern WINDOW	*hw;
 
 extern coord	delta, oldpos, stairs;
 
-extern PLACE	places[];
 
 extern THING	*cur_armor, *cur_ring[], *cur_weapon, *l_last_pick,
 		*last_pick, *lvl_obj, *mlist, player;
@@ -600,7 +619,9 @@ int	move_monst(THING *tp);
 void	move_msg(THING *obj);
 int	msg(char *fmt, ...);
 void	nameit(THING *obj, char *type, char *which, struct obj_info *op, char *(*prfunc)(THING *));
-void	new_level();
+void	new_level(void);
+void    generate_level(void);
+void    place_monster(THING *tp, char type, coord *cp, char background);
 void	new_monster(THING *tp, char type, coord *cp);
 void	numpass(int y, int x);
 void	option();
@@ -717,7 +738,9 @@ int	trip_ch(int y, int x, int ch);
 coord	*find_dest(THING *tp);
 coord	*rndmove(THING *who);
 
-THING	*find_obj(int y, int x);
+THING *monster_at(int y, int x);
+THING *find_obj(int y, int x);
+int dungeon_symbol_at(int y, int x);
 THING	*get_item(char *purpose, int type);
 THING	*leave_pack(THING *obj, bool newobj, bool all);
 THING	*new_item();

@@ -12,7 +12,7 @@
 
 #include <stdlib.h>
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * do_passages:
@@ -175,12 +175,12 @@ conn(int r1, int r2)
 	    {
 		spos.x = rpf->r_pos.x + rnd(rpf->r_max.x - 2) + 1;
 		spos.y = rpf->r_pos.y + rpf->r_max.y - 1;
-	    } while ((rpf->r_flags&ISMAZE) && !(flat(spos.y, spos.x)&F_PASS));
+	    } while ((rpf->r_flags&ISMAZE) && !(terrain_flags(spos.y, spos.x)&F_PASS));
 	if (!(rpt->r_flags & ISGONE))
 	    do
 	    {
 		epos.x = rpt->r_pos.x + rnd(rpt->r_max.x - 2) + 1;
-	    } while ((rpt->r_flags&ISMAZE) && !(flat(epos.y, epos.x)&F_PASS));
+	    } while ((rpt->r_flags&ISMAZE) && !(terrain_flags(epos.y, epos.x)&F_PASS));
 	distance = abs(spos.y - epos.y) - 1;	/* distance to move */
 	turn_delta.y = 0;			/* direction to turn */
 	turn_delta.x = (spos.x < epos.x ? 1 : -1);
@@ -201,12 +201,12 @@ conn(int r1, int r2)
 	    {
 		spos.x = rpf->r_pos.x + rpf->r_max.x - 1;
 		spos.y = rpf->r_pos.y + rnd(rpf->r_max.y - 2) + 1;
-	    } while ((rpf->r_flags&ISMAZE) && !(flat(spos.y, spos.x)&F_PASS));
+	    } while ((rpf->r_flags&ISMAZE) && !(terrain_flags(spos.y, spos.x)&F_PASS));
 	if (!(rpt->r_flags & ISGONE))
 	    do
 	    {
 		epos.y = rpt->r_pos.y + rnd(rpt->r_max.y - 2) + 1;
-	    } while ((rpt->r_flags&ISMAZE) && !(flat(epos.y, epos.x)&F_PASS));
+	    } while ((rpt->r_flags&ISMAZE) && !(terrain_flags(epos.y, epos.x)&F_PASS));
 	distance = abs(spos.x - epos.x) - 1;
 	turn_delta.y = (spos.y < epos.y ? 1 : -1);
 	turn_delta.x = 0;
@@ -273,14 +273,12 @@ conn(int r1, int r2)
 void
 putpass(coord *cp)
 {
-    PLACE *pp;
 
-    pp = INDEX(cp->y, cp->x);
-    pp->p_flags |= F_PASS;
+    mark_terrain(cp->y, cp->x, F_PASS);
     if (rnd(10) + 1 < level && rnd(40) == 0)
-	pp->p_flags &= ~F_REAL;
+	unmark_terrain(cp->y, cp->x, F_REAL);
     else
-	pp->p_ch = PASSAGE;
+	set_terrain(cp->y, cp->x, TERRAIN_PASSAGE);
 }
 
 /*
@@ -292,24 +290,22 @@ putpass(coord *cp)
 void
 door(struct room *rm, coord *cp)
 {
-    PLACE *pp;
 
     rm->r_exit[rm->r_nexits++] = *cp;
 
     if (rm->r_flags & ISMAZE)
 	return;
 
-    pp = INDEX(cp->y, cp->x);
     if (rnd(10) + 1 < level && rnd(5) == 0)
     {
 	if (cp->y == rm->r_pos.y || cp->y == rm->r_pos.y + rm->r_max.y - 1)
-		pp->p_ch = '-';
+		set_terrain(cp->y, cp->x, TERRAIN_HORIZONTAL);
 	else
-		pp->p_ch = '|';
-	pp->p_flags &= ~F_REAL;
+		set_terrain(cp->y, cp->x, TERRAIN_VERTICAL);
+	unmark_terrain(cp->y, cp->x, F_REAL);
     }
     else
-	pp->p_ch = DOOR;
+	set_terrain(cp->y, cp->x, TERRAIN_DOOR);
 }
 
 #ifdef MASTER
@@ -321,31 +317,29 @@ door(struct room *rm, coord *cp)
 void
 add_pass()
 {
-    PLACE *pp;
     int y, x;
     char ch;
 
     for (y = 1; y < NUMLINES - 1; y++)
 	for (x = 0; x < NUMCOLS; x++)
 	{
-	    pp = INDEX(y, x);
-	    if ((pp->p_flags & F_PASS) || pp->p_ch == DOOR ||
-		(!(pp->p_flags&F_REAL) && (pp->p_ch == '|' || pp->p_ch == '-')))
+	    if ((terrain_flags(y, x) & F_PASS) || ground_symbol_at(y, x) == DOOR ||
+		(!(terrain_flags(y, x)&F_REAL) && (ground_symbol_at(y, x) == '|' || ground_symbol_at(y, x) == '-')))
 	    {
-		ch = pp->p_ch;
-		if (pp->p_flags & F_PASS)
+		ch = ground_symbol_at(y, x);
+		if (terrain_flags(y, x) & F_PASS)
 		    ch = PASSAGE;
-		pp->p_flags |= F_SEEN;
-		move(y, x);
-		if (pp->p_monst != NULL)
-		    pp->p_monst->t_oldch = pp->p_ch;
-		else if (pp->p_flags & F_REAL)
-		    addch(ch);
+		mark_terrain(y, x, F_SEEN);
+		wmove(game_screen, y, x);
+		if (monster_at(y, x) != NULL)
+		    monster_at(y, x)->t_oldch = ground_symbol_at(y, x);
+		else if (terrain_flags(y, x) & F_REAL)
+		    waddch(game_screen, ch);
 		else
 		{
-		    standout();
-		    addch((pp->p_flags & F_PASS) ? PASSAGE : DOOR);
-		    standend();
+		    wstandout(game_screen);
+		    waddch(game_screen, (terrain_flags(y, x) & F_PASS) ? PASSAGE : DOOR);
+		    wstandend(game_screen);
 		}
 	    }
 	}
@@ -386,14 +380,14 @@ passnum()
 void
 numpass(int y, int x)
 {
-    char *fp;
+    int flags;
     struct room *rp;
     char ch;
 
     if (x >= NUMCOLS || x < 0 || y >= NUMLINES || y <= 0)
 	return;
-    fp = &flat(y, x);
-    if (*fp & F_PNUM)
+    flags = terrain_flags(y, x);
+    if (flags & F_PNUM)
 	return;
     if (newpnum)
     {
@@ -404,16 +398,16 @@ numpass(int y, int x)
      * check to see if it is a door or secret door, i.e., a new exit,
      * or a numerable type of place
      */
-    if ((ch = chat(y, x)) == DOOR ||
-	(!(*fp & F_REAL) && (ch == '|' || ch == '-')))
+    if ((ch = ground_symbol_at(y, x)) == DOOR ||
+	(!(flags & F_REAL) && (ch == '|' || ch == '-')))
     {
 	rp = &passages[pnum];
 	rp->r_exit[rp->r_nexits].y = y;
 	rp->r_exit[rp->r_nexits++].x = x;
     }
-    else if (!(*fp & F_PASS))
+    else if (!(flags & F_PASS))
 	return;
-    *fp |= pnum;
+    mark_terrain(y, x, pnum);
     /*
      * recurse on the surrounding places
      */

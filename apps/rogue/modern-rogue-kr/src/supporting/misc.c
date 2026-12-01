@@ -14,7 +14,7 @@
 #include <curses.h>
 #include <string.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * look:
@@ -29,11 +29,10 @@ look(bool wakeup)
     int x, y;
     int ch;
     THING *tp;
-    PLACE *pp;
     struct room *rp;
     int ey, ex;
     int passcount;
-    char pfl, *fp, pch;
+    char pfl, flags, pch;
     int sy, sx, sumhero = 0, diffhero = 0;
 # ifdef DEBUG
     static bool done = FALSE;
@@ -59,9 +58,8 @@ look(bool wakeup)
 	sumhero = hero.y + hero.x;
 	diffhero = hero.y - hero.x;
     }
-    pp = INDEX(hero.y, hero.x);
-    pch = pp->p_ch;
-    pfl = pp->p_flags;
+    pch = ground_symbol_at(hero.y, hero.x);
+    pfl = terrain_flags(hero.y, hero.x);
 
     for (y = sy; y <= ey; y++)
 	if (y > 0 && y < NUMLINES - 1) for (x = sx; x <= ex; x++)
@@ -74,23 +72,22 @@ look(bool wakeup)
 		    continue;
 	    }
 
-	    pp = INDEX(y, x);
-	    ch = pp->p_ch;
+	    ch = ground_symbol_at(y, x);
 	    if (ch == ' ')		/* nothing need be done with a ' ' */
 		    continue;
-	    fp = &pp->p_flags;
+	    flags = terrain_flags(y, x);
 	    if (pch != DOOR && ch != DOOR)
-		if ((pfl & F_PASS) != (*fp & F_PASS))
+		if ((pfl & F_PASS) != (flags & F_PASS))
 		    continue;
-	    if (((*fp & F_PASS) || ch == DOOR) && 
+	    if (((flags & F_PASS) || ch == DOOR) &&
 		 ((pfl & F_PASS) || pch == DOOR))
 	    {
 		if (hero.x != x && hero.y != y &&
-		    !step_ok(chat(y, hero.x)) && !step_ok(chat(hero.y, x)))
+		    !step_ok(ground_symbol_at(y, hero.x)) && !step_ok(ground_symbol_at(hero.y, x)))
 			continue;
 	    }
 
-	    if ((tp = pp->p_monst) == NULL)
+	    if ((tp = monster_at(y, x)) == NULL)
 		ch = trip_ch(y, x, ch);
 	    else
 		if (on(player, SEEMONST) && on(*tp, ISINVIS))
@@ -114,13 +111,13 @@ look(bool wakeup)
 	    if (on(player, ISBLIND) && (y != hero.y || x != hero.x))
 		continue;
 
-	    move(y, x);
+	    wmove(game_screen, y, x);
 
 	    if ((proom->r_flags & ISDARK) && !see_floor && ch == FLOOR)
 		ch = ' ';
 
-	    if (tp != NULL || ch != CCHAR( inch() ))
-		addch(ch);
+	    if (tp != NULL || ch != CCHAR( winch(game_screen) ))
+		waddch(game_screen, ch);
 
 	    if (door_stop && !firstmove && running)
 	    {
@@ -175,7 +172,7 @@ look(bool wakeup)
     if (door_stop && !firstmove && passcount > 1)
 	running = FALSE;
     if (!running || !jump)
-	mvaddch(hero.y, hero.x, PLAYER);
+	mvwaddch(game_screen, hero.y, hero.x, PLAYER);
 # ifdef DEBUG
     done = FALSE;
 # endif /* DEBUG */
@@ -230,9 +227,9 @@ erase_lamp(coord *pos, struct room *rp)
 	{
 	    if (y == hero.y && x == hero.x)
 		continue;
-	    move(y, x);
-	    if (inch() == FLOOR)
-		addch(' ');
+	    wmove(game_screen, y, x);
+	    if (winch(game_screen) == FLOOR)
+		waddch(game_screen, ' ');
 	}
 }
 
@@ -247,30 +244,6 @@ show_floor()
 	return see_floor;
     else
 	return TRUE;
-}
-
-/*
- * find_obj:
- *	Find the unclaimed object at y, x
- */
-THING *
-find_obj(int y, int x)
-{
-    THING *obj;
-
-    for (obj = lvl_obj; obj != NULL; obj = next(obj))
-    {
-	if (obj->o_pos.y == y && obj->o_pos.x == x)
-		return obj;
-    }
-#ifdef MASTER
-    sprintf(prbuf, "Non-object %d,%d", y, x);
-    msg(prbuf);
-    return NULL;
-#else
-    /* NOTREACHED */
-    return NULL;
-#endif
 }
 
 /*
@@ -556,7 +529,7 @@ call_it(struct obj_info *info)
     else if (!info->oi_guess)
     {
 	msg(terse ? "call it: " : "what do you want to call it? ");
-	if (get_str(prbuf, stdscr) == NORM)
+	if (get_str(prbuf, game_screen) == NORM)
 	{
 	    if (info->oi_guess != NULL)
 		free(info->oi_guess);

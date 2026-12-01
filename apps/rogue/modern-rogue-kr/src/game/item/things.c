@@ -14,7 +14,7 @@
 #include <curses.h>
 #include <string.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * inv_name:
@@ -144,7 +144,7 @@ drop()
     char ch;
     THING *obj;
 
-    ch = chat(hero.y, hero.x);
+    ch = ground_symbol_at(hero.y, hero.x);
     if (ch != FLOOR && ch != PASSAGE)
     {
 	after = FALSE;
@@ -160,8 +160,7 @@ drop()
      * Link it into the level object list
      */
     attach(lvl_obj, obj);
-    chat(hero.y, hero.x) = (char) obj->o_type;
-    flat(hero.y, hero.x) |= F_DROPPED;
+    mark_terrain(hero.y, hero.x, F_DROPPED);
     obj->o_pos = hero;
     if (obj->o_type == AMULET)
 	amulet = FALSE;
@@ -472,7 +471,7 @@ set_order(int *order, int numthings)
 char
 add_line(char *fmt, char *arg)
 {
-    WINDOW *tw, *sw;
+    WINDOW *tw;
     int x, y;
     char *prompt = "--Press space to continue--";
     static int maxlen = -1;
@@ -494,53 +493,33 @@ add_line(char *fmt, char *arg)
     {
 	if (maxlen < 0)
 	    maxlen = (int) strlen(prompt);
-	if (line_cnt >= LINES - 1 || fmt == NULL)
+	if (line_cnt >= NUMLINES - 1 || fmt == NULL)
 	{
 	    if (inv_type == INV_OVER && fmt == NULL && !newpage)
 	    {
 		msg("");
-		refresh();
-		tw = newwin(line_cnt + 1, maxlen + 2, 0, COLS - maxlen - 3);
-		sw = subwin(tw, line_cnt + 1, maxlen + 1, 0, COLS - maxlen - 2);
-                for (y = 0; y <= line_cnt; y++) 
-                { 
-                    wmove(sw, y, 0); 
-                    for (x = 0; x <= maxlen; x++) 
-                        waddch(sw, mvwinch(hw, y, x)); 
-                } 
-		wmove(tw, line_cnt, 1);
-		waddstr(tw, prompt);
-		/*
-		 * if there are lines below, use 'em
-		 */
-		if (LINES > NUMLINES)
-		{
-		    if (NUMLINES + line_cnt > LINES)
-			mvwin(tw, LINES - (line_cnt + 1), COLS - maxlen - 3);
-		    else
-			mvwin(tw, NUMLINES, 0);
-		}
-		touchwin(tw);
-		wrefresh(tw);
+		refresh_game_window(game_screen);
+		int width = maxlen + 2 < NUMCOLS ? maxlen + 2 : NUMCOLS;
+		tw = newpad(line_cnt + 1, width);
+		if (!tw)
+		    fatal("Cannot allocate inventory display");
+		copywin(hw, tw, 0, 0, 0, 1, line_cnt, width - 1, FALSE);
+		mvwaddstr(tw, line_cnt, 1, prompt);
+		refresh_inventory_overlay(tw);
 		wait_for(' ');
-                if (md_hasclreol())
-		{
-		    werase(tw);
-		    leaveok(tw, TRUE);
-		    wrefresh(tw);
-		}
 		delwin(tw);
-		touchwin(stdscr);
+		refresh_game_window(game_screen);
+		touchwin(game_screen);
 	    }
 	    else
 	    {
-		wmove(hw, LINES - 1, 0);
+		wmove(hw, NUMLINES - 1, 0);
 		waddstr(hw, prompt);
-		wrefresh(hw);
+		refresh_game_window(hw);
 		wait_for(' ');
 		clearok(curscr, TRUE);
 		wclear(hw);
-		touchwin(stdscr);
+		touchwin(game_screen);
 	    }
 	    newpage = TRUE;
 	    line_cnt = 0;

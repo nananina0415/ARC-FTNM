@@ -12,7 +12,7 @@
 
 #include <curses.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * used to hold the new hero position
@@ -86,14 +86,15 @@ over:
     }
     if (running && ce(hero, nh))
 	after = running = FALSE;
-    fl = flat(nh.y, nh.x);
-    ch = winat(nh.y, nh.x);
+    fl = terrain_flags(nh.y, nh.x);
+    ch = dungeon_symbol_at(nh.y, nh.x);
     if (!(fl & F_REAL) && ch == FLOOR)
     {
 	if (!on(player, ISLEVIT))
 	{
-	    chat(nh.y, nh.x) = ch = TRAP;
-	    flat(nh.y, nh.x) |= F_REAL;
+	    set_terrain(nh.y, nh.x, TERRAIN_TRAP);
+	    ch = TRAP;
+	    mark_terrain(nh.y, nh.x, F_REAL);
 	}
     }
     else if (on(player, ISHELD) && ch != 'F')
@@ -159,7 +160,7 @@ hit_bound:
 	    break;
 	case DOOR:
 	    running = FALSE;
-	    if (flat(hero.y, hero.x) & F_PASS)
+	    if (terrain_flags(hero.y, hero.x) & F_PASS)
 		enter_room(&nh);
 	    goto move_stuff;
 	case TRAP:
@@ -185,15 +186,15 @@ hit_bound:
 	    /* FALLTHROUGH */
 	default:
 	    running = FALSE;
-	    if (isupper(ch) || moat(nh.y, nh.x))
+	    if (isupper(ch) || monster_at(nh.y, nh.x))
 		fight(&nh, cur_weapon, FALSE);
 	    else
 	    {
 		if (ch != STAIRS)
 		    take = ch;
 move_stuff:
-		mvaddch(hero.y, hero.x, floor_at());
-		if ((fl & F_PASS) && chat(oldpos.y, oldpos.x) == DOOR)
+		mvwaddch(game_screen, hero.y, hero.x, floor_at());
+		if ((fl & F_PASS) && ground_symbol_at(oldpos.y, oldpos.x) == DOOR)
 		    leave_room(&nh);
 		hero = nh;
 	    }
@@ -207,11 +208,9 @@ move_stuff:
 bool
 turn_ok(int y, int x)
 {
-    PLACE *pp;
 
-    pp = INDEX(y, x);
-    return (pp->p_ch == DOOR
-	|| (pp->p_flags & (F_REAL|F_PASS)) == (F_REAL|F_PASS));
+    return (terrain_at(y, x) == TERRAIN_DOOR
+	|| (terrain_flags(y, x) & (F_REAL|F_PASS)) == (F_REAL|F_PASS));
 }
 
 /*
@@ -222,18 +221,16 @@ turn_ok(int y, int x)
 void
 turnref()
 {
-    PLACE *pp;
 
-    pp = INDEX(hero.y, hero.x);
-    if (!(pp->p_flags & F_SEEN))
+    if (!(terrain_flags(hero.y, hero.x) & F_SEEN))
     {
 	if (jump)
 	{
-	    leaveok(stdscr, TRUE);
-	    refresh();
-	    leaveok(stdscr, FALSE);
+	    leaveok(game_screen, TRUE);
+	    refresh_game_window(game_screen);
+	    leaveok(game_screen, FALSE);
 	}
-	pp->p_flags |= F_SEEN;
+	mark_terrain(hero.y, hero.x, F_SEEN);
     }
 }
 
@@ -251,7 +248,7 @@ door_open(struct room *rp)
     if (!(rp->r_flags & ISGONE))
 	for (y = rp->r_pos.y; y < rp->r_pos.y + rp->r_max.y; y++)
 	    for (x = rp->r_pos.x; x < rp->r_pos.x + rp->r_max.x; x++)
-		if (isupper(winat(y, x)))
+		if (isupper(dungeon_symbol_at(y, x)))
 		    wake_monster(y, x);
 }
 
@@ -262,7 +259,6 @@ door_open(struct room *rp)
 char
 be_trapped(coord *tc)
 {
-    PLACE *pp;
     THING *arrow;
     char tr;
 
@@ -270,10 +266,9 @@ be_trapped(coord *tc)
 	return T_RUST;	/* anything that's not a door or teleport */
     running = FALSE;
     count = FALSE;
-    pp = INDEX(tc->y, tc->x);
-    pp->p_ch = TRAP;
-    tr = pp->p_flags & F_TMASK;
-    pp->p_flags |= F_SEEN;
+    set_terrain(tc->y, tc->x, TERRAIN_TRAP);
+    tr = terrain_flags(tc->y, tc->x) & F_TMASK;
+    mark_terrain(tc->y, tc->x, F_SEEN);
     switch (tr)
     {
 	case T_DOOR:
@@ -329,7 +324,7 @@ be_trapped(coord *tc)
 	     * down for us, so we have to do it ourself
 	     */
 	    teleport();
-	    mvaddch(tc->y, tc->x, TRAP);
+	    mvwaddch(game_screen, tc->y, tc->x, TRAP);
 	when T_DART:
 	    if (!swing(pstats.s_lvl+1, pstats.s_arm, 1))
 		msg("a small dart whizzes by your ear and vanishes");
@@ -377,7 +372,7 @@ rndmove(THING *who)
 	goto bad;
     else
     {
-	ch = winat(y, x);
+	ch = dungeon_symbol_at(y, x);
 	if (!step_ok(ch))
 	    goto bad;
 	if (ch == SCROLL)

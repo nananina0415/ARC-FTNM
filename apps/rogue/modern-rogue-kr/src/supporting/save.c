@@ -17,8 +17,8 @@
 #include <signal.h>
 #include <string.h>
 #include <curses.h>
-#include "rogue.h"
-#include "score.h"
+#include "core/rogue.h"
+#include "core/score.h"
 
 typedef struct stat STAT;
 
@@ -62,8 +62,8 @@ over:
 	}
 	if (c == 'y' || c == 'Y')
 	{
-	    addstr("Yes\n");
-	    refresh();
+	    waddstr(game_screen, "Yes\n");
+	    refresh_game_window(game_screen);
 	    strcpy(buf, file_name);
 	    goto gotfile;
 	}
@@ -74,7 +74,7 @@ over:
 	mpos = 0;
 	msg("file name: ");
 	buf[0] = '\0';
-	if (get_str(buf, stdscr) == QUIT)
+	if (get_str(buf, game_screen) == QUIT)
 	{
 quit_it:
 	    msg("");
@@ -100,7 +100,8 @@ gotfile:
 		else
 		    msg("Please answer Y or N");
 	    }
-	    msg("file name: %s", buf);
+	    set_dungeon_visible(TRUE);
+    msg("file name: %s", buf);
 	    md_unlink(file_name);
 	}
 	strcpy(file_name, buf);
@@ -140,13 +141,13 @@ void
 save_file(FILE *savef)
 {
     char buf[80];
-    mvcur(0, COLS - 1, LINES - 1, 0); 
+    mvcur(0, NUMCOLS - 1, NUMLINES - 1, 0);
     putchar('\n');
     endwin();
     resetltchars();
     md_chmod(file_name, 0400);
     encwrite(version, strlen(version)+1, savef);
-    sprintf(buf,"%d x %d\n", LINES, COLS);
+    sprintf(buf,"%d x %d\n", NUMLINES, NUMCOLS);
     encwrite(buf,80,savef);
     rs_save_file(savef);
     fflush(savef);
@@ -164,10 +165,11 @@ restore(char *file, char **envp)
 {
     FILE *inf;
     int syml;
+#ifndef _WIN32
     extern char **environ;
+#endif
     auto char buf[MAXSTR];
     auto STAT sbuf2;
-    int lines, cols;
 
     if (strcmp(file, "-r") == 0)
 	file = file_name;
@@ -190,30 +192,17 @@ restore(char *file, char **envp)
 	return FALSE;
     }
     encread(buf,80,inf);
-    sscanf(buf,"%d x %d\n", &lines, &cols);
 
-    initscr();                          /* Start up cursor package */
-    keypad(stdscr, 1);
-
-    if (lines > LINES)
-    {
-        endwin();
-        printf("Sorry, original game was played on a screen with %d lines.\n",lines);
-        printf("Current screen only has %d lines. Unable to restore game\n",LINES);
-        return(FALSE);
-    }
-    if (cols > COLS)
-    {
-        endwin();
-        printf("Sorry, original game was played on a screen with %d columns.\n",cols);
-        printf("Current screen only has %d columns. Unable to restore game\n",COLS);
-        return(FALSE);
-    }
-
-    hw = newwin(LINES, COLS, 0, 0);
+    initscr();
+    init_game_screen();
     setup();
 
-    rs_restore_file(inf);
+    if (rs_restore_file(inf) != 0)
+    {
+        endwin();
+        printf("Could not read saved dungeon.\n");
+        return FALSE;
+    }
     /*
      * we do not close the file so that we will have a hold of the
      * inode for as long as possible
@@ -229,11 +218,7 @@ restore(char *file, char **envp)
 	return FALSE;
     }
     mpos = 0;
-/*    printw(0, 0, "%s: %s", file, ctime(&sbuf2.st_mtime)); */
-/*
-    printw("%s: %s", file, ctime(&sbuf2.st_mtime));
-*/
-    clearok(stdscr,TRUE);
+    clearok(game_screen,TRUE);
     /*
      * defeat multiple restarting from the same place
      */
@@ -260,6 +245,7 @@ restore(char *file, char **envp)
     strcpy(file_name, file);
     clearok(curscr, TRUE);
     srand(md_getpid());
+    set_dungeon_visible(TRUE);
     msg("file name: %s", file);
     playit();
     /*NOTREACHED*/

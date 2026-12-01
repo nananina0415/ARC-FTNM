@@ -1,6 +1,6 @@
 # Rogue: Exploring the Dungeons of Doom
 
-[![License](https://img.shields.io/badge/license-BSD-blue.svg)](LICENSE.TXT)
+[![License](https://img.shields.io/badge/license-BSD-blue.svg)](../LICENSE.TXT)
 
 **Rogue** is the original graphical dungeon-crawling adventure game that spawned an entire genre. This is version 5.4.4, a classic roguelike where you explore procedurally generated dungeons, fight monsters, collect treasure, and attempt to retrieve the Amulet of Yendor.
 
@@ -173,10 +173,10 @@ make -f Makefile.std
 **Option 2: Direct compilation**
 ```bash
 # Compile directly (may need additional defines)
-gcc -O2 -o rogue *.c -lcurses
+gcc -O2 -o rogue -Isrc -I. src/core/*.c src/game/*/*.c src/platform/*.c src/supporting/*.c -lcurses
 
 # Or with more defines (see Makefile.std for full list):
-gcc -O2 -DALLSCORES -DSCOREFILE=\"rogue.scr\" -DLOCKFILE=\"rogue.lck\" -o rogue *.c -lcurses
+gcc -O2 -DALLSCORES -DSCOREFILE=\"rogue.scr\" -DLOCKFILE=\"rogue.lck\" -o rogue -Isrc -I. src/core/*.c src/game/*/*.c src/platform/*.c src/supporting/*.c -lcurses
 ```
 
 **Note**:
@@ -194,7 +194,7 @@ gcc -O2 -DALLSCORES -DSCOREFILE=\"rogue.scr\" -DLOCKFILE=\"rogue.lck\" -o rogue 
    - Build PDCurses library following its instructions
 
 2. **Configure Visual Studio project**:
-   - Open `rogue54.sln` in Visual Studio
+   - Open `rogue54.vcproj` in Visual Studio
    - Update include/library paths in project settings to point to your PDCurses installation
    - Ensure PDCurses library is linked (check project properties → Linker → Input)
 
@@ -269,70 +269,74 @@ export SEED=12345
 ### Core Files
 
 ```
-rogue.h              # Main header with data structures and defines
-extern.h             # External declarations and platform defines
-main.c               # Entry point, initialization, main game loop
-command.c            # Command processing and input handling
+src/core/rogue.h                       # Main header with data structures and defines
+src/core/extern.h                      # External declarations and platform defines
+src/core/main.c                        # Entry point, initialization, main game loop
+src/core/command.c                     # Command processing and input handling
+src/core/vers.c                        # Version information
+src/core/wizard.c                      # Wizard commands
+src/core/score.h                       # Score file layout
 ```
 
 ### Game Systems
 
-**Note**: All source files are in the root directory. The structure below is logical grouping, not actual directory structure.
-
 **Combat System**:
 ```
-fight.c          # Combat mechanics
-weapons.c        # Weapon types and properties
-armor.c          # Armor types and properties
+src/game/combat/fight.c                # Combat mechanics
+src/game/combat/weapons.c              # Weapon types and properties
+src/game/combat/armor.c                # Armor types and properties
 ```
 
 **Monster System**:
 ```
-monsters.c       # Monster definitions and stats
-chase.c          # Monster AI and pathfinding
+src/game/monster/monsters.c            # Monster definitions and stats
+src/game/monster/chase.c               # Monster AI and pathfinding
 ```
 
 **Item System**:
 ```
-potions.c        # Potion types and effects
-scrolls.c        # Scroll types and effects
-rings.c          # Ring types and effects
-sticks.c         # Wand/staff types and effects
-things.c         # General item handling
+src/game/item/potions.c                # Potion types and effects
+src/game/item/scrolls.c                # Scroll types and effects
+src/game/item/rings.c                  # Ring types and effects
+src/game/item/sticks.c                 # Wand/staff types and effects
+src/game/item/things.c                 # General item handling
 ```
 
 **Dungeon Generation**:
 ```
-rooms.c          # Room generation
-passages.c       # Corridor generation
-new_level.c      # Level creation and initialization
+src/game/dungeon/rooms.c               # Room generation
+src/game/dungeon/passages.c            # Corridor generation
+src/game/dungeon/new_level.c           # Level creation and initialization
 ```
 
 **User Interface**:
 ```
-io.c             # Input/output handling
-list.c           # Inventory and object lists
-rip.c            # Death screen
+src/game/ui/io.c                       # Input/output handling
+src/game/ui/list.c                     # Inventory and object lists
+src/game/ui/rip.c                      # Death screen
+src/game/ui/options.c                  # Game options
 ```
 
 ### Supporting Systems
 
 ```
-daemon.c             # Background processes (monster movement, hunger, etc.)
-daemons.c            # Daemon management
-move.c               # Player and monster movement
-pack.c               # Inventory management
-save.c               # Save/load game state
-state.c              # Game state management
-init.c               # Initialization routines
-extern.c             # Global variable definitions
+src/supporting/daemon.c                # Background processes (monster movement, hunger, etc.)
+src/supporting/daemons.c               # Daemon management
+src/supporting/move.c                  # Player and monster movement
+src/supporting/pack.c                  # Inventory management
+src/supporting/save.c                  # Save/load game state
+src/supporting/state.c                 # Game state management
+src/supporting/init.c                  # Initialization routines
+src/supporting/extern.c                # Global variable definitions
+src/supporting/misc.c                  # Shared game routines
 ```
 
 ### Platform Abstraction
 
 ```
-mach_dep.c           # Machine-dependent code detection
-mdport.c             # Platform abstraction layer
+src/platform/mach_dep.c                # Machine-dependent code detection
+src/platform/mdport.c                  # Platform abstraction layer
+src/platform/xcrypt.c                  # Crypt implementation
 ```
 
 ### Build System
@@ -667,7 +671,7 @@ sudo chmod 664 rogue.scr
 
 - **In-game help**: Press `?` during gameplay
 - **Man page**: `man rogue` (after installation)
-- **Game guide**: See `rogue.doc` (generated from `rogue.me.in`)
+- **Game guide**: See `rogue.doc` (generated from `docs/manual/rogue.me.in`)
 
 ### External Resources
 
@@ -685,7 +689,7 @@ sudo chmod 664 rogue.scr
 
 ## License
 
-This project is licensed under a BSD-style license. See [LICENSE.TXT](LICENSE.TXT) for details.
+This project is licensed under a BSD-style license. See [LICENSE.TXT](../LICENSE.TXT) for details.
 
 **Copyright (C) 1980-1983, 1985, 1999 Michael Toy, Ken Arnold and Glenn Wichman**
 

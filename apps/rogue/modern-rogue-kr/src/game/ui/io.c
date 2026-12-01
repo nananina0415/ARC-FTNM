@@ -8,7 +8,7 @@
 #include <curses.h>
 #include <ctype.h>
 #include <string.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * msg:
@@ -30,8 +30,8 @@ msg(char *fmt, ...)
      */
     if (*fmt == '\0')
     {
-	move(0, 0);
-	clrtoeol();
+	wmove(game_screen, 0, 0);
+	wclrtoeol(game_screen);
 	mpos = 0;
 	return ~ESCAPE;
     }
@@ -74,8 +74,8 @@ endmsg()
     if (mpos)
     {
 	look(FALSE);
-	mvaddstr(0, mpos, "--More--");
-	refresh();
+	mvwaddstr(game_screen, 0, mpos, "--More--");
+	refresh_game_window(game_screen);
 	if (!msg_esc)
 	    wait_for(' ');
 	else
@@ -97,12 +97,12 @@ endmsg()
      */
     if (islower(msgbuf[0]) && !lower_msg && msgbuf[1] != ')')
 	msgbuf[0] = (char) toupper(msgbuf[0]);
-    mvaddstr(0, 0, msgbuf);
-    clrtoeol();
+    mvwaddstr(game_screen, 0, 0, msgbuf);
+    wclrtoeol(game_screen);
     mpos = newpos;
     newpos = 0;
     msgbuf[0] = '\0';
-    refresh();
+    refresh_game_window(game_screen);
     return ~ESCAPE;
 }
 
@@ -152,7 +152,7 @@ readchar()
 {
     char ch;
 
-    ch = (char) md_readchar();
+    ch = (char) dungeon_input();
 
     if (ch == 3)
     {
@@ -198,7 +198,7 @@ status()
 
     s_arm = temp;
 
-    getyx(stdscr, oy, ox);
+    getyx(game_screen, oy, ox);
     if (s_hp != max_hp)
     {
 	temp = max_hp;
@@ -219,7 +219,7 @@ status()
 
     if (stat_msg)
     {
-	move(0, 0);
+	wmove(game_screen, 0, 0);
         msg("Level: %d  Gold: %-5d  Hp: %*d(%*d)  Str: %2d(%d)  Arm: %-2d  Exp: %d/%ld  %s",
 	    level, purse, hpwidth, pstats.s_hpt, hpwidth, max_hp, pstats.s_str,
 	    max_stats.s_str, 10 - s_arm, pstats.s_lvl, pstats.s_exp,
@@ -227,16 +227,16 @@ status()
     }
     else
     {
-	move(STATLINE, 0);
+	wmove(game_screen, STATLINE, 0);
                 
-        printw("Level: %d  Gold: %-5d  Hp: %*d(%*d)  Str: %2d(%d)  Arm: %-2d  Exp: %d/%d  %s",
+        wprintw(game_screen, "Level: %d  Gold: %-5d  Hp: %*d(%*d)  Str: %2d(%d)  Arm: %-2d  Exp: %d/%d  %s",
 	    level, purse, hpwidth, pstats.s_hpt, hpwidth, max_hp, pstats.s_str,
 	    max_stats.s_str, 10 - s_arm, pstats.s_lvl, pstats.s_exp,
 	    state_name[hungry_state]);
     }
 
-    clrtoeol();
-    move(oy, ox);
+    wclrtoeol(game_screen);
+    wmove(game_screen, oy, ox);
 }
 
 /*
@@ -270,8 +270,8 @@ show_win(char *message)
     waddstr(win, message);
     touchwin(win);
     wmove(win, hero.y, hero.x);
-    wrefresh(win);
+    refresh_dungeon(win);
     wait_for(' ');
     clearok(curscr, TRUE);
-    touchwin(stdscr);
+    touchwin(game_screen);
 }

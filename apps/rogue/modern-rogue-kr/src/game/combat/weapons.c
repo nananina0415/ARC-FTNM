@@ -13,7 +13,7 @@
 #include <curses.h>
 #include <string.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #define NO_WEAPON -1
 
@@ -59,7 +59,7 @@ missile(int ydelta, int xdelta)
      * AHA! Here it has hit something.  If it is a wall or a door,
      * or if it misses (combat) the monster, put it on the floor
      */
-    if (moat(obj->o_pos.y, obj->o_pos.x) == NULL ||
+    if (monster_at(obj->o_pos.y, obj->o_pos.x) == NULL ||
 	!hit_monster(unc(obj->o_pos), obj))
 	    fall(obj, TRUE);
 }
@@ -86,17 +86,17 @@ do_motion(THING *obj, int ydelta, int xdelta)
 	 */
 	if (!ce(obj->o_pos, hero) && cansee(unc(obj->o_pos)) && !terse)
 	{
-	    ch = chat(obj->o_pos.y, obj->o_pos.x);
+	    ch = ground_symbol_at(obj->o_pos.y, obj->o_pos.x);
 	    if (ch == FLOOR && !show_floor())
 		ch = ' ';
-	    mvaddch(obj->o_pos.y, obj->o_pos.x, ch);
+	    mvwaddch(game_screen, obj->o_pos.y, obj->o_pos.x, ch);
 	}
 	/*
 	 * Get the new position
 	 */
 	obj->o_pos.y += ydelta;
 	obj->o_pos.x += xdelta;
-	if (step_ok(ch = winat(obj->o_pos.y, obj->o_pos.x)) && ch != DOOR)
+	if (step_ok(ch = dungeon_symbol_at(obj->o_pos.y, obj->o_pos.x)) && ch != DOOR)
 	{
 	    /*
 	     * It hasn't hit anything yet, so display it
@@ -104,8 +104,8 @@ do_motion(THING *obj, int ydelta, int xdelta)
 	     */
 	    if (cansee(unc(obj->o_pos)) && !terse)
 	    {
-		mvaddch(obj->o_pos.y, obj->o_pos.x, obj->o_type);
-		refresh();
+		mvwaddch(game_screen, obj->o_pos.y, obj->o_pos.x, obj->o_type);
+		refresh_game_window(game_screen);
 	    }
 	    continue;
 	}
@@ -121,20 +121,17 @@ do_motion(THING *obj, int ydelta, int xdelta)
 void
 fall(THING *obj, bool pr)
 {
-    PLACE *pp;
     static coord fpos;
 
     if (fallpos(&obj->o_pos, &fpos))
     {
-	pp = INDEX(fpos.y, fpos.x);
-	pp->p_ch = (char) obj->o_type;
 	obj->o_pos = fpos;
 	if (cansee(fpos.y, fpos.x))
 	{
-	    if (pp->p_monst != NULL)
-		pp->p_monst->t_oldch = (char) obj->o_type;
+	    if (monster_at(fpos.y, fpos.x) != NULL)
+		monster_at(fpos.y, fpos.x)->t_oldch = (char) obj->o_type;
 	    else
-		mvaddch(fpos.y, fpos.x, obj->o_type);
+		mvwaddch(game_screen, fpos.y, fpos.x, obj->o_type);
 	}
 	attach(lvl_obj, obj);
 	return;
@@ -277,7 +274,7 @@ fallpos(coord *pos, coord *newpos)
 	     */
 	    if (y == hero.y && x == hero.x)
 		continue;
-	    if (((ch = chat(y, x)) == FLOOR || ch == PASSAGE)
+	    if (((ch = ground_symbol_at(y, x)) == FLOOR || ch == PASSAGE)
 					&& rnd(++cnt) == 0)
 	    {
 		newpos->y = y;

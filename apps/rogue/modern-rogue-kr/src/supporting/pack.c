@@ -13,7 +13,7 @@
 #include <string.h>
 #include <curses.h>
 #include <ctype.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 /*
  * add_pack:
@@ -43,8 +43,7 @@ add_pack(THING *obj, bool silent)
 	if (obj->o_flags & ISFOUND)
 	{
 	    detach(lvl_obj, obj);
-	    mvaddch(hero.y, hero.x, floor_ch());
-	    chat(hero.y, hero.x) = (proom->r_flags & ISGONE) ? PASSAGE : FLOOR;
+	    mvwaddch(game_screen, hero.y, hero.x, floor_ch());
 	    discard(obj);
 	    msg("the scroll turns to dust as you pick it up");
 	    return;
@@ -182,8 +181,7 @@ pack_room(bool from_floor, THING *obj)
     if (from_floor)
     {
 	detach(lvl_obj, obj);
-	mvaddch(hero.y, hero.x, floor_ch());
-	chat(hero.y, hero.x) = (proom->r_flags & ISGONE) ? PASSAGE : FLOOR;
+	mvwaddch(game_screen, hero.y, hero.x, floor_ch());
     }
 
     return TRUE;
@@ -451,8 +449,7 @@ void
 money(int value)
 {
     purse += value;
-    mvaddch(hero.y, hero.x, floor_ch());
-    chat(hero.y, hero.x) = (proom->r_flags & ISGONE) ? PASSAGE : FLOOR;
+    mvwaddch(game_screen, hero.y, hero.x, floor_ch());
     if (value > 0)
     {
 	if (!terse)
@@ -468,9 +465,8 @@ money(int value)
 char
 floor_ch()
 {
-    if (proom->r_flags & ISGONE)
-	return PASSAGE;
-    return (show_floor() ? FLOOR : ' ');
+    terrain_kind terrain = terrain_at(hero.y, hero.x);
+    return terrain == TERRAIN_FLOOR && !show_floor() ? ' ' : (char)terrain;
 }
 
 /*
@@ -483,7 +479,7 @@ floor_at()
 {
     char ch;
 
-    ch = chat(hero.y, hero.x);
+    ch = ground_symbol_at(hero.y, hero.x);
     if (ch == FLOOR)
 	ch = floor_ch();
     return ch;

@@ -11,7 +11,7 @@
  */
 
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 bool after;				/* True if we want after daemons */
 bool again;				/* Repeating the last command */
@@ -147,7 +147,6 @@ coord delta;				/* Change indicated to get_dir() */
 coord oldpos;				/* Position before last look() call */
 coord stairs;				/* Location of staircase */
 
-PLACE places[MAXLINES*MAXCOLS];		/* level map */
 
 THING *cur_armor;			/* What he is wearing */
 THING *cur_ring[2];			/* Which rings are being worn */

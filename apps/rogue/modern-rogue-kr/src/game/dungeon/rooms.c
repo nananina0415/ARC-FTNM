@@ -12,7 +12,7 @@
 
 #include <ctype.h>
 #include <curses.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 typedef struct spot {		/* position matrix for maze positions */
 	int	nexits;
@@ -124,7 +124,6 @@ do_rooms()
 	    gold->o_goldval = rp->r_goldval = GOLDCALC;
 	    find_floor(rp, &rp->r_gold, FALSE, FALSE);
 	    gold->o_pos = rp->r_gold;
-	    chat(rp->r_gold.y, rp->r_gold.x) = GOLD;
 	    gold->o_flags = ISMANY;
 	    gold->o_group = GOLDGRP;
 	    gold->o_type = GOLD;
@@ -137,7 +136,7 @@ do_rooms()
 	{
 	    tp = new_item();
 	    find_floor(rp, &mp, FALSE, TRUE);
-	    new_monster(tp, randmonster(FALSE), &mp);
+	    place_monster(tp, randmonster(FALSE), &mp, ' ');
 	    give_pack(tp);
 	}
     }
@@ -168,7 +167,7 @@ draw_room(struct room *rp)
 	 */
 	for (y = rp->r_pos.y + 1; y < rp->r_pos.y + rp->r_max.y - 1; y++)
 	    for (x = rp->r_pos.x + 1; x < rp->r_pos.x + rp->r_max.x - 1; x++)
-		chat(y, x) = FLOOR;
+		set_terrain(y, x, TERRAIN_FLOOR);
     }
 }
 
@@ -183,7 +182,7 @@ vert(struct room *rp, int startx)
     int y;
 
     for (y = rp->r_pos.y + 1; y <= rp->r_max.y + rp->r_pos.y - 1; y++)
-	chat(y, startx) = '|';
+	set_terrain(y, startx, TERRAIN_VERTICAL);
 }
 
 /*
@@ -197,7 +196,7 @@ horiz(struct room *rp, int starty)
     int x;
 
     for (x = rp->r_pos.x; x <= rp->r_pos.x + rp->r_max.x - 1; x++)
-	chat(starty, x) = '-';
+	set_terrain(starty, x, TERRAIN_HORIZONTAL);
 }
 
 /*
@@ -259,7 +258,7 @@ dig(int y, int x)
 	    newx = x + cp->x;
 	    if (newy < 0 || newy > Maxy || newx < 0 || newx > Maxx)
 		continue;
-	    if (flat(newy + Starty, newx + Startx) & F_PASS)
+	    if (terrain_flags(newy + Starty, newx + Startx) & F_PASS)
 		continue;
 	    if (rnd(++cnt) == 0)
 	    {
@@ -334,7 +333,6 @@ rnd_pos(struct room *rp, coord *cp)
 bool
 find_floor(struct room *rp, coord *cp, int limit, bool monst)
 {
-    PLACE *pp;
     int cnt;
     char compchar = 0;
     bool pickroom;
@@ -354,13 +352,12 @@ find_floor(struct room *rp, coord *cp, int limit, bool monst)
 	    compchar = ((rp->r_flags & ISMAZE) ? PASSAGE : FLOOR);
 	}
 	rnd_pos(rp, cp);
-	pp = INDEX(cp->y, cp->x);
 	if (monst)
 	{
-	    if (pp->p_monst == NULL && step_ok(pp->p_ch))
+	    if (monster_at(cp->y, cp->x) == NULL && step_ok(ground_symbol_at(cp->y, cp->x)))
 		return TRUE;
 	}
-	else if (pp->p_ch == compchar)
+	else if (ground_symbol_at(cp->y, cp->x) == compchar)
 	    return TRUE;
     }
 }
@@ -383,30 +380,30 @@ enter_room(coord *cp)
     if (!(rp->r_flags & ISDARK) && !on(player, ISBLIND))
 	for (y = rp->r_pos.y; y < rp->r_max.y + rp->r_pos.y; y++)
 	{
-	    move(y, rp->r_pos.x);
+	    wmove(game_screen, y, rp->r_pos.x);
 	    for (x = rp->r_pos.x; x < rp->r_max.x + rp->r_pos.x; x++)
 	    {
-		tp = moat(y, x);
-		ch = chat(y, x);
+		tp = monster_at(y, x);
+		ch = ground_symbol_at(y, x);
 		if (tp == NULL)
-		    if (CCHAR(inch()) != ch)
-			addch(ch);
+		    if (CCHAR(winch(game_screen)) != ch)
+			waddch(game_screen, ch);
 		    else
-			move(y, x + 1);
+			wmove(game_screen, y, x + 1);
 		else
 		{
 		    tp->t_oldch = ch;
 		    if (!see_monst(tp))
 			if (on(player, SEEMONST))
 			{
-			    standout();
-			    addch(tp->t_disguise);
-			    standend();
+			    wstandout(game_screen);
+			    waddch(game_screen, tp->t_disguise);
+			    wstandend(game_screen);
 			}
 			else
-			    addch(ch);
+			    waddch(game_screen, ch);
 		    else
-			addch(tp->t_disguise);
+			waddch(game_screen, tp->t_disguise);
 		}
 	    }
 	}
@@ -420,7 +417,6 @@ enter_room(coord *cp)
 void
 leave_room(coord *cp)
 {
-    PLACE *pp;
     struct room *rp;
     int y, x;
     char floor;
@@ -438,16 +434,16 @@ leave_room(coord *cp)
     else
 	floor = ' ';
 
-    proom = &passages[flat(cp->y, cp->x) & F_PNUM];
+    proom = &passages[terrain_flags(cp->y, cp->x) & F_PNUM];
     for (y = rp->r_pos.y; y < rp->r_max.y + rp->r_pos.y; y++)
 	for (x = rp->r_pos.x; x < rp->r_max.x + rp->r_pos.x; x++)
 	{
-	    move(y, x);
-	    switch ( ch = CCHAR(inch()) )
+	    wmove(game_screen, y, x);
+	    switch ( ch = CCHAR(winch(game_screen)) )
 	    {
 		case FLOOR:
 		    if (floor == ' ' && ch != ' ')
-			addch(' ');
+			waddch(game_screen, ' ');
 		    break;
 		default:
 		    /*
@@ -458,13 +454,12 @@ leave_room(coord *cp)
 		    {
 			if (on(player, SEEMONST))
 			{
-			    standout();
-			    addch(ch);
-			    standend();
+			    wstandout(game_screen);
+			    waddch(game_screen, ch);
+			    wstandend(game_screen);
 			    break;
 			}
-                        pp = INDEX(y,x);
-			addch(pp->p_ch == DOOR ? DOOR : floor);
+			waddch(game_screen, terrain_at(y, x) == TERRAIN_DOOR ? DOOR : floor);
 		    }
 	    }
 	}

@@ -1,0 +1,76 @@
+#include <curses.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include "core/rogue.h"
+
+/* 기본 지형과 플래그를 가진 암석은 블록 없이 표현한다. */
+enum { BLOCK_WIDTH = 8, BLOCK_COLS = (MAXCOLS + BLOCK_WIDTH - 1) / BLOCK_WIDTH };
+typedef struct {
+    uint8_t kind;
+    uint8_t flags;
+} terrain_cell;
+
+static const terrain_cell rock = {TERRAIN_ROCK, F_REAL};
+static terrain_cell *blocks[MAXLINES][BLOCK_COLS];
+
+static terrain_cell *cell_at(int y, int x, int allocate)
+{
+    if (y < 0 || y >= MAXLINES || x < 0 || x >= MAXCOLS)
+        return NULL;
+    terrain_cell **block = &blocks[y][x / BLOCK_WIDTH];
+    if (!*block && allocate) {
+        *block = malloc(BLOCK_WIDTH * sizeof **block);
+        if (!*block) {
+            fputs("Cannot allocate dungeon terrain\n", stderr);
+            exit(EXIT_FAILURE);
+        }
+        for (int i = 0; i < BLOCK_WIDTH; ++i)
+            (*block)[i] = rock;
+    }
+    return *block ? &(*block)[x % BLOCK_WIDTH] : NULL;
+}
+
+terrain_kind terrain_at(int y, int x)
+{
+    const terrain_cell *cell = cell_at(y, x, FALSE);
+    return cell ? cell->kind : TERRAIN_ROCK;
+}
+
+void set_terrain(int y, int x, terrain_kind terrain)
+{
+    terrain_cell *cell = cell_at(y, x, terrain != TERRAIN_ROCK);
+    if (cell)
+        cell->kind = (uint8_t)terrain;
+}
+
+int terrain_flags(int y, int x)
+{
+    const terrain_cell *cell = cell_at(y, x, FALSE);
+    return cell ? cell->flags : F_REAL;
+}
+
+void set_terrain_flags(int y, int x, int flags)
+{
+    terrain_cell *cell = cell_at(y, x, (uint8_t)flags != F_REAL);
+    if (cell)
+        cell->flags = (uint8_t)flags;
+}
+
+void mark_terrain(int y, int x, int flags)
+{
+    set_terrain_flags(y, x, terrain_flags(y, x) | flags);
+}
+
+void unmark_terrain(int y, int x, int flags)
+{
+    set_terrain_flags(y, x, terrain_flags(y, x) & ~flags);
+}
+
+void clear_terrain(void)
+{
+    for (int y = 0; y < MAXLINES; ++y)
+        for (int i = 0; i < BLOCK_COLS; ++i) {
+            free(blocks[y][i]);
+            blocks[y][i] = NULL;
+        }
+}

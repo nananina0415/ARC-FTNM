@@ -16,7 +16,7 @@
 #include <curses.h>
 #include <ctype.h>
 #include <string.h>
-#include "rogue.h"
+#include "core/rogue.h"
 
 #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
 
@@ -110,12 +110,12 @@ option()
     /*
      * Switch back to original screen
      */
-    wmove(hw, LINES - 1, 0);
+    wmove(hw, NUMLINES - 1, 0);
     waddstr(hw, "--Press space to continue--");
-    wrefresh(hw);
+    refresh_game_window(hw);
     wait_for(' ');
     clearok(curscr, TRUE);
-    touchwin(stdscr);
+    touchwin(game_screen);
     after = FALSE;
 }
 
@@ -180,7 +180,7 @@ get_bool(void *vp, WINDOW *win)
     while (op_bad)	
     {
 	wmove(win, oy, ox);
-	wrefresh(win);
+	refresh_game_window(win);
 	switch (readchar())
 	{
 	    case 't':
@@ -257,16 +257,16 @@ get_str(void *vopt, WINDOW *win)
     static char buf[MAXSTR];
 
     getyx(win, oy, ox);
-    wrefresh(win);
+    refresh_game_window(win);
     /*
      * loop reading in the string, and put it in a temporary buffer
      */
     for (sp = buf; (c = readchar()) != '\n' && c != '\r' && c != ESCAPE;
-	wclrtoeol(win), wrefresh(win))
+	wclrtoeol(win), refresh_game_window(win))
     {
 	if (c == -1)
 	    continue;
-	else if (c == erasechar())	/* process erase character */
+	else if (c == '\b' || c == 127 || c == erasechar())	/* process erase character */
 	{
 	    if (sp > buf)
 	    {
@@ -284,7 +284,7 @@ get_str(void *vopt, WINDOW *win)
 	}
 	else if (sp == buf)
 	{
-	    if (c == '-' && win != stdscr)
+	    if (c == '-' && win != game_screen)
 		break;
 	    else if (c == '~')
 	    {
@@ -306,8 +306,8 @@ get_str(void *vopt, WINDOW *win)
     if (sp > buf)	/* only change option if something has been typed */
 	strucpy(opt, buf, (int) strlen(buf));
     mvwprintw(win, oy, ox, "%s\n", opt);
-    wrefresh(win);
-    if (win == stdscr)
+    refresh_game_window(win);
+    if (win == game_screen)
 	mpos += (int)(sp - buf);
     if (c == '-')
 	return MINUS;
@@ -334,7 +334,7 @@ get_inv_t(void *vp, WINDOW *win)
     while (op_bad)	
     {
 	wmove(win, oy, ox);
-	wrefresh(win);
+	refresh_game_window(win);
 	switch (readchar())
 	{
 	    case 'o':

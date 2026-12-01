@@ -578,7 +578,7 @@ PACKAGE_VERSION='5.4.4'
 PACKAGE_STRING='Rogue 5.4.4'
 PACKAGE_BUGREPORT='yendor@rogueforge.net'
 
-ac_unique_file="armor.c"
+ac_unique_file="src/game/combat/armor.c"
 # Factoring default headers for most tests.
 ac_includes_default="\
 #include <stdio.h>
@@ -1744,7 +1744,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
 
 ac_config_headers="$ac_config_headers config.h"
 
-ac_config_files="$ac_config_files Makefile rogue.6 rogue.cat rogue.doc rogue.html rogue.me"
+ac_config_files="$ac_config_files Makefile rogue.6:docs/manual/rogue.6.in rogue.cat:docs/manual/rogue.cat.in rogue.doc:docs/manual/rogue.doc.in rogue.html:docs/manual/rogue.html.in rogue.me:docs/manual/rogue.me.in"
 
 ac_aux_dir=
 for ac_dir in "$srcdir" "$srcdir/.." "$srcdir/../.."; do
@@ -4086,6 +4086,7 @@ if test "${with_ncurses+set}" = set; then
   withval=$with_ncurses;
 fi
 
+   CPPFLAGS="$CPPFLAGS -D_XOPEN_SOURCE_EXTENDED=1"
    mp_save_LIBS="$LIBS"
    CURSES_LIB=""
    if test "$with_ncurses" != yes
@@ -4106,7 +4107,7 @@ cat >>conftest.$ac_ext <<_ACEOF
 int
 main ()
 {
-chtype a; int b=A_STANDOUT, c=KEY_LEFT; initscr();
+wchar_t glyph[] = {0x2500, 0}; waddnwstr(initscr(), glyph, 1);
   ;
   return 0;
 }
@@ -4160,7 +4161,7 @@ echo $ECHO_N "checking for working ncurses... $ECHO_C" >&6; }
 if test "${mp_cv_ncurses+set}" = set; then
   echo $ECHO_N "(cached) $ECHO_C" >&6
 else
-  LIBS="$mp_save_LIBS -lncurses"
+  LIBS="$mp_save_LIBS -lncursesw"
         cat >conftest.$ac_ext <<_ACEOF
 /* confdefs.h.  */
 _ACEOF
@@ -4171,7 +4172,7 @@ cat >>conftest.$ac_ext <<_ACEOF
 int
 main ()
 {
-chtype a; int b=A_STANDOUT, c=KEY_LEFT; initscr();
+wchar_t glyph[] = {0x2500, 0}; waddnwstr(initscr(), glyph, 1);
   ;
   return 0;
 }
@@ -4214,7 +4215,7 @@ cat >>confdefs.h <<\_ACEOF
 #define HAVE_NCURSES_H 1
 _ACEOF
 
-       CURSES_LIB="-lncurses"
+       CURSES_LIB="-lncursesw"
      fi
    fi
    if test ! "$CURSES_LIB"
@@ -4235,7 +4236,7 @@ cat >>conftest.$ac_ext <<_ACEOF
 int
 main ()
 {
-chtype a; int b=A_STANDOUT, c=KEY_LEFT; initscr();
+wchar_t glyph[] = {0x2500, 0}; waddnwstr(initscr(), glyph, 1);
   ;
   return 0;
 }
@@ -4299,7 +4300,7 @@ cat >>conftest.$ac_ext <<_ACEOF
 int
 main ()
 {
-chtype a; int b=A_STANDOUT, c=KEY_LEFT; initscr();
+wchar_t glyph[] = {0x2500, 0}; waddnwstr(initscr(), glyph, 1);
   ;
   return 0;
 }
@@ -4363,7 +4364,7 @@ cat >>conftest.$ac_ext <<_ACEOF
 int
 main ()
 {
-chtype a; int b=A_STANDOUT, c=KEY_LEFT; initscr();
+wchar_t glyph[] = {0x2500, 0}; waddnwstr(initscr(), glyph, 1);
   ;
   return 0;
 }
@@ -4493,7 +4494,8 @@ _ACEOF
 
     fi
    if test ! "$CURSES_LIB" ; then
-       LIBS="$mp_save_LIBS"
+       echo "configure: a wide-character curses library is required" >&2
+       exit 1
    fi
 
 # Checks for library functions.
@@ -6946,11 +6948,11 @@ do
   case $ac_config_target in
     "config.h") CONFIG_HEADERS="$CONFIG_HEADERS config.h" ;;
     "Makefile") CONFIG_FILES="$CONFIG_FILES Makefile" ;;
-    "rogue.6") CONFIG_FILES="$CONFIG_FILES rogue.6" ;;
-    "rogue.cat") CONFIG_FILES="$CONFIG_FILES rogue.cat" ;;
-    "rogue.doc") CONFIG_FILES="$CONFIG_FILES rogue.doc" ;;
-    "rogue.html") CONFIG_FILES="$CONFIG_FILES rogue.html" ;;
-    "rogue.me") CONFIG_FILES="$CONFIG_FILES rogue.me" ;;
+    "rogue.6") CONFIG_FILES="$CONFIG_FILES rogue.6:docs/manual/rogue.6.in" ;;
+    "rogue.cat") CONFIG_FILES="$CONFIG_FILES rogue.cat:docs/manual/rogue.cat.in" ;;
+    "rogue.doc") CONFIG_FILES="$CONFIG_FILES rogue.doc:docs/manual/rogue.doc.in" ;;
+    "rogue.html") CONFIG_FILES="$CONFIG_FILES rogue.html:docs/manual/rogue.html.in" ;;
+    "rogue.me") CONFIG_FILES="$CONFIG_FILES rogue.me:docs/manual/rogue.me.in" ;;
 
   *) { { echo "$as_me:$LINENO: error: invalid argument: $ac_config_target" >&5
 echo "$as_me: error: invalid argument: $ac_config_target" >&2;}
