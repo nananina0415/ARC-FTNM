@@ -25,5 +25,8 @@ else()
     set(MMIX_TOOLCHAIN_PREFIX ${MMIX_GCC_DIR}/${MMIX_TOOL_NAME})
 endif()
 
+# 기본 C 옵션은 -O2다(빌드 디렉토리를 처음 구성할 때 정해진다). CMAKE_C_FLAGS로 바꿀 수 있다.
+set(CMAKE_C_FLAGS_INIT "-O2")
+
 set(CMAKE_C_COMPILER   ${MMIX_TOOLCHAIN_PREFIX}gcc)
 set(CMAKE_ASM_COMPILER ${MMIX_TOOLCHAIN_PREFIX}gcc)
