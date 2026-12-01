@@ -35,7 +35,7 @@ whatis(bool insist, int type)
 
     for (;;)
     {
-	obj = get_item("identify", type);
+	obj = get_item(lang_text(TXT_ITEM_ACTION_IDENTIFY), type);
 	if (insist)
 	{
 	    if (n_objs == 0)
@@ -267,7 +267,7 @@ show_map()
 {
     int y, x, real;
 
-    wclear(hw);
+    clear_menu_window();
     for (y = 1; y < NUMLINES - 1; y++)
 	for (x = 0; x < NUMCOLS; x++)
 	{
@@ -279,6 +279,6 @@ show_map()
 	    if (!real)
 		wstandend(hw);
 	}
-    show_win("---More (level map)---");
+    show_win(lang_text(TXT_MAP_CURRENT_FLOOR));
 }
 #endif

@@ -214,6 +214,42 @@ static void 박스_획이_이웃_칸의_같은_픽셀에서_이어진다(void)
     }
 }
 
+static void 한글과_숫자는_각자의_너비를_쓴다(void)
+{
+    uint16_t line[6];
+    int columns = decode_text_line(line, "층1층", 4);
+    if (columns != 3 || line[0] != u'층' || line[1] != '1' || line[2] != 0) {
+        fputs("Mixed Hangul and ASCII must fit without splitting a glyph\n", stderr);
+        ++failures;
+    }
+}
+
+static void 서로게이트와_BMP_밖의_문자는_물음표로_표시한다(void)
+{
+    uint16_t line[4];
+    int columns = decode_text_line(line, "\xED\xA0\x80\xF0\x9F\x98\x80" "1", 3);
+    if (columns != 3 || line[0] != '?' || line[1] != '?' || line[2] != '1' || line[3] != 0) {
+        fputs("Unsupported code points must become individual replacement glyphs\n", stderr);
+        ++failures;
+    }
+}
+
+static void 한글은_전각_글리프를_사용한다(void)
+{
+    uint32_t hangul[GLYPH_SIZE * GLYPH_SIZE], fallback[GLYPH_SIZE * GLYPH_SIZE];
+    raster_glyph(hangul, GLYPH_SIZE, u'층', GLYPH_SIZE, FALSE);
+    raster_glyph(fallback, GLYPH_SIZE, '?', GLYPH_SIZE, FALSE);
+    int painted = 0, differs = 0;
+    for (int i = 0; i < GLYPH_SIZE * GLYPH_SIZE; ++i) {
+        painted |= hangul[i] != 0;
+        differs |= hangul[i] != fallback[i];
+    }
+    if (!painted || !differs) {
+        fputs("The Hangul bitmap must contain the requested glyph\n", stderr);
+        ++failures;
+    }
+}
+
 static void check_entity_glyphs(void)
 {
     const char symbols[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ@!*?$:)=]/,";
@@ -289,6 +325,9 @@ int main(int argc, char **argv)
         failures += dump_map(argv[2]);
     check_junction_and_secret_door();
     check_entity_glyphs();
+    한글과_숫자는_각자의_너비를_쓴다();
+    서로게이트와_BMP_밖의_문자는_물음표로_표시한다();
+    한글은_전각_글리프를_사용한다();
     가로벽의_획이_16픽셀을_채우고_옆_칸을_보존한다();
     플레이어는_세로로_길고_문은_정사각형을_유지한다();
     박스_획이_이웃_칸의_같은_픽셀에서_이어진다();

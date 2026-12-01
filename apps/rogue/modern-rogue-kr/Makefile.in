@@ -102,10 +102,11 @@ man6dir = $(mandir)/man6
 srcdir   = @srcdir@
 VPATH    = $(srcdir)
 HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
+HDRS    += src/game/ui/status_panel.h src/lang/lang.h src/lang/strings.def
 CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
            src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
-           src/game/ui/io.c src/game/ui/map_display.c src/game/ui/glyph_bitmap.c \
+           src/game/ui/io.c src/game/ui/map_display.c src/game/ui/glyph_bitmap.c src/game/ui/status_panel.c \
            src/game/dungeon/terrain.c src/game/dungeon/entities.c src/platform/pixel_display.c src/game/ui/list.c src/platform/mach_dep.c \
            src/core/main.c src/platform/mdport.c src/supporting/misc.c \
            src/game/monster/monsters.c src/supporting/move.c src/game/dungeon/new_level.c \
@@ -113,7 +114,7 @@ CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/item/potions.c src/game/item/rings.c src/game/ui/rip.c \
            src/game/dungeon/rooms.c src/supporting/save.c src/game/item/scrolls.c \
            src/supporting/state.c src/game/item/sticks.c src/game/item/things.c \
-           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c
+           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c src/lang/lang.c
 OBJS     = $(CFILES:.c=.$(O))
 DOCSRC   = docs/manual/rogue.me.in docs/manual/rogue.6.in docs/manual/rogue.doc.in \
            docs/manual/rogue.html.in docs/manual/rogue.cat.in

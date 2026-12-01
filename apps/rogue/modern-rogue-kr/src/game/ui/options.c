@@ -17,6 +17,7 @@
 #include <ctype.h>
 #include <string.h>
 #include "core/rogue.h"
+#include "game/ui/status_panel.h"
 
 #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
 
@@ -27,7 +28,7 @@
  */
 struct optstruct {
     char	*o_name;	/* option name */
-    char	*o_prompt;	/* prompt for interactive entry */
+    RogueText	o_prompt;	/* prompt for interactive entry */
     void 	*o_opt;		/* pointer to thing to set */
 				/* function to print value */
     void 	(*o_putfunc)(void *opt);
@@ -38,29 +39,52 @@ struct optstruct {
 typedef struct optstruct	OPTION;
 
 void	pr_optname(OPTION *op);
+static void put_language(void *value);
+static int get_language(void *value, WINDOW *win);
+static RogueLanguage selected_language;
 
 OPTION	optlist[] = {
-    {"terse",	 "Terse output",
+    {"language", TXT_OPT_LANGUAGE, &selected_language, put_language, get_language},
+    {"terse",	 TXT_OPT_TERSE,
 		 &terse,	put_bool,	get_bool	},
-    {"flush",	 "Flush typeahead during battle",
+    {"flush",	 TXT_OPT_FLUSH,
 		 &fight_flush,	put_bool,	get_bool	},
-    {"jump",	 "Show position only at end of run",
+    {"jump",	 TXT_OPT_JUMP,
 		 &jump,		put_bool,	get_bool	},
-    {"seefloor", "Show the lamp-illuminated floor",
+    {"seefloor", TXT_OPT_SEE_FLOOR,
 		 &see_floor,	put_bool,	get_sf		},
-    {"passgo",	"Follow turnings in passageways",
+    {"passgo",	TXT_OPT_PASS_GO,
 		 &passgo,	put_bool,	get_bool	},
-    {"tombstone", "Print out tombstone when killed",
+    {"tombstone", TXT_OPT_TOMBSTONE,
 		 &tombstone,	put_bool,	get_bool	},
-    {"inven",	"Inventory style",
+    {"inven",	TXT_OPT_INVENTORY,
 		 &inv_type,	put_inv_t,	get_inv_t	},
-    {"name",	 "Name",
+    {"name",	 TXT_OPT_NAME,
 		 whoami,	put_str,	get_str		},
-    {"fruit",	 "Fruit",
+    {"fruit",	 TXT_OPT_FRUIT,
 		 fruit,		put_str,	get_str		},
-    {"file",	 "Save file",
+    {"file",	 TXT_OPT_SAVE_FILE,
 		 file_name,	put_str,	get_str		}
 };
+
+int panel_option_summary(int index, char *text, size_t size)
+{
+    static const RogueText inventory_labels[] = {
+        [INV_OVER] = TXT_OPT_OVERLAY, [INV_SLOW] = TXT_OPT_MESSAGES, [INV_CLEAR] = TXT_OPT_FULLSCREEN
+    };
+    if (index < 0 || (size_t)index >= NUM_OPTS)
+        return FALSE;
+    const OPTION *op = &optlist[index];
+    const char *value = op->o_opt;
+    if (op->o_putfunc == put_bool)
+        value = *(bool *)op->o_opt ? lang_text(TXT_OPT_ENABLED) : lang_text(TXT_OPT_DISABLED);
+    else if (op->o_putfunc == put_inv_t)
+        value = lang_text(inventory_labels[*(int *)op->o_opt]);
+    else if (op->o_putfunc == put_language)
+        value = lang_text(lang_current() == LANG_KO ? TXT_LANGUAGE_KOREAN : TXT_LANGUAGE_ENGLISH);
+    snprintf(text, size, "%s: %s", lang_text(op->o_prompt), value);
+    return TRUE;
+}
 
 /*
  * option:
@@ -68,12 +92,18 @@ OPTION	optlist[] = {
  */
 
 void
-option()
+option(void)
+{
+    option_at(0);
+}
+
+void
+option_at(int start_row)
 {
     OPTION	*op;
-    int		retval;
 
-    wclear(hw);
+    selected_language = lang_current();
+    clear_menu_window();
     /*
      * Display current values of options
      */
@@ -86,37 +116,32 @@ option()
     /*
      * Set values
      */
-    wmove(hw, 0, 0);
-    for (op = optlist; op <= &optlist[NUM_OPTS-1]; op++)
+    for (int row = start_row; row < (int)NUM_OPTS;)
     {
+	op = &optlist[row];
+	wmove(hw, row, 0);
 	pr_optname(op);
-	retval = (*op->o_getfunc)(op->o_opt, hw);
-	if (retval)
-	{
-	    if (retval == QUIT)
-		break;
-	    else if (op > optlist) {	/* MINUS */
-		wmove(hw, (int)(op - optlist) - 1, 0);
-		op -= 2;
-	    }
-	    else	/* trying to back up beyond the top */
-	    {
-		putchar('\007');
-		wmove(hw, 0, 0);
-		op--;
-	    }
-	}
+	int result = (*op->o_getfunc)(op->o_opt, hw);
+	if (result == QUIT)
+	    break;
+	if (result != MINUS)
+	    ++row;
+	else if (row > 0)
+	    --row;
+	else
+	    putchar('\007');
     }
     /*
      * Switch back to original screen
      */
-    wmove(hw, NUMLINES - 1, 0);
-    waddstr(hw, "--Press space to continue--");
+    write_menu_text(NUMLINES - 1, 0, NUMCOLS, lang_text(TXT_HINT_RETURN_SPACE));
     refresh_game_window(hw);
     wait_for(' ');
     clearok(curscr, TRUE);
     touchwin(game_screen);
     after = FALSE;
+    if (selected_language != lang_current() && !lang_set(selected_language))
+        msg(lang_text(TXT_LANGUAGE_SAVE_FAILED));
 }
 
 /*
@@ -127,7 +152,9 @@ option()
 void
 pr_optname(OPTION *op)
 {
-    wprintw(hw, "%s (\"%s\"): ", op->o_prompt, op->o_name);
+    int row = getcury(hw);
+    snprintf(prbuf, MAXSTR, "%s (%s): ", lang_text(op->o_prompt), op->o_name);
+    write_menu_text(row, 0, NUMCOLS, prbuf);
 }
 
 /*
@@ -139,6 +166,37 @@ void
 put_bool(void *b)
 {
     waddstr(hw, *(bool *) b ? "True" : "False");
+}
+
+static void put_language(void *value)
+{
+    waddstr(hw, lang_code(*(RogueLanguage *)value));
+}
+
+static int get_language(void *value, WINDOW *win)
+{
+    int row, column;
+    getyx(win, row, column);
+    for (;;) {
+        wmove(win, row, column);
+        waddstr(win, lang_code(*(RogueLanguage *)value));
+        waddstr(win, "  [K] ko / [E] en");
+        refresh_game_window(win);
+        int key = readchar();
+        switch (key) {
+        case 'k': case 'K': *(RogueLanguage *)value = LANG_KO; break;
+        case 'e': case 'E': *(RogueLanguage *)value = LANG_EN; break;
+        case '\n': case '\r': break;
+        case ESCAPE: return QUIT;
+        case '-': return MINUS;
+        default: continue;
+        }
+        wmove(win, row, column);
+        wclrtoeol(win);
+        put_language(value);
+        waddch(win, '\n');
+        return NORM;
+    }
 }
 
 /*
@@ -420,6 +478,12 @@ parse_opts(char *str)
 	for (op = optlist; op <= &optlist[NUM_OPTS-1]; op++)
 	    if (EQSTR(str, op->o_name, len))
 	    {
+		if (op->o_putfunc == put_language)
+		{
+		    while (*sp && *sp != ',')
+			sp++;
+		    break;
+		}
 		if (op->o_putfunc == put_bool)	/* if option is a boolean */
 		    *(bool *)op->o_opt = TRUE;	/* NOSTRICT */
 		else				/* string option */

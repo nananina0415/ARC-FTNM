@@ -12,14 +12,24 @@
 
 #include <stdint.h>
 #include "extern.h"
+#include "lang/lang.h"
 
 #undef lines
 
+const char *monster_name(int type);
 uint16_t dungeon_glyph(int y, int x, int symbol);
 extern WINDOW *game_screen;
 void init_game_screen(void);
+void restart_game(void);
 void refresh_inventory_overlay(WINDOW *win);
 void set_dungeon_visible(int visible);
+void clear_game_text(void);
+void clear_menu_window(void);
+int write_menu_text(int row, int start, int end, const char *text);
+void write_result_text(int row, const char *text);
+int set_game_message(const char *text);
+void dismiss_game_prompt(void);
+void set_dungeon_hint(const char *text);
 int refresh_dungeon(WINDOW *source);
 int refresh_game_window(WINDOW *win);
 
@@ -349,6 +359,12 @@ struct h_list {
     bool h_print;
 };
 
+struct localized_help {
+    char h_ch;
+    RogueText h_desc;
+    bool h_print;
+};
+
 /*
  * Coordinate data type
  */
@@ -363,7 +379,7 @@ typedef unsigned int str_t;
  * Stuff about objects
  */
 struct obj_info {
-    char *oi_name;
+    RogueText oi_name;
     int oi_prob;
     int oi_worth;
     char *oi_guess;
@@ -483,7 +499,7 @@ struct monster {
 
 extern bool	after, again, allscore, amulet, door_stop, fight_flush,
 		firstmove, has_hit, inv_describe, jump, kamikaze,
-		lower_msg, move_on, msg_esc, pack_used[],
+		lower_msg, move_on, pack_used[],
 		passgo, playing, q_comm, running, save_msg, see_floor,
 		seenstairs, stat_msg, terse, to_death, tombstone;
 
@@ -509,7 +525,7 @@ extern coord	delta, oldpos, stairs;
 extern THING	*cur_armor, *cur_ring[], *cur_weapon, *l_last_pick,
 		*last_pick, *lvl_obj, *mlist, player;
 
-extern struct h_list	helpstr[];
+extern const struct localized_help helpstr[];
 
 extern struct room	*oldrp, passages[], rooms[];
 
@@ -526,7 +542,7 @@ extern struct obj_info	arm_info[], pot_info[], ring_info[],
 void	_attach(THING **list, THING *item);
 void	_detach(THING **list, THING *item);
 void	_free_list(THING **ptr);
-void	addmsg(char *fmt, ...);
+void	addmsg(const char *fmt, ...);
 bool	add_haste(bool potion);
 void	add_pack(THING *obj, bool silent);
 void	add_pass();
@@ -535,7 +551,7 @@ void	accnt_maze(int y, int x, int ny, int nx);
 void	aggravate();
 int	attack(THING *mp);
 void	badcheck(char *name, struct obj_info *info, int bound);
-void	bounce(THING *weap, char *mname, bool noend);
+void	bounce(THING *weap, const char *mname, bool noend);
 void	call();
 void	call_it(struct obj_info *info);
 bool	cansee(int y, int x);
@@ -566,7 +582,6 @@ void	do_pot(int type, bool knowit);
 void	do_rooms();
 void	do_run(char ch);
 void	do_zap();
-void	doadd(char *fmt, va_list args);
 void	door(struct room *rm, coord *cp);
 void	door_open(struct room *rp);
 void	drain();
@@ -575,13 +590,13 @@ void	drop();
 void	eat();
 size_t  encread(char *start, size_t size, FILE *inf);
 size_t	encwrite(char *start, size_t size, FILE *outf);
-int	endmsg();
+void	endmsg(void);
 void	enter_room(coord *cp);
 void	erase_lamp(coord *pos, struct room *rp);
 int	exp_add(THING *tp);
 void	extinguish(void (*func)());
 void	fall(THING *obj, bool pr);
-void	fire_bolt(coord *start, coord *dir, char *name);
+void	fire_bolt(coord *start, coord *dir, RogueText bolt);
 char	floor_at();
 void	flush_type();
 int	fight(coord *mp, THING *weap, bool thrown);
@@ -591,7 +606,7 @@ bool	get_dir();
 int	gethand();
 void	give_pack(THING *tp);
 void	help();
-void	hit(char *er, char *ee, bool noend);
+void	hit(const char *er, const char *ee, bool noend);
 void	horiz(struct room *rp, int starty);
 void	leave_room(coord *cp);
 void	lengthen(void (*func)(), int xtime);
@@ -612,19 +627,19 @@ void	invis_on();
 void	killed(THING *tp, bool pr);
 void	kill_daemon(void (*func)());
 bool	lock_sc();
-void	miss(char *er, char *ee, bool noend);
+void	miss(const char *er, const char *ee, bool noend);
 void	missile(int ydelta, int xdelta);
 void	money(int value);
 int	move_monst(THING *tp);
 void	move_msg(THING *obj);
-int	msg(char *fmt, ...);
-void	nameit(THING *obj, char *type, char *which, struct obj_info *op, char *(*prfunc)(THING *));
+void	msg(const char *fmt, ...);
 void	new_level(void);
 void    generate_level(void);
 void    place_monster(THING *tp, char type, coord *cp, char background);
 void	new_monster(THING *tp, char type, coord *cp);
 void	numpass(int y, int x);
-void	option();
+void	option(void);
+void	option_at(int start_row);
 void	open_score();
 void	parse_opts(char *str);
 void 	passnum();
@@ -669,7 +684,7 @@ void	setup();
 void	shell();
 bool	show_floor();
 void	show_map();
-void	show_win(char *message);
+void	show_win(const char *message);
 int	sign(int nm);
 int	spread(int nm);
 void	start_daemon(void (*func)(int), int arg, int type);
@@ -681,7 +696,7 @@ int	swing(int at_lvl, int op_arm, int wplus);
 void	take_off();
 void	teleport();
 void	total_winner();
-void	thunk(THING *weap, char *mname, bool noend);
+void	thunk(THING *weap, const char *mname, bool noend);
 void	treas_room();
 void	turnref();
 void	u_level();
@@ -716,16 +731,18 @@ int	passwd();
 char	be_trapped(coord *tc);
 char	floor_ch();
 char	pack_char();
-char	readchar();
+char	readchar(void);
+int	readchar_timeout(int timeout_ms);
 char	rnd_thing();
 
 char	*charge_str(THING *obj);
-char	*choose_str(char *ts, char *ns);
+const char *choose_str(const char *ts, const char *ns);
 char	*inv_name(THING *obj, bool drop);
+void	format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equipment);
 char	*nullstr(THING *ignored);
 char	*num(int n1, int n2, char type);
 char	*ring_num(THING *obj);
-char	*set_mname(THING *tp);
+const char *set_mname(THING *tp);
 char	*vowelstr(char *str);
 
 int	get_bool(void *vp, WINDOW *win);
@@ -741,7 +758,7 @@ coord	*rndmove(THING *who);
 THING *monster_at(int y, int x);
 THING *find_obj(int y, int x);
 int dungeon_symbol_at(int y, int x);
-THING	*get_item(char *purpose, int type);
+THING	*get_item(const char *purpose, int type);
 THING	*leave_pack(THING *obj, bool newobj, bool all);
 THING	*new_item();
 THING	*new_thing();

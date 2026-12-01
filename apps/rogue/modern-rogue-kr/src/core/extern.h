@@ -153,7 +153,7 @@ void	unconfuse();
 void	unsee();
 void	visuals();
 
-char	add_line(char *fmt, char *arg);
+void	add_line(const char *fmt, const char *arg);
 
 char	*killname(char monst, bool doart);
 char	*nothing(char type);
@@ -178,7 +178,7 @@ int	md_killchar();
 void	md_normaluser();
 void	md_raw_standout();
 void	md_raw_standend();
-int     dungeon_input(void);
+int     dungeon_input(int timeout_ms);
 int	md_setdsuspchar(int c);
 int	md_shellescape();
 void	md_sleep(int s);

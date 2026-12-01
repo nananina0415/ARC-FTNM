@@ -15,15 +15,22 @@
 #include <curses.h>
 #include <ctype.h>
 #include "rogue.h"
+#include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
-static char read_turn_command(void)
+static char read_turn_command(bool allow_panel)
 {
-    char ch;
-    do {
-        ch = readchar();
-    } while (ch == 'g' && pixel_toggle_debug_grid());
-    return ch;
+    for (;;) {
+        char ch = readchar();
+        if (ch == 'g' && pixel_toggle_debug_grid())
+            continue;
+        if (ch == '\t' && allow_panel) {
+            ch = read_panel_command(FALSE);
+            if (!ch)
+                continue;
+        }
+        return ch;
+    }
 }
 
 /*
@@ -86,10 +93,9 @@ command()
 		ch = countch;
 	    else
 	    {
-		ch = read_turn_command();
+		ch = read_turn_command(TRUE);
 		move_on = FALSE;
-		if (mpos != 0)		/* Erase message if its there */
-		    msg("");
+		msg("");
 	    }
 	}
 	else
@@ -99,7 +105,7 @@ command()
 	    if (--no_command == 0)
 	    {
 		player.t_flags |= ISRUN;
-		msg("you can move again");
+		msg(lang_text(TXT_MOVE_AGAIN));
 	    }
 	}
 	else
@@ -117,7 +123,7 @@ command()
 		    count = count * 10 + (ch - '0');
 		    if (count > 255)
 			count = 255;
-		    ch = read_turn_command();
+		    ch = read_turn_command(FALSE);
 		}
 		countch = ch;
 		/*
@@ -256,7 +262,7 @@ over:
 		when 'a':
 		    if (last_comm == '\0')
 		    {
-			msg("you haven't typed a command yet");
+			msg(lang_text(TXT_COMMAND_NONE));
 			after = FALSE;
 		    }
 		    else
@@ -271,7 +277,11 @@ over:
 		    q_comm = TRUE;
 		    quit(0);
 		    q_comm = FALSE;
-		when 'i': after = FALSE; inventory(pack, 0);
+		when 'i':
+		    after = FALSE;
+		    ch = read_panel_command(TRUE);
+		    if (ch)
+			goto over;
 		when 'I': after = FALSE; picky_inven();
 		when 'd': drop();
 		when 'r': read_scroll();
@@ -294,7 +304,7 @@ over:
 		    else
 			after = FALSE;
 		when 'D': after = FALSE; discovered();
-		when CTRL('P'): after = FALSE; msg(huh);
+		when CTRL('P'): after = FALSE; msg("%s", huh);
 		when CTRL('R'):
 		    after = FALSE;
 		    clearok(curscr,TRUE);
@@ -394,7 +404,7 @@ over:
 			{
 			    THING *item;
 
-			    if ((item = get_item("charge", STICK)) != NULL)
+			    if ((item = get_item(lang_text(TXT_ITEM_ACTION_CHARGE), STICK)) != NULL)
 				item->o_charges = 10000;
 			}
 			when CTRL('I'):
@@ -472,7 +482,7 @@ illcom(int ch)
 {
     save_msg = FALSE;
     count = 0;
-    msg("illegal command '%s'", unctrl(ch));
+    msg(lang_text(TXT_COMMAND_UNKNOWN), unctrl(ch));
     save_msg = TRUE;
 }
 
@@ -508,7 +518,7 @@ search()
 			if (rnd(5 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_DOOR);
-                        msg("a secret door");
+                        msg(lang_text(TXT_SECRET_DOOR_FOUND));
 foundone:
 			found = TRUE;
 			mark_terrain(y, x, F_REAL);
@@ -547,10 +557,10 @@ foundone:
 void
 help()
 {
-    register struct h_list *strp;
+    const struct localized_help *strp;
     register char helpch;
     register int numprint, cnt;
-    msg("character you want help for (* for all): ");
+    msg(lang_text(TXT_HELP_KEY_PROMPT));
     helpch = readchar();
     mpos = 0;
     /*
@@ -560,15 +570,15 @@ help()
     if (helpch != '*')
     {
 	wmove(game_screen, 0, 0);
-	for (strp = helpstr; strp->h_desc != NULL; strp++)
+	for (strp = helpstr; strp->h_desc != TXT_NONE; strp++)
 	    if (strp->h_ch == helpch)
 	    {
 		lower_msg = TRUE;
-		msg("%s%s", unctrl(strp->h_ch), strp->h_desc);
+		msg("%s  %s", unctrl(strp->h_ch), lang_text(strp->h_desc));
 		lower_msg = FALSE;
 		return;
 	    }
-	msg("unknown character '%s'", unctrl(helpch));
+	msg(lang_text(TXT_HELP_UNKNOWN_KEY), unctrl(helpch));
 	return;
     }
     /*
@@ -576,7 +586,7 @@ help()
      * Then wait before we return to command mode
      */
     numprint = 0;
-    for (strp = helpstr; strp->h_desc != NULL; strp++)
+    for (strp = helpstr; strp->h_desc != TXT_NONE; strp++)
 	if (strp->h_print)
 	    numprint++;
     if (numprint & 01)		/* round odd numbers up */
@@ -585,20 +595,24 @@ help()
     if (numprint > NUMLINES - 1)
 	numprint = NUMLINES - 1;
 
-    wclear(hw);
+    clear_menu_window();
     cnt = 0;
-    for (strp = helpstr; strp->h_desc != NULL; strp++)
-	if (strp->h_print)
-	{
-	    wmove(hw, cnt % numprint, cnt >= numprint ? NUMCOLS / 2 : 0);
-	    if (strp->h_ch)
-		waddstr(hw, unctrl(strp->h_ch));
-	    waddstr(hw, strp->h_desc);
-	    if (++cnt >= numprint * 2)
-		break;
-	}
-    wmove(hw, NUMLINES - 1, 0);
-    waddstr(hw, "--Press space to continue--");
+    for (strp = helpstr; strp->h_desc != TXT_NONE; strp++) {
+        if (!strp->h_print)
+            continue;
+        if (cnt == numprint * 2) {
+            write_menu_text(NUMLINES - 1, 0, NUMCOLS, lang_text(TXT_HINT_NEXT_PAGE));
+            refresh_game_window(hw);
+            wait_for(' ');
+            clear_menu_window();
+            cnt = 0;
+        }
+        int column = cnt >= numprint ? NUMCOLS / 2 : 0;
+        snprintf(prbuf, MAXSTR, "%-4s%s", strp->h_ch ? unctrl(strp->h_ch) : "", lang_text(strp->h_desc));
+        write_menu_text(cnt % numprint, column, column + NUMCOLS / 2 - 1, prbuf);
+        ++cnt;
+    }
+    write_menu_text(NUMLINES - 1, 0, NUMCOLS, lang_text(TXT_HINT_RETURN_SPACE));
     refresh_game_window(hw);
     wait_for(' ');
     clearok(game_screen, TRUE);
@@ -615,31 +629,31 @@ void
 identify()
 {
     register int ch;
-    register struct h_list *hp;
-    register char *str;
-    static struct h_list ident_list[] = {
-	{'|',		"wall of a room",		FALSE},
-	{'-',		"wall of a room",		FALSE},
-	{GOLD,		"gold",				FALSE},
-	{STAIRS,	"a staircase",			FALSE},
-	{DOOR,		"door",				FALSE},
-	{FLOOR,		"room floor",			FALSE},
-	{PLAYER,	"you",				FALSE},
-	{PASSAGE,	"passage",			FALSE},
-	{TRAP,		"trap",				FALSE},
-	{POTION,	"potion",			FALSE},
-	{SCROLL,	"scroll",			FALSE},
-	{FOOD,		"food",				FALSE},
-	{WEAPON,	"weapon",			FALSE},
-	{' ',		"solid rock",			FALSE},
-	{ARMOR,		"armor",			FALSE},
-	{AMULET,	"the Amulet of Yendor",		FALSE},
-	{RING,		"ring",				FALSE},
-	{STICK,		"wand or staff",		FALSE},
+    const struct localized_help *hp;
+    const char *str;
+    static const struct localized_help ident_list[] = {
+	{'|',		TXT_SYMBOL_WALL,		FALSE},
+	{'-',		TXT_SYMBOL_WALL,		FALSE},
+	{GOLD,		TXT_SYMBOL_GOLD,				FALSE},
+	{STAIRS,	TXT_SYMBOL_STAIRS,			FALSE},
+	{DOOR,		TXT_SYMBOL_DOOR,				FALSE},
+	{FLOOR,		TXT_SYMBOL_FLOOR,			FALSE},
+	{PLAYER,	TXT_PLAYER,				FALSE},
+	{PASSAGE,	TXT_SYMBOL_PASSAGE,			FALSE},
+	{TRAP,		TXT_SYMBOL_TRAP,				FALSE},
+	{POTION,	TXT_ITEM_POTION,			FALSE},
+	{SCROLL,	TXT_ITEM_SCROLL,			FALSE},
+	{FOOD,		TXT_ITEM_FOOD,				FALSE},
+	{WEAPON,	TXT_ITEM_WEAPON,			FALSE},
+	{' ',		TXT_SYMBOL_ROCK,			FALSE},
+	{ARMOR,		TXT_ITEM_ARMOR,			FALSE},
+	{AMULET,	TXT_ITEM_AMULET,		FALSE},
+	{RING,		TXT_ITEM_RING,				FALSE},
+	{STICK,		TXT_ITEM_WAND_OR_STAFF,		FALSE},
 	{'\0'}
     };
 
-    msg("what do you want identified? ");
+    msg(lang_text(TXT_IDENTIFY_SYMBOL_PROMPT));
     ch = readchar();
     mpos = 0;
     if (ch == ESCAPE)
@@ -648,14 +662,14 @@ identify()
 	return;
     }
     if (isupper(ch))
-	str = monsters[ch-'A'].m_name;
+	str = monster_name(ch);
     else
     {
-	str = "unknown character";
+	str = lang_text(TXT_IDENTIFY_UNKNOWN_SYMBOL);
 	for (hp = ident_list; hp->h_ch != '\0'; hp++)
 	    if (hp->h_ch == ch)
 	    {
-		str = hp->h_desc;
+		str = lang_text(hp->h_desc);
 		break;
 	    }
     }
@@ -672,7 +686,7 @@ d_level()
     if (levit_check())
 	return;
     if (ground_symbol_at(hero.y, hero.x) != STAIRS)
-	msg("I see no way down");
+	msg(lang_text(TXT_NO_STAIRS_DOWN));
     else
     {
 	level++;
@@ -697,12 +711,12 @@ u_level()
 	    if (level == 0)
 		total_winner();
 	    new_level();
-	    msg("you feel a wrenching sensation in your gut");
+	    msg(lang_text(TXT_STAIRS_SICK));
 	}
 	else
-	    msg("your way is magically blocked");
+	    msg(lang_text(TXT_WAY_MAGIC_BLOCKED));
     else
-	msg("I see no way up");
+	msg(lang_text(TXT_NO_STAIRS_UP));
 }
 
 /*
@@ -715,7 +729,7 @@ levit_check()
 {
     if (!on(player, ISLEVIT))
 	return FALSE;
-    msg("You can't.  You're floating off the ground!");
+    msg(lang_text(TXT_LEVITATION_BLOCKED));
     return TRUE;
 }
 
@@ -731,7 +745,7 @@ call()
     register char **guess, *elsewise = NULL;
     register bool *know;
 
-    obj = get_item("call", CALLABLE);
+    obj = get_item(lang_text(TXT_ITEM_ACTION_NAME), CALLABLE);
     /*
      * Make certain that it is somethings that we want to wear
      */

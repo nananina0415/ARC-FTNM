@@ -324,7 +324,8 @@ total_winner()
     refresh_game_window(game_screen);
     wait_for(' ');
     wclear(game_screen);
-    mvwaddstr(game_screen, 0, 0, "   Worth  Item\n");
+    write_result_text(0, lang_text(TXT_END_VALUE_ITEM));
+    int row = 1;
     oldpurse = purse;
     for (obj = pack; obj != NULL; obj = next(obj))
     {
@@ -383,10 +384,22 @@ total_winner()
 	}
 	if (worth < 0)
 	    worth = 0;
-	wprintw(game_screen, "%c) %5d  %s\n", obj->o_packch, worth, inv_name(obj, FALSE));
+        char line[MAXSTR];
+        snprintf(line, sizeof line, "%c) %5d  %s", obj->o_packch, worth, inv_name(obj, FALSE));
+        if (row == STATLINE - 1) {
+            mvwaddstr(game_screen, STATLINE, 0, "--Press space to continue--");
+            refresh_game_window(game_screen);
+            wait_for(' ');
+            wclear(game_screen);
+            clear_game_text();
+            write_result_text(0, lang_text(TXT_END_VALUE_ITEM));
+            row = 1;
+        }
+        write_result_text(row++, line);
 	purse += worth;
     }
-    wprintw(game_screen, "   %5d  Gold Pieces          ", oldpurse);
+    snprintf(prbuf, MAXSTR, lang_text(TXT_END_VALUE_GOLD), oldpurse);
+    write_result_text(row, prbuf);
     refresh_game_window(game_screen);
     score(purse, 2, ' ');
     my_exit(0);

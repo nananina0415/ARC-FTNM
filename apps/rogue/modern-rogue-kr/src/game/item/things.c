@@ -15,122 +15,101 @@
 #include <string.h>
 #include <ctype.h>
 #include "core/rogue.h"
+#include "game/ui/status_panel.h"
 
-/*
- * inv_name:
- *	Return the name of something as it would appear in an
- *	inventory.
- */
+static void format_identified_item(char *text, size_t capacity, THING *obj, const char *type,
+                                   const char *which, const struct obj_info *info,
+                                   char *(*describe)(THING *))
+{
+    if (info->oi_know)
+        snprintf(text, capacity, "%s %s%s (%s)", lang_text(info->oi_name), type, describe(obj), which);
+    else if (info->oi_guess)
+        snprintf(text, capacity, "'%s' %s%s (%s)", info->oi_guess, type, describe(obj), which);
+    else
+        snprintf(text, capacity, "%s %s", which, type);
+}
+
 char *
 inv_name(THING *obj, bool drop)
 {
-    char *pb;
-    struct obj_info *op;
-    char *sp;
-    int which;
-
-    pb = prbuf;
-    which = obj->o_which;
-    switch (obj->o_type)
-    {
-        case POTION:
-	    nameit(obj, "potion", p_colors[which], &pot_info[which], nullstr);
-	when RING:
-	    nameit(obj, "ring", r_stones[which], &ring_info[which], ring_num);
-	when STICK:
-	    nameit(obj, ws_type[which], ws_made[which], &ws_info[which], charge_str);
-	when SCROLL:
-	    if (obj->o_count == 1)
-	    {
-		strcpy(pb, "A scroll ");
-		pb = &prbuf[9];
-	    }
-	    else
-	    {
-		sprintf(pb, "%d scrolls ", obj->o_count);
-		pb = &prbuf[strlen(prbuf)];
-	    }
-	    op = &scr_info[which];
-	    if (op->oi_know)
-		sprintf(pb, "of %s", op->oi_name);
-	    else if (op->oi_guess)
-		sprintf(pb, "called %s", op->oi_guess);
-	    else
-		sprintf(pb, "titled '%s'", s_names[which]);
-	when FOOD:
-	    if (which == 1)
-		if (obj->o_count == 1)
-		    sprintf(pb, "A%s %s", vowelstr(fruit), fruit);
-		else
-		    sprintf(pb, "%d %ss", obj->o_count, fruit);
-	    else
-		if (obj->o_count == 1)
-		    strcpy(pb, "Some food");
-		else
-		    sprintf(pb, "%d rations of food", obj->o_count);
-	when WEAPON:
-	    sp = weap_info[which].oi_name;
-	    if (obj->o_count > 1)
-		sprintf(pb, "%d ", obj->o_count);
-	    else
-		sprintf(pb, "A%s ", vowelstr(sp));
-	    pb = &prbuf[strlen(prbuf)];
-	    if (obj->o_flags & ISKNOW)
-		sprintf(pb, "%s %s", num(obj->o_hplus,obj->o_dplus,WEAPON), sp);
-	    else
-		sprintf(pb, "%s", sp);
-	    if (obj->o_count > 1)
-		strcat(pb, "s");
-	    if (obj->o_label != NULL)
-	    {
-		pb = &prbuf[strlen(prbuf)];
-		sprintf(pb, " called %s", obj->o_label);
-	    }
-	when ARMOR:
-	    sp = arm_info[which].oi_name;
-	    if (obj->o_flags & ISKNOW)
-	    {
-		sprintf(pb, "%s %s [",
-		    num(a_class[which] - obj->o_arm, 0, ARMOR), sp);
-		if (!terse)
-		    strcat(pb, "protection ");
-		pb = &prbuf[strlen(prbuf)];
-		sprintf(pb, "%d]", 10 - obj->o_arm);
-	    }
-	    else
-		sprintf(pb, "%s", sp);
-	    if (obj->o_label != NULL)
-	    {
-		pb = &prbuf[strlen(prbuf)];
-		sprintf(pb, " called %s", obj->o_label);
-	    }
-	when AMULET:
-	    strcpy(pb, "The Amulet of Yendor");
-	when GOLD:
-	    sprintf(prbuf, "%d Gold pieces", obj->o_goldval);
-#ifdef MASTER
-	otherwise:
-	    debug("Picked up something funny %s", unctrl(obj->o_type));
-	    sprintf(pb, "Something bizarre %s", unctrl(obj->o_type));
-#endif
-    }
-    if (inv_describe)
-    {
-	if (obj == cur_armor)
-	    strcat(pb, " (being worn)");
-	if (obj == cur_weapon)
-	    strcat(pb, " (weapon in hand)");
-	if (obj == cur_ring[LEFT])
-	    strcat(pb, " (on left hand)");
-	else if (obj == cur_ring[RIGHT])
-	    strcat(pb, " (on right hand)");
-    }
-    if (drop && isupper(prbuf[0]))
-	prbuf[0] = (char) tolower(prbuf[0]);
-    else if (!drop && islower(*prbuf))
-	*prbuf = (char) toupper(*prbuf);
-    prbuf[MAXSTR-1] = '\0';
+    NOOP(drop);
+    format_inventory_name(obj, prbuf, MAXSTR, TRUE);
     return prbuf;
+}
+
+void
+format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equipment)
+{
+    if (!capacity)
+        return;
+    int which = obj->o_which;
+    bool known = (obj->o_flags & ISKNOW) != 0;
+    const char *condition = "";
+
+    switch (obj->o_type) {
+    case POTION:
+        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_POTION), p_colors[which], &pot_info[which], nullstr);
+        break;
+    case RING:
+        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_RING), r_stones[which], &ring_info[which], ring_num);
+        break;
+    case STICK:
+        format_identified_item(text, capacity, obj, strcmp(ws_type[which], "staff") == 0 ? lang_text(TXT_ITEM_STAFF) : lang_text(TXT_ITEM_WAND),
+                               ws_made[which], &ws_info[which], charge_str);
+        break;
+    case SCROLL: {
+        const struct obj_info *info = &scr_info[which];
+        if (info->oi_know)
+            snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_KNOWN), lang_text(info->oi_name));
+        else if (info->oi_guess)
+            snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_GUESSED), info->oi_guess);
+        else
+            snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_UNKNOWN), s_names[which]);
+        break;
+    }
+    case FOOD:
+        snprintf(text, capacity, "%s", which == 1 ? fruit : lang_text(TXT_ITEM_FOOD));
+        break;
+    case WEAPON:
+        if (known)
+            snprintf(text, capacity, "%s [%+d,%+d]", lang_text(weap_info[which].oi_name), obj->o_hplus, obj->o_dplus);
+        else
+            snprintf(text, capacity, "%s", lang_text(weap_info[which].oi_name));
+        break;
+    case ARMOR:
+        if (known)
+            snprintf(text, capacity, lang_text(TXT_ITEM_ARMOR_BONUS), lang_text(arm_info[which].oi_name),
+                     a_class[which] - obj->o_arm, 10 - obj->o_arm);
+        else
+            snprintf(text, capacity, "%s", lang_text(arm_info[which].oi_name));
+        break;
+    case AMULET:
+        snprintf(text, capacity, lang_text(TXT_ITEM_AMULET));
+        break;
+    case GOLD:
+        snprintf(text, capacity, lang_text(TXT_ITEM_GOLD_COUNT), obj->o_goldval);
+        return;
+    default:
+        snprintf(text, capacity, lang_text(TXT_ITEM_UNKNOWN));
+        break;
+    }
+    size_t size = strlen(text);
+    if (obj->o_count > 1)
+        snprintf(text + size, capacity - size, lang_text(TXT_ITEM_QUANTITY), obj->o_count);
+    if (obj->o_label && (obj->o_type == ARMOR || obj->o_type == WEAPON)) {
+        size = strlen(text);
+        snprintf(text + size, capacity - size, " '%s'", obj->o_label);
+    }
+    if (describe_equipment && inv_describe) {
+        if (obj == cur_armor || obj == cur_weapon)
+            condition = lang_text(TXT_ITEM_EQUIPPED);
+        else if (obj == cur_ring[LEFT])
+            condition = lang_text(TXT_ITEM_LEFT_HAND);
+        else if (obj == cur_ring[RIGHT])
+            condition = lang_text(TXT_ITEM_RIGHT_HAND);
+    }
+    size = strlen(text);
+    snprintf(text + size, capacity - size, "%s", condition);
 }
 
 /*
@@ -151,7 +130,7 @@ drop()
 	msg("there is something there already");
 	return;
     }
-    if ((obj = get_item("drop", 0)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_DROP), 0)) == NULL)
 	return;
     if (!dropcheck(obj))
 	return;
@@ -164,7 +143,7 @@ drop()
     obj->o_pos = hero;
     if (obj->o_type == AMULET)
 	amulet = FALSE;
-    msg("dropped %s", inv_name(obj, TRUE));
+    msg(lang_text(TXT_ITEM_DROPPED), inv_name(obj, TRUE));
 }
 
 /*
@@ -319,7 +298,7 @@ pick_one(struct obj_info *info, int nitems)
 	{
 	    msg("bad pick_one: %d from %d items", i, nitems);
 	    for (info = start; info < end; info++)
-		msg("%s: %d%%", info->oi_name, info->oi_prob);
+		msg("%s: %d%%", lang_text(info->oi_name), info->oi_prob);
 	}
 #endif
 	info = start;
@@ -335,7 +314,7 @@ static int line_cnt = 0;
 
 static bool newpage = FALSE;
 
-static char *lastfmt, *lastarg;
+static const char *lastfmt, *lastarg;
 
 
 void
@@ -468,43 +447,40 @@ set_order(int *order, int numthings)
  *	Add a line to the list of discoveries
  */
 /* VARARGS1 */
-char
-add_line(char *fmt, char *arg)
+void
+add_line(const char *fmt, const char *arg)
 {
     WINDOW *tw;
-    int x, y;
-    char *prompt = "--Press space to continue--";
-    static int maxlen = -1;
+    static int maxlen;
+    const char *prompt = lang_text(TXT_HINT_CONTINUE_SPACE);
 
     if (line_cnt == 0)
     {
-	    wclear(hw);
+	    clear_menu_window();
 	    if (inv_type == INV_SLOW)
 		mpos = 0;
     }
     if (inv_type == INV_SLOW)
     {
-	if (*fmt != '\0')
-	    if (msg(fmt, arg) == ESCAPE)
-		return ESCAPE;
+	if (fmt && *fmt != '\0')
+	    msg(fmt, arg);
 	line_cnt++;
     }
     else
     {
-	if (maxlen < 0)
-	    maxlen = (int) strlen(prompt);
 	if (line_cnt >= NUMLINES - 1 || fmt == NULL)
 	{
-	    if (inv_type == INV_OVER && fmt == NULL && !newpage)
+	    if (inv_type == INV_OVER && fmt == NULL && !newpage && line_cnt < DUNGEON_ROWS)
 	    {
 		msg("");
 		refresh_game_window(game_screen);
-		int width = maxlen + 2 < NUMCOLS ? maxlen + 2 : NUMCOLS;
+		int prompt_width = write_menu_text(line_cnt, 0, NUMCOLS - 2, prompt);
+		int content_width = maxlen > prompt_width ? maxlen : prompt_width;
+		int width = content_width + 2;
 		tw = newpad(line_cnt + 1, width);
 		if (!tw)
 		    fatal("Cannot allocate inventory display");
 		copywin(hw, tw, 0, 0, 0, 1, line_cnt, width - 1, FALSE);
-		mvwaddstr(tw, line_cnt, 1, prompt);
 		refresh_inventory_overlay(tw);
 		wait_for(' ');
 		delwin(tw);
@@ -513,29 +489,28 @@ add_line(char *fmt, char *arg)
 	    }
 	    else
 	    {
-		wmove(hw, NUMLINES - 1, 0);
-		waddstr(hw, prompt);
+		write_menu_text(NUMLINES - 1, 0, NUMCOLS, prompt);
 		refresh_game_window(hw);
 		wait_for(' ');
 		clearok(curscr, TRUE);
-		wclear(hw);
+		clear_menu_window();
 		touchwin(game_screen);
 	    }
 	    newpage = TRUE;
 	    line_cnt = 0;
-	    maxlen = (int) strlen(prompt);
+	    maxlen = 0;
 	}
 	if (fmt != NULL && !(line_cnt == 0 && *fmt == '\0'))
 	{
-	    mvwprintw(hw, line_cnt++, 0, fmt, arg);
-	    getyx(hw, y, x);
-	    if (maxlen < x)
-		maxlen = x;
+	    char line[MAXSTR];
+	    snprintf(line, sizeof line, fmt, arg);
+	    int columns = write_menu_text(line_cnt++, 0, NUMCOLS - 2, line);
+	    if (maxlen < columns)
+		maxlen = columns;
 	    lastfmt = fmt;
 	    lastarg = arg;
 	}
     }
-    return ~ESCAPE;
 }
 
 /*
@@ -586,35 +561,6 @@ nothing(char type)
 	sprintf(sp, " about any %ss", tystr);
     }
     return prbuf;
-}
-
-/*
- * nameit:
- *	Give the proper name to a potion, stick, or ring
- */
-
-void
-nameit(THING *obj, char *type, char *which, struct obj_info *op,
-    char *(*prfunc)(THING *))
-{
-    char *pb;
-
-    if (op->oi_know || op->oi_guess)
-    {
-	if (obj->o_count == 1)
-	    sprintf(prbuf, "A %s ", type);
-	else
-	    sprintf(prbuf, "%d %ss ", obj->o_count, type);
-	pb = &prbuf[strlen(prbuf)];
-	if (op->oi_know)
-	    sprintf(pb, "of %s%s(%s)", op->oi_name, (*prfunc)(obj), which);
-	else if (op->oi_guess)
-	    sprintf(pb, "called %s%s(%s)", op->oi_guess, (*prfunc)(obj), which);
-    }
-    else if (obj->o_count == 1)
-	sprintf(prbuf, "A%s %s %s", vowelstr(which), which, type);
-    else
-	sprintf(prbuf, "%d %s %ss", obj->o_count, which, type);
 }
 
 /*
@@ -684,7 +630,7 @@ pr_spec(struct obj_info *info, int nitems)
 	    i = 'a';
 	sprintf(prbuf, "%c: %%s (%d%%%%)", i, info->oi_prob - lastprob);
 	lastprob = info->oi_prob;
-	add_line(prbuf, info->oi_name);
+	add_line(prbuf, lang_text(info->oi_name));
 	info++;
     }
     end_line();

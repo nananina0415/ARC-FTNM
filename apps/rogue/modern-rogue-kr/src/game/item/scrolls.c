@@ -31,15 +31,15 @@ read_scroll()
     THING *orig_obj;
     static coord mp;
 
-    obj = get_item("read", SCROLL);
+    obj = get_item(lang_text(TXT_ITEM_ACTION_READ), SCROLL);
     if (obj == NULL)
 	return;
     if (obj->o_type != SCROLL)
     {
 	if (!terse)
-	    msg("there is nothing on it to read");
+	    msg(lang_text(TXT_SCROLL_NOTHING_TO_READ));
 	else
-	    msg("nothing to read");
+	    msg(lang_text(TXT_SCROLL_CANNOT_READ));
 	return;
     }
     /*
@@ -61,13 +61,13 @@ read_scroll()
 	     * Scroll of monster confusion.  Give him that power.
 	     */
 	    player.t_flags |= CANHUH;
-	    msg("your hands begin to glow %s", pick_color("red"));
+	    msg(lang_text(TXT_SCROLL_HANDS_GLOW), pick_color("red"));
 	when S_ARMOR:
 	    if (cur_armor != NULL)
 	    {
 		cur_armor->o_arm--;
 		cur_armor->o_flags &= ~ISCURSED;
-		msg("your armor glows %s for a moment", pick_color("silver"));
+		msg(lang_text(TXT_SCROLL_ARMOR_GLOWS), pick_color("silver"));
 	    }
 	when S_HOLD:
 	    /*
@@ -88,17 +88,11 @@ read_scroll()
 			    }
 	    if (ch)
 	    {
-		addmsg("the monster");
-		if (ch > 1)
-		    addmsg("s around you");
-		addmsg(" freeze");
-		if (ch == 1)
-		    addmsg("s");
-		endmsg();
+		msg(lang_text(TXT_SCROLL_MONSTERS_STOPPED), ch);
 		scr_info[S_HOLD].oi_know = TRUE;
 	    }
 	    else
-		msg("you feel a strange sense of loss");
+		msg(lang_text(TXT_SCROLL_SOMETHING_GONE));
 	when S_SLEEP:
 	    /*
 	     * Scroll which makes you fall asleep
@@ -106,7 +100,7 @@ read_scroll()
 	    scr_info[S_SLEEP].oi_know = TRUE;
 	    no_command += rnd(SLEEPTIME) + 4;
 	    player.t_flags &= ~ISRUN;
-	    msg("you fall asleep");
+	    msg(lang_text(TXT_SCROLL_FELL_ASLEEP));
 	when S_CREATE:
 	    /*
 	     * Create a monster:
@@ -136,7 +130,7 @@ read_scroll()
 			}
 		    }
 	    if (i == 0)
-		msg("you hear a faint cry of anguish in the distance");
+		msg(lang_text(TXT_SCROLL_DISTANT_SCREAM));
 	    else
 	    {
 		obj = new_item();
@@ -154,7 +148,7 @@ read_scroll()
 	     * Identify, let him figure something out
 	     */
 	    scr_info[obj->o_which].oi_know = TRUE;
-	    msg("this scroll is an %s scroll", scr_info[obj->o_which].oi_name);
+	    msg(lang_text(TXT_SCROLL_IDENTIFIED), lang_text(scr_info[obj->o_which].oi_name));
 	    whatis(TRUE, id_type[obj->o_which]);
 	}
 	when S_MAP:
@@ -162,7 +156,7 @@ read_scroll()
 	     * Scroll of magic mapping.
 	     */
 	    scr_info[S_MAP].oi_know = TRUE;
-	    msg("oh, now this scroll has a map on it");
+	    msg(lang_text(TXT_SCROLL_MAP_REVEALED));
 	    /*
 	     * take all the things we want to keep hidden out of the window
 	     */
@@ -232,7 +226,7 @@ def:
 	     * Potion of gold detection
 	     */
 	    ch = FALSE;
-	    wclear(hw);
+	    clear_menu_window();
 	    for (obj = lvl_obj; obj != NULL; obj = next(obj))
 		if (obj->o_type == FOOD)
 		{
@@ -243,10 +237,10 @@ def:
 	    if (ch)
 	    {
 		scr_info[S_FDET].oi_know = TRUE;
-		show_win("Your nose tingles and you smell food.--More--");
+		show_win(lang_text(TXT_SCROLL_FOOD_DETECTED));
 	    }
 	    else
-		msg("your nose tingles");
+		msg(lang_text(TXT_SCROLL_NOSE_TINGLES));
 	when S_TELEP:
 	    /*
 	     * Scroll of teleportation:
@@ -260,7 +254,7 @@ def:
 	    }
 	when S_ENCH:
 	    if (cur_weapon == NULL || cur_weapon->o_type != WEAPON)
-		msg("you feel a strange sense of loss");
+		msg(lang_text(TXT_SCROLL_SOMETHING_GONE));
 	    else
 	    {
 		cur_weapon->o_flags &= ~ISCURSED;
@@ -268,21 +262,21 @@ def:
 		    cur_weapon->o_hplus++;
 		else
 		    cur_weapon->o_dplus++;
-		msg("your %s glows %s for a moment",
-		    weap_info[cur_weapon->o_which].oi_name, pick_color("blue"));
+		msg(lang_text(TXT_SCROLL_WEAPON_GLOWS),
+		    lang_text(weap_info[cur_weapon->o_which].oi_name), pick_color("blue"));
 	    }
 	when S_SCARE:
 	    /*
 	     * Reading it is a mistake and produces laughter at her
 	     * poor boo boo.
 	     */
-	    msg("you hear maniacal laughter in the distance");
+	    msg(lang_text(TXT_SCROLL_DISTANT_LAUGHTER));
 	when S_REMOVE:
 	    uncurse(cur_armor);
 	    uncurse(cur_weapon);
 	    uncurse(cur_ring[LEFT]);
 	    uncurse(cur_ring[RIGHT]);
-	    msg(choose_str("you feel in touch with the Universal Onenes",
+	    msg(choose_str(lang_text(TXT_SCROLL_ONE_WITH_UNIVERSE),
 			   "you feel as if somebody is watching over you"));
 	when S_AGGR:
 	    /*
@@ -290,19 +284,19 @@ def:
 	     * level and sets them running towards the hero
 	     */
 	    aggravate();
-	    msg("you hear a high pitched humming noise");
+	    msg(lang_text(TXT_SCROLL_HIGH_RING));
 	when S_PROTECT:
 	    if (cur_armor != NULL)
 	    {
 		cur_armor->o_flags |= ISPROT;
-		msg("your armor is covered by a shimmering %s shield",
+		msg(lang_text(TXT_SCROLL_ARMOR_PROTECTED),
 		    pick_color("gold"));
 	    }
 	    else
-		msg("you feel a strange sense of loss");
+		msg(lang_text(TXT_SCROLL_SOMETHING_GONE));
 #ifdef MASTER
 	otherwise:
-	    msg("what a puzzling scroll!");
+	    msg(lang_text(TXT_SCROLL_UNKNOWN));
 	    return;
 #endif
     }

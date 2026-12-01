@@ -49,11 +49,11 @@ do_zap()
 {
     THING *obj, *tp;
     int y, x;
-    char *name;
+    RogueText bolt_type;
     char monster, oldch;
     static THING bolt;
 
-    if ((obj = get_item("zap with", STICK)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_USE), STICK)) == NULL)
 	return;
     if (obj->o_type != STICK)
     {
@@ -223,12 +223,12 @@ do_zap()
 	case WS_FIRE:
 	case WS_COLD:
 	    if (obj->o_which == WS_ELECT)
-		name = "bolt";
+		bolt_type = TXT_BOLT_LIGHTNING;
 	    else if (obj->o_which == WS_FIRE)
-		name = "flame";
+		bolt_type = TXT_BOLT_FLAME;
 	    else
-		name = "ice";
-	    fire_bolt(&hero, &delta, name);
+		bolt_type = TXT_BOLT_ICE;
+	    fire_bolt(&hero, &delta, bolt_type);
 	    ws_info[obj->o_which].oi_know = TRUE;
 	when WS_NOP:
 	    break;
@@ -297,7 +297,7 @@ drain()
  */
 
 void
-fire_bolt(coord *start, coord *dir, char *name)
+fire_bolt(coord *start, coord *dir, RogueText bolt_type)
 {
     coord *c1, *c2;
     THING *tp;
@@ -312,7 +312,8 @@ fire_bolt(coord *start, coord *dir, char *name)
     strncpy(bolt.o_hurldmg,"6x6",sizeof(bolt.o_hurldmg));
     bolt.o_hplus = 100;
     bolt.o_dplus = 0;
-    weap_info[FLAME].oi_name = name;
+    weap_info[FLAME].oi_name = bolt_type;
+    const char *name = lang_text(bolt_type);
     switch (dir->y + dir->x)
     {
 	case 0: dirch = '~';
@@ -349,7 +350,7 @@ fire_bolt(coord *start, coord *dir, char *name)
 		dir->y = -dir->y;
 		dir->x = -dir->x;
 		c1--;
-		msg("the %s bounces", name);
+		msg(lang_text(TXT_BOLT_BOUNCES), name);
 		break;
 	    default:
 def:
@@ -362,12 +363,9 @@ def:
 		    {
 			bolt.o_pos = pos;
 			used = TRUE;
-			if (tp->t_type == MONSTER_DRAGON && strcmp(name, "flame") == 0)
+			if (tp->t_type == MONSTER_DRAGON && bolt_type == TXT_BOLT_FLAME)
 			{
-			    addmsg("the flame bounces");
-			    if (!terse)
-				addmsg(" off the dragon");
-			    endmsg();
+			    msg(lang_text(TXT_BOLT_DRAGON_REFLECTS));
 			}
 			else
 			    hit_monster(unc(pos), &bolt);
@@ -377,9 +375,9 @@ def:
 			if (start == &hero)
 			    runto(&pos);
 			if (terse)
-			    msg("%s misses", name);
+			    msg(lang_text(TXT_BOLT_MISS), name);
 			else
-			    msg("the %s whizzes past %s", name, set_mname(tp));
+			    msg(lang_text(TXT_BOLT_PASSES_MONSTER), name, set_mname(tp));
 		    }
 		}
 		else if (hit_hero && ce(pos, hero))
@@ -396,13 +394,10 @@ def:
 				death(monster_at(start->y, start->x)->t_type);
 			}
 			used = TRUE;
-			if (terse)
-			    msg("the %s hits", name);
-			else
-			    msg("you are hit by the %s", name);
+			msg(lang_text(TXT_BOLT_HIT), name);
 		    }
 		    else
-			msg("the %s whizzes by you", name);
+			msg(lang_text(TXT_BOLT_PASSES_PLAYER), name);
 		}
 		mvwaddch(game_screen, pos.y, pos.x, dirch);
 		refresh_game_window(game_screen);

@@ -256,14 +256,14 @@ eat()
 {
     THING *obj;
 
-    if ((obj = get_item("eat", FOOD)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_EAT), FOOD)) == NULL)
 	return;
     if (obj->o_type != FOOD)
     {
 	if (!terse)
-	    msg("ugh, you would get ill if you ate that");
+	    msg(lang_text(TXT_FOOD_UNSAFE));
 	else
-	    msg("that's Inedible!");
+	    msg(lang_text(TXT_FOOD_CANNOT_EAT));
 	return;
     }
     if (food_left < 0)
@@ -274,16 +274,16 @@ eat()
     if (obj == cur_weapon)
 	cur_weapon = NULL;
     if (obj->o_which == 1)
-	msg("my, that was a yummy %s", fruit);
+	msg(lang_text(TXT_FOOD_TASTY), fruit);
     else
 	if (rnd(100) > 70)
 	{
 	    pstats.s_exp++;
-	    msg("%s, this food tastes awful", choose_str("bummer", "yuk"));
+	    msg(lang_text(TXT_FOOD_BAD), choose_str(lang_text(TXT_FOOD_OH_NO), lang_text(TXT_FOOD_YUCK)));
 	    check_level();
 	}
 	else
-	    msg("%s, that tasted good", choose_str("oh, wow", "yum"));
+	    msg(lang_text(TXT_FOOD_TASTY), choose_str(lang_text(TXT_FOOD_WOW), lang_text(TXT_FOOD_YUM)));
     leave_pack(obj, FALSE, FALSE);
 }
 
@@ -308,7 +308,7 @@ check_level()
 	add = roll(i - olevel, 10);
 	max_hp += add;
 	pstats.s_hpt += add;
-	msg("welcome to level %d", i);
+	msg(lang_text(TXT_LEVEL_UP), i);
     }
 }
 
@@ -360,7 +360,7 @@ add_haste(bool potion)
 	no_command += rnd(8);
 	player.t_flags &= ~(ISRUN|ISHASTE);
 	extinguish(nohaste);
-	msg("you faint from exhaustion");
+	msg(lang_text(TXT_HASTE_EXHAUSTED));
 	return FALSE;
     }
     else
@@ -435,7 +435,6 @@ is_current(THING *obj)
 bool
 get_dir()
 {
-    char *prompt;
     bool gotit;
     static coord last_delt= {0,0};
 
@@ -447,10 +446,9 @@ get_dir()
     }
     else
     {
-	if (!terse)
-	    msg(prompt = "which direction? ");
-	else
-	    prompt = "direction: ";
+	bool prompt_visible = !terse;
+	if (prompt_visible)
+	    msg(lang_text(TXT_DIRECTION_PROMPT));
 	do
 	{
 	    gotit = TRUE;
@@ -464,13 +462,23 @@ get_dir()
 		when 'u': case'U': delta.y = -1; delta.x =  1;
 		when 'b': case'B': delta.y =  1; delta.x = -1;
 		when 'n': case'N': delta.y =  1; delta.x =  1;
-		when ESCAPE: last_dir = '\0'; reset_last(); return FALSE;
+		when ESCAPE:
+		    if (prompt_visible)
+			dismiss_game_prompt();
+		    last_dir = '\0';
+		    reset_last();
+		    return FALSE;
 		otherwise:
-		    mpos = 0;
-		    msg(prompt);
+		    if (!prompt_visible)
+		    {
+			msg(lang_text(TXT_DIRECTION_SHORT));
+			prompt_visible = TRUE;
+		    }
 		    gotit = FALSE;
 	    }
 	} until (gotit);
+	if (prompt_visible)
+	    dismiss_game_prompt();
 	if (isupper(dir_ch))
 	    dir_ch = (char) tolower(dir_ch);
 	last_dir = dir_ch;
@@ -483,7 +491,6 @@ get_dir()
 	    delta.y = rnd(3) - 1;
 	    delta.x = rnd(3) - 1;
 	} while (delta.y == 0 && delta.x == 0);
-    mpos = 0;
     return TRUE;
 }
 
@@ -528,7 +535,7 @@ call_it(struct obj_info *info)
     }
     else if (!info->oi_guess)
     {
-	msg(terse ? "call it: " : "what do you want to call it? ");
+	msg(terse ? lang_text(TXT_NAME_SHORT_PROMPT) : lang_text(TXT_NAME_PROMPT));
 	if (get_str(prbuf, game_screen) == NORM)
 	{
 	    if (info->oi_guess != NULL)
@@ -563,8 +570,8 @@ rnd_thing()
  *	Choose the first or second string depending on whether it the
  *	player is tripping
  */
-char *
-choose_str(char *ts, char *ns)
+const char *
+choose_str(const char *ts, const char *ns)
 {
 	return (on(player, ISHALU) ? ts : ns);
 }

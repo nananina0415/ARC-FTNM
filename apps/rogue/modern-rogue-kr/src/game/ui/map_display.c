@@ -1,15 +1,12 @@
 #include <curses.h>
+#include <string.h>
 #include "core/rogue.h"
 #include "game/ui/glyph_bitmap.h"
+#include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
 enum { NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8 };
-enum { VIEW_COLS = NUMCOLS / 2, TEXT_WIDTH = GLYPH_SIZE / 2 };
-#ifdef _WIN32
-enum { DISPLAY_ROWS = 30, MAP_TOP = 0, MESSAGE_ROW = STATLINE - 1, STATUS_ROW = MESSAGE_ROW + 1 };
-#else
-enum { DISPLAY_ROWS = NUMLINES, MAP_TOP = 1, MESSAGE_ROW = 0, STATUS_ROW = STATLINE };
-#endif
+enum { VIEW_COLS = NUMCOLS / 2 };
 
 static const uint16_t corridor[16] = {
     u'▪', u'╹', u'╺', u'┗', u'╻', u'┃', u'┏', u'┣',
@@ -109,6 +106,139 @@ uint16_t dungeon_glyph(int y, int x, int symbol)
 
 WINDOW *game_screen;
 static int dungeon_visible;
+static uint16_t game_message[MAXSTR];
+static int message_input_column;
+static const char *dungeon_hint;
+static uint16_t menu_text[NUMLINES][NUMCOLS];
+static uint16_t result_text[NUMLINES][NUMCOLS];
+enum { WIDE_GLYPH_TAIL = 0xd800 };
+
+void clear_menu_window(void)
+{
+    memset(menu_text, 0, sizeof menu_text);
+    wclear(hw);
+}
+
+static int write_text_at(uint16_t *line, int start, int end, const char *text)
+{
+    int column = start;
+    while (*text) {
+        uint16_t glyph = decode_utf8(&text);
+        int width = text_glyph_columns(glyph);
+        if (glyph < ' ' || column + width > end)
+            break;
+        line[column++] = glyph;
+        if (width > 1)
+            line[column++] = WIDE_GLYPH_TAIL;
+    }
+    return column;
+}
+
+int write_menu_text(int row, int start, int end, const char *text)
+{
+    int column = write_text_at(menu_text[row], start, end, text);
+    wmove(hw, row, column < NUMCOLS ? column : NUMCOLS - 1);
+    return column;
+}
+
+void write_result_text(int row, const char *text)
+{
+    write_text_at(result_text[row], 0, NUMCOLS, text);
+}
+
+void clear_game_text(void)
+{
+    clear_panel_messages();
+    game_message[0] = 0;
+    message_input_column = 0;
+    dungeon_hint = NULL;
+    memset(result_text, 0, sizeof result_text);
+}
+
+void dismiss_game_prompt(void)
+{
+    game_message[0] = 0;
+    message_input_column = 0;
+    mpos = 0;
+    wmove(game_screen, 0, 0);
+    wclrtoeol(game_screen);
+}
+
+int set_game_message(const char *text)
+{
+    if (!*text) {
+        clear_panel_messages();
+        if (game_message[0] || mpos)
+            dismiss_game_prompt();
+        return 0;
+    } else if (dungeon_visible) {
+        /* 입력을 받은 프롬프트는 mpos가 0이므로 새 메시지로 교체한다. */
+        if (mpos)
+            append_panel_message(game_message);
+        select_messages_tab();
+    }
+
+    size_t length = 0;
+    while (*text && length + 1 < sizeof game_message / sizeof *game_message) {
+        uint16_t glyph = decode_utf8(&text);
+        game_message[length++] = glyph >= ' ' || glyph == '\n' ? glyph : ' ';
+    }
+    while (length && game_message[length - 1] == '\n')
+        --length;
+    game_message[length] = 0;
+
+    int columns = 0;
+    while (length && game_message[length - 1] != '\n')
+        columns += text_glyph_columns(game_message[--length]);
+    message_input_column = columns < NUMCOLS ? columns : NUMCOLS - 1;
+    /* 프롬프트 뒤의 파일 이름과 확인 키는 ASCII 창의 같은 열에 표시한다. */
+    wmove(game_screen, 0, 0);
+    wclrtoeol(game_screen);
+    wmove(game_screen, 0, message_input_column);
+    return message_input_column;
+}
+
+void set_dungeon_hint(const char *text)
+{
+    dungeon_hint = text;
+}
+
+static int draw_text_line(const uint16_t *line, int row)
+{
+    int columns = 0;
+    for (; *line && *line != '\n'; ++line) {
+        int width = text_glyph_columns(*line);
+        if (columns + width > NUMCOLS)
+            break;
+        pixel_glyph(columns * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE,
+                    *line, width * ASCII_GLYPH_WIDTH, FALSE);
+        columns += width;
+    }
+    return columns;
+}
+
+static void draw_dungeon_panel(void)
+{
+    uint16_t message[MAXSTR + NUMCOLS];
+    size_t length = 0;
+    while (game_message[length]) {
+        message[length] = game_message[length];
+        ++length;
+    }
+
+    int y, x;
+    getyx(game_screen, y, x);
+    size_t text_end = length;
+    for (int column = message_input_column; column < NUMCOLS; ++column) {
+        unsigned ch = mvwinch(game_screen, 0, column) & A_CHARTEXT;
+        message[length++] = ch >= ' ' && ch <= '~' ? ch : ' ';
+    }
+    wmove(game_screen, y, x);
+    while (length > text_end && message[length - 1] == ' ')
+        --length;
+    message[length] = 0;
+    draw_status_panel(message, dungeon_hint);
+}
 
 void init_game_screen(void)
 {
@@ -125,6 +255,8 @@ void init_game_screen(void)
 void set_dungeon_visible(int visible)
 {
     dungeon_visible = visible;
+    if (!visible)
+        clear_game_text();
 }
 
 static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
@@ -138,31 +270,41 @@ static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
     pixel_begin(VIEW_COLS * GLYPH_SIZE, DISPLAY_ROWS * GLYPH_SIZE);
     if (!overlay)
         pixel_clear();
-    for (int y = 0; y < rows; ++y) {
-        int map_row = dungeon && y > 0 && y < STATLINE;
-        int display_row = y;
-        if (dungeon) {
-            if (map_row)
-                display_row = MAP_TOP + y - 1;
-            else if (y == 0)
-                display_row = MESSAGE_ROW;
-            else if (y == STATLINE)
-                display_row = STATUS_ROW;
-        }
-        int first = map_row ? left : 0;
-        int end = map_row ? left + VIEW_COLS : cols;
+    int first_row = dungeon ? 1 : 0;
+    int last_row = dungeon ? STATLINE : rows;
+    for (int y = first_row; y < last_row; ++y) {
+        int display_row = dungeon ? y - first_row : y;
+        int first = dungeon ? left : 0;
+        if (!dungeon && source == game_screen && y == 0)
+            first = draw_text_line(game_message, display_row);
+        int end = dungeon ? left + VIEW_COLS : cols;
         for (int x = first; x < end; ++x) {
+            uint16_t text = 0;
+            if (!dungeon && source == game_screen && y < STATLINE)
+                text = result_text[y][x];
+            else if (!dungeon && (source == hw || (overlay && x > 0)))
+                text = menu_text[y][x - (overlay ? 1 : 0)];
+            if (text) {
+                if (text != WIDE_GLYPH_TAIL)
+                    pixel_glyph((start + x) * ASCII_GLYPH_WIDTH, display_row * GLYPH_SIZE,
+                                text, text_glyph_columns(text) * ASCII_GLYPH_WIDTH, FALSE);
+                continue;
+            }
             chtype cell = mvwinch(source, y, x);
             int symbol = cell & A_CHARTEXT;
-            int width = map_row ? GLYPH_SIZE : TEXT_WIDTH;
-            uint16_t glyph = map_row ? dungeon_glyph(y, x, symbol) : symbol;
+            int width = dungeon ? GLYPH_SIZE : ASCII_GLYPH_WIDTH;
+            uint16_t glyph = dungeon ? dungeon_glyph(y, x, symbol) : symbol;
             int invert = (cell & (A_STANDOUT | A_REVERSE)) != 0;
-            if (map_row && symbol == PLAYER && y == hero.y && x == hero.x)
+            if (dungeon && symbol == PLAYER && y == hero.y && x == hero.x)
                 invert = FALSE;
-            pixel_glyph(start * TEXT_WIDTH + (x - first) * width, display_row * GLYPH_SIZE,
-                        glyph, width, invert);
+            int screen_x = dungeon ? (x - left) * width : (start + x) * width;
+            pixel_glyph(screen_x, display_row * GLYPH_SIZE, glyph, width, invert);
         }
     }
+    if (dungeon)
+        draw_dungeon_panel();
+    else if (overlay)
+        draw_panel_hint(lang_text(TXT_HINT_CONTINUE_SPACE));
     wmove(source, cy, cx);
     pixel_present();
     return OK;
@@ -183,9 +325,9 @@ void refresh_inventory_overlay(WINDOW *win)
     draw_window(win, FALSE, NUMCOLS - getmaxx(win), TRUE);
 }
 
-int dungeon_input(void)
+int dungeon_input(int timeout_ms)
 {
-    int key = pixel_read_key();
+    int key = pixel_read_key(timeout_ms);
     if (key == PIXEL_CLOSE)
         leave(0);
     return key;

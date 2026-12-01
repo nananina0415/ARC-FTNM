@@ -22,7 +22,7 @@ wear()
     register THING *obj;
     register char *sp;
 
-    if ((obj = get_item("wear", ARMOR)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_WEAR), ARMOR)) == NULL)
 	return;
     if (cur_armor != NULL)
     {

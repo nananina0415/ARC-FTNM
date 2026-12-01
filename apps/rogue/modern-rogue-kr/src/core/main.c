@@ -15,6 +15,9 @@
 #include <time.h>
 #include <curses.h>
 #include "rogue.h"
+#include "platform/pixel_display.h"
+
+static const char *program_path;
 
 /*
  * main:
@@ -26,6 +29,7 @@ main(int argc, char **argv, char **envp)
     char *env;
     int lowtime;
 
+    program_path = argv[0];
     setlocale(LC_CTYPE, "");
     md_init();
 
@@ -64,6 +68,9 @@ main(int argc, char **argv, char **envp)
     else
 #endif
 	dnum = lowtime + md_getpid();
+    const char *replay_seed = getenv("ROGUE_REPLAY_SEED");
+    if (replay_seed && getenv("ROGUE_REPLAY_DIRECTORY"))
+        dnum = atoi(replay_seed);
     seed = dnum;
 
     open_score();
@@ -73,6 +80,7 @@ main(int argc, char **argv, char **envp)
      */
 
     md_normaluser();
+    lang_init();
 
     /*
      * check for print-score option
@@ -140,6 +148,25 @@ main(int argc, char **argv, char **envp)
     start_daemon(stomach, 0, AFTER);
     playit();
     return(0);
+}
+
+void restart_game(void)
+{
+    msg(lang_text(TXT_GAME_NEW_CONFIRM));
+    int answer = readchar();
+    msg("");
+    if (answer != 'y' && answer != 'Y')
+        return;
+
+    endwin();
+    resetltchars();
+    pixel_restart_game(program_path, lang_code(lang_current()));
+    refresh();
+    raw();
+    noecho();
+    keypad(game_screen, TRUE);
+    playltchars();
+    msg(lang_text(TXT_GAME_NEW_FAILED));
 }
 
 /*
@@ -291,7 +318,7 @@ quit(int sig)
     if (!q_comm)
 	mpos = 0;
     getyx(game_screen, oy, ox);
-    msg("really quit?");
+    msg(lang_text(TXT_GAME_QUIT_CONFIRM));
     if (readchar() == 'y')
     {
 	signal(SIGINT, leave);
@@ -305,8 +332,7 @@ quit(int sig)
     }
     else
     {
-	wmove(game_screen, 0, 0);
-	wclrtoeol(game_screen);
+	msg("");
 	status();
 	wmove(game_screen, oy, ox);
 	refresh_game_window(game_screen);
@@ -371,9 +397,10 @@ shell()
     keypad(game_screen,1);
     playltchars();
     in_shell = FALSE;
-    mvwaddstr(game_screen, NUMLINES - 1, 0, "[Press return to continue]");
+    set_dungeon_hint(lang_text(TXT_HINT_RETURN_ENTER));
     refresh_game_window(game_screen);
     wait_for('\n');
+    set_dungeon_hint(NULL);
     clearok(game_screen, TRUE);
 }
 

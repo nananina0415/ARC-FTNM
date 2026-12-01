@@ -157,7 +157,7 @@ wake_monster(int y, int x)
 {
     THING *tp;
     struct room *rp;
-    char ch, *mname;
+    char ch;
 
 #ifdef MASTER
     if ((tp = monster_at(y, x)) == NULL)
@@ -192,11 +192,7 @@ wake_monster(int y, int x)
 		else
 		    fuse(unconfuse, 0, spread(HUHDURATION), AFTER);
 		player.t_flags |= ISHUH;
-		mname = set_mname(tp);
-		addmsg("%s", mname);
-		if (strcmp(mname, "it") != 0)
-		    addmsg("'");
-		msg("s gaze has confused you");
+		msg(lang_text(TXT_MONSTER_GAZE), set_mname(tp));
 	    }
 	}
     }

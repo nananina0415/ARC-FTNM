@@ -19,22 +19,22 @@ typedef struct
     int pa_flags;
     void (*pa_daemon)(int);
     int pa_time;
-    char *pa_high, *pa_straight;
+    RogueText pa_high, pa_straight;
 } PACT;
 
 static PACT p_actions[] =
 {
 	{ ISHUH,	unconfuse,	HUHDURATION,	/* P_CONFUSE */
-		"what a tripy feeling!",
-		"wait, what's going on here. Huh? What? Who?" },
+		TXT_POTION_WOOZY,
+		TXT_POTION_CONFUSED },
 	{ ISHALU,	come_down,	SEEDURATION,	/* P_LSD */
-		"Oh, wow!  Everything seems so cosmic!",
-		"Oh, wow!  Everything seems so cosmic!" },
+		TXT_POTION_HALLUCINATING,
+		TXT_POTION_HALLUCINATING },
 	{ 0,		NULL,	0 },			/* P_POISON */
 	{ 0,		NULL,	0 },			/* P_STRENGTH */
 	{ CANSEE,	unsee,	SEEDURATION,		/* P_SEEINVIS */
-		prbuf,
-		prbuf },
+		TXT_NONE,
+		TXT_NONE },
 	{ 0,		NULL,	0 },			/* P_HEALING */
 	{ 0,		NULL,	0 },			/* P_MFIND */
 	{ 0,		NULL,	0 },			/* P_TFIND  */
@@ -43,11 +43,11 @@ static PACT p_actions[] =
 	{ 0,		NULL,	0 },			/* P_HASTE */
 	{ 0,		NULL,	0 },			/* P_RESTORE */
 	{ ISBLIND,	sight,	SEEDURATION,		/* P_BLIND */
-		"oh, bummer!  Everything is dark!  Help!",
-		"a cloak of darkness falls around you" },
+		TXT_POTION_CANNOT_SEE,
+		TXT_POTION_DARKNESS },
 	{ ISLEVIT,	land,	HEALTIME,		/* P_LEVIT */
-		"oh, wow!  You're floating in the air!",
-		"you start to float in the air" }
+		TXT_POTION_FLOATING,
+		TXT_POTION_RISING }
 };
 
 /*
@@ -62,7 +62,7 @@ quaff()
     bool discardit = FALSE;
     bool show, trip;
 
-    obj = get_item("quaff", POTION);
+    obj = get_item(lang_text(TXT_ITEM_ACTION_DRINK), POTION);
     /*
      * Make certain that it is somethings that we want to drink
      */
@@ -71,9 +71,9 @@ quaff()
     if (obj->o_type != POTION)
     {
 	if (!terse)
-	    msg("yuk! Why would you want to drink that?");
+	    msg(lang_text(TXT_POTION_WRONG_ITEM));
 	else
-	    msg("that's undrinkable");
+	    msg(lang_text(TXT_POTION_CANNOT_DRINK));
 	return;
     }
     if (obj == cur_weapon)
@@ -92,11 +92,11 @@ quaff()
 	when P_POISON:
 	    pot_info[P_POISON].oi_know = TRUE;
 	    if (ISWEARING(R_SUSTSTR))
-		msg("you feel momentarily sick");
+		msg(lang_text(TXT_POTION_BRIEF_NAUSEA));
 	    else
 	    {
 		chg_str(-(rnd(3) + 1));
-		msg("you feel very sick now");
+		msg(lang_text(TXT_POTION_NAUSEA));
 		come_down();
 	    }
 	when P_HEALING:
@@ -104,17 +104,17 @@ quaff()
 	    if ((pstats.s_hpt += roll(pstats.s_lvl, 4)) > max_hp)
 		pstats.s_hpt = ++max_hp;
 	    sight();
-	    msg("you begin to feel better");
+	    msg(lang_text(TXT_POTION_HEALTH_IMPROVED));
 	when P_STRENGTH:
 	    pot_info[P_STRENGTH].oi_know = TRUE;
 	    chg_str(1);
-	    msg("you feel stronger, now.  What bulging muscles!");
+	    msg(lang_text(TXT_POTION_STRENGTH_IMPROVED));
 	when P_MFIND:
 	    player.t_flags |= SEEMONST;
 	    fuse((void(*)())turn_see, TRUE, HUHDURATION, AFTER);
 	    if (!turn_see(FALSE))
-		msg("you have a %s feeling for a moment, then it passes",
-		    choose_str("normal", "strange"));
+		msg(lang_text(TXT_POTION_PASSING_FEELING),
+		    choose_str(lang_text(TXT_POTION_FEELING_ORDINARY), lang_text(TXT_POTION_FEELING_STRANGE)));
 	when P_TFIND:
 	    /*
 	     * Potion of magic detection.  Show the potions and scrolls
@@ -122,7 +122,7 @@ quaff()
 	    show = FALSE;
 	    if (lvl_obj != NULL)
 	    {
-		wclear(hw);
+		clear_menu_window();
 		for (tp = lvl_obj; tp != NULL; tp = next(tp))
 		{
 		    if (is_magic(tp))
@@ -149,11 +149,11 @@ quaff()
 	    if (show)
 	    {
 		pot_info[P_TFIND].oi_know = TRUE;
-		show_win("You sense the presence of magic on this level.--More--");
+		show_win(lang_text(TXT_POTION_MAGIC_DETECTED));
 	    }
 	    else
-		msg("you have a %s feeling for a moment, then it passes",
-		    choose_str("normal", "strange"));
+		msg(lang_text(TXT_POTION_PASSING_FEELING),
+		    choose_str(lang_text(TXT_POTION_FEELING_ORDINARY), lang_text(TXT_POTION_FEELING_STRANGE)));
 	when P_LSD:
 	    if (!trip)
 	    {
@@ -172,7 +172,7 @@ quaff()
 	    sight();
 	when P_RAISE:
 	    pot_info[P_RAISE].oi_know = TRUE;
-	    msg("you suddenly feel much more skillful");
+	    msg(lang_text(TXT_POTION_MORE_SKILLED));
 	    raise_level();
 	when P_XHEAL:
 	    pot_info[P_XHEAL].oi_know = TRUE;
@@ -184,12 +184,12 @@ quaff()
 	    }
 	    sight();
 	    come_down();
-	    msg("you begin to feel much better");
+	    msg(lang_text(TXT_POTION_EXTRA_HEALED));
 	when P_HASTE:
 	    pot_info[P_HASTE].oi_know = TRUE;
 	    after = FALSE;
 	    if (add_haste(TRUE))
-		msg("you feel yourself moving much faster");
+		msg(lang_text(TXT_POTION_SPEED_UP));
 	when P_RESTORE:
 	    if (ISRING(LEFT, R_ADDSTR))
 		add_str(&pstats.s_str, -cur_ring[LEFT]->o_arm);
@@ -201,14 +201,14 @@ quaff()
 		add_str(&pstats.s_str, cur_ring[LEFT]->o_arm);
 	    if (ISRING(RIGHT, R_ADDSTR))
 		add_str(&pstats.s_str, cur_ring[RIGHT]->o_arm);
-	    msg("hey, this tastes great.  It make you feel warm all over");
+	    msg(lang_text(TXT_POTION_TASTY));
 	when P_BLIND:
 	    do_pot(P_BLIND, TRUE);
 	when P_LEVIT:
 	    do_pot(P_LEVIT, TRUE);
 #ifdef MASTER
 	otherwise:
-	    msg("what an odd tasting potion!");
+	    msg(lang_text(TXT_POTION_STRANGE_TASTE));
 	    return;
 #endif
     }
@@ -371,5 +371,6 @@ do_pot(int type, bool knowit)
     }
     else
 	lengthen(pp->pa_daemon, t);
-    msg(choose_str(pp->pa_high, pp->pa_straight));
+    const char *message = choose_str(lang_text(pp->pa_high), lang_text(pp->pa_straight));
+    msg("%s", message ? message : prbuf);
 }

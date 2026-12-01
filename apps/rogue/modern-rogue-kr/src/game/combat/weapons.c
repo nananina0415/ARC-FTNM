@@ -49,7 +49,7 @@ missile(int ydelta, int xdelta)
     /*
      * Get which thing we are hurling
      */
-    if ((obj = get_item("throw", WEAPON)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_THROW), WEAPON)) == NULL)
 	return;
     if (!dropcheck(obj) || is_current(obj))
 	return;
@@ -144,7 +144,7 @@ fall(THING *obj, bool pr)
 	    has_hit = FALSE;
 	}
 	msg("the %s vanishes as it hits the ground",
-	    weap_info[obj->o_which].oi_name);
+	    lang_text(weap_info[obj->o_which].oi_name));
     }
     discard(obj);
 }
@@ -232,7 +232,7 @@ wield()
 	return;
     }
     cur_weapon = oweapon;
-    if ((obj = get_item("wield", WEAPON)) == NULL)
+    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_WIELD), WEAPON)) == NULL)
     {
 bad:
 	after = FALSE;

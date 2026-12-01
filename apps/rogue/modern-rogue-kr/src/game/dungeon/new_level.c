@@ -89,6 +89,8 @@ new_level(void)
 {
     set_dungeon_visible(TRUE);
     wclear(game_screen);
+    clear_game_text();
+    mpos = 0;
     generate_level();
     enter_room(&hero);
     mvwaddch(game_screen, hero.y, hero.x, PLAYER);

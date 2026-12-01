@@ -24,7 +24,7 @@ ring_on()
     THING *obj;
     int ring;
 
-    obj = get_item("put on", RING);
+    obj = get_item(lang_text(TXT_ITEM_ACTION_RING), RING);
     /*
      * Make certain that it is somethings that we want to wear
      */

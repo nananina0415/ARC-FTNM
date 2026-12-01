@@ -48,7 +48,7 @@ do_move(int dy, int dx)
     if (no_move)
     {
 	no_move--;
-	msg("you are still stuck in the bear trap");
+	msg(lang_text(TXT_TRAP_STILL_CAUGHT));
 	return;
     }
     /*
@@ -99,7 +99,7 @@ over:
     }
     else if (on(player, ISHELD) && ch != 'F')
     {
-	msg("you are being held");
+	msg(lang_text(TXT_TRAP_HELD));
 	return;
     }
     switch (ch)
@@ -274,40 +274,40 @@ be_trapped(coord *tc)
 	case T_DOOR:
 	    level++;
 	    new_level();
-	    msg("you fell into a trap!");
+	    msg(lang_text(TXT_TRAP_FELL));
 	when T_BEAR:
 	    no_move += BEARTIME;
-	    msg("you are caught in a bear trap");
+	    msg(lang_text(TXT_TRAP_CAUGHT));
         when T_MYST:
             switch(rnd(11))
             {
-                case 0: msg("you are suddenly in a parallel dimension");
-                when 1: msg("the light in here suddenly seems %s", rainbow[rnd(cNCOLORS)]);
-                when 2: msg("you feel a sting in the side of your neck");
-                when 3: msg("multi-colored lines swirl around you, then fade");
-                when 4: msg("a %s light flashes in your eyes", rainbow[rnd(cNCOLORS)]);
-                when 5: msg("a spike shoots past your ear!");
-                when 6: msg("%s sparks dance across your armor", rainbow[rnd(cNCOLORS)]);
-                when 7: msg("you suddenly feel very thirsty");
-                when 8: msg("you feel time speed up suddenly");
-                when 9: msg("time now seems to be going slower");
-                when 10: msg("you pack turns %s!", rainbow[rnd(cNCOLORS)]);
+                case 0: msg(lang_text(TXT_TRAP_OTHER_DIMENSION));
+                when 1: msg(lang_text(TXT_TRAP_LIGHT_CHANGED), rainbow[rnd(cNCOLORS)]);
+                when 2: msg(lang_text(TXT_TRAP_NECK_STINGS));
+                when 3: msg(lang_text(TXT_TRAP_COLORFUL_LINES));
+                when 4: msg(lang_text(TXT_TRAP_LIGHT_FLASH), rainbow[rnd(cNCOLORS)]);
+                when 5: msg(lang_text(TXT_TRAP_OBJECT_WHOOSH));
+                when 6: msg(lang_text(TXT_TRAP_ARMOR_SPARKS), rainbow[rnd(cNCOLORS)]);
+                when 7: msg(lang_text(TXT_TRAP_THIRSTY));
+                when 8: msg(lang_text(TXT_TRAP_TIME_SPEEDS_UP));
+                when 9: msg(lang_text(TXT_TRAP_TIME_SLOWS));
+                when 10: msg(lang_text(TXT_TRAP_BAG_CHANGED_COLOR), rainbow[rnd(cNCOLORS)]);
             }
 	when T_SLEEP:
 	    no_command += SLEEPTIME;
 	    player.t_flags &= ~ISRUN;
-	    msg("a strange white mist envelops you and you fall asleep");
+	    msg(lang_text(TXT_TRAP_SLEEP_MIST));
 	when T_ARROW:
 	    if (swing(pstats.s_lvl - 1, pstats.s_arm, 1))
 	    {
 		pstats.s_hpt -= roll(1, 6);
 		if (pstats.s_hpt <= 0)
 		{
-		    msg("an arrow killed you");
+		    msg(lang_text(TXT_TRAP_ARROW_FATAL));
 		    death('a');
 		}
 		else
-		    msg("oh no! An arrow shot you");
+		    msg(lang_text(TXT_TRAP_ARROW_HIT));
 	    }
 	    else
 	    {
@@ -316,7 +316,7 @@ be_trapped(coord *tc)
 		arrow->o_count = 1;
 		arrow->o_pos = hero;
 		fall(arrow, FALSE);
-		msg("an arrow shoots past you");
+		msg(lang_text(TXT_TRAP_ARROW_MISS));
 	    }
 	when T_TELEP:
 	    /*
@@ -327,21 +327,21 @@ be_trapped(coord *tc)
 	    mvwaddch(game_screen, tc->y, tc->x, TRAP);
 	when T_DART:
 	    if (!swing(pstats.s_lvl+1, pstats.s_arm, 1))
-		msg("a small dart whizzes by your ear and vanishes");
+		msg(lang_text(TXT_TRAP_DART_MISS));
 	    else
 	    {
 		pstats.s_hpt -= roll(1, 4);
 		if (pstats.s_hpt <= 0)
 		{
-		    msg("a poisoned dart killed you");
+		    msg(lang_text(TXT_TRAP_DART_FATAL));
 		    death('d');
 		}
 		if (!ISWEARING(R_SUSTSTR) && !save(VS_POISON))
 		    chg_str(-1);
-		msg("a small dart just hit you in the shoulder");
+		msg(lang_text(TXT_TRAP_DART_HIT));
 	    }
 	when T_RUST:
-	    msg("a gush of water hits you on the head");
+	    msg(lang_text(TXT_TRAP_RUST_WATER));
 	    rust_armor(cur_armor);
     }
     flush_type();
@@ -407,14 +407,14 @@ rust_armor(THING *arm)
     if ((arm->o_flags & ISPROT) || ISWEARING(R_SUSTARM))
     {
 	if (!to_death)
-	    msg("the rust vanishes instantly");
+	    msg(lang_text(TXT_TRAP_RUST_RESISTED));
     }
     else
     {
 	arm->o_arm++;
 	if (!terse)
-	    msg("your armor appears to be weaker now. Oh my!");
+	    msg(lang_text(TXT_TRAP_ARMOR_WEAKENING));
 	else
-	    msg("your armor weakens");
+	    msg(lang_text(TXT_TRAP_ARMOR_WEAKENED));
     }
 }

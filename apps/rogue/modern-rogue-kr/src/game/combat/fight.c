@@ -18,28 +18,6 @@
 
 #define	EQSTR(a, b)	(strcmp(a, b) == 0)
 
-char *h_names[] = {		/* strings for hitting */
-	" scored an excellent hit on ",
-	" hit ",
-	" have injured ",
-	" swing and hit ",
-	" scored an excellent hit on ",
-	" hit ",
-	" has injured ",
-	" swings and hits "
-};
-
-char *m_names[] = {		/* strings for missing */
-	" miss",
-	" swing and miss",
-	" barely miss",
-	" don't hit",
-	" misses",
-	" swings and misses",
-	" barely misses",
-	" doesn't hit",
-};
-
 /*
  * adjustments to hit probabilities due to strength
  */
@@ -65,7 +43,8 @@ fight(coord *mp, THING *weap, bool thrown)
 {
     register THING *tp;
     register bool did_hit = TRUE;
-    register char *mname, ch;
+    const char *mname;
+    register char ch;
 
     /*
      * Find the monster we want to fight
@@ -94,8 +73,8 @@ fight(coord *mp, THING *weap, bool thrown)
 	    ch = (char)(rnd(26) + 'A');
 	    mvwaddch(game_screen, tp->t_pos.y, tp->t_pos.x, ch);
 	}
-	msg(choose_str("heavy!  That's a nasty critter!",
-		       "wait!  That's a xeroc!"));
+	msg(choose_str(lang_text(TXT_COMBAT_DANGEROUS),
+		       lang_text(TXT_COMBAT_XEROC_REVEALED)));
 	if (!thrown)
 	    return FALSE;
     }
@@ -116,12 +95,12 @@ fight(coord *mp, THING *weap, bool thrown)
 	    player.t_flags &= ~CANHUH;
 	    endmsg();
 	    has_hit = FALSE;
-	    msg("your hands stop glowing %s", pick_color("red"));
+	    msg(lang_text(TXT_COMBAT_HANDS_FADE), pick_color("red"));
 	}
 	if (tp->t_stats.s_hpt <= 0)
 	    killed(tp, TRUE);
 	else if (did_hit && !on(player, ISBLIND))
-	    msg("%s appears confused", mname);
+	    msg(lang_text(TXT_COMBAT_CONFUSED), mname);
 	did_hit = TRUE;
     }
     else
@@ -139,7 +118,7 @@ fight(coord *mp, THING *weap, bool thrown)
 int
 attack(THING *mp)
 {
-    register char *mname;
+    const char *mname;
     register int oldhp;
 
     /*
@@ -199,9 +178,9 @@ attack(THING *mp)
 		    player.t_flags &= ~ISRUN;
 		    if (!no_command)
 		    {
-			addmsg("you are frozen");
+			addmsg(lang_text(TXT_COMBAT_FROZEN));
 			if (!terse)
-			    addmsg(" by the %s", mname);
+			    addmsg(" (%s)", mname);
 			endmsg();
 		    }
 		    no_command += rnd(2) + 2;
@@ -217,16 +196,16 @@ attack(THING *mp)
 			{
 			    chg_str(-1);
 			    if (!terse)
-				msg("you feel a bite in your leg and now feel weaker");
+				msg(lang_text(TXT_COMBAT_LEG_BITE));
 			    else
-				msg("a bite has weakened you");
+				msg(lang_text(TXT_COMBAT_BITE_WEAKEN));
 			}
 			else if (!to_death)
 			{
 			    if (!terse)
-				msg("a bite momentarily weakens you");
+				msg(lang_text(TXT_COMBAT_BITE_TEMPORARY));
 			    else
-				msg("bite has no effect");
+				msg(lang_text(TXT_COMBAT_BITE_RESISTED));
 			}
 		    }
 		when 'W':
@@ -260,7 +239,7 @@ attack(THING *mp)
 			    pstats.s_hpt = 1;
 			if (max_hp <= 0)
 			    death(mp->t_type);
-			msg("you suddenly feel weaker");
+			msg(lang_text(TXT_COMBAT_SUDDEN_WEAKNESS));
 		    }
 		when 'F':
 		    /*
@@ -286,7 +265,7 @@ attack(THING *mp)
 		    remove_mon(&mp->t_pos, mp, FALSE);
                     mp=NULL;
 		    if (purse != lastpurse)
-			msg("your purse feels lighter");
+			msg(lang_text(TXT_COMBAT_GOLD_STOLEN));
 		}
 		when 'N':
 		{
@@ -308,7 +287,7 @@ attack(THING *mp)
 			remove_mon(&mp->t_pos, monster_at(mp->t_pos.y, mp->t_pos.x), FALSE);
                         mp=NULL;
 			leave_pack(steal, FALSE, FALSE);
-			msg("she stole %s!", inv_name(steal, TRUE));
+			msg(lang_text(TXT_COMBAT_ITEM_STOLEN), inv_name(steal, TRUE));
 			discard(steal);
 		    }
 		}
@@ -345,29 +324,20 @@ attack(THING *mp)
  * set_mname:
  *	return the monster name for the given monster
  */
-char *
+const char *
 set_mname(THING *tp)
 {
     int ch;
-    char *mname;
-    static char tbuf[MAXSTR] = { 't', 'h', 'e', ' ' };
-
     if (!see_monst(tp) && !on(player, SEEMONST))
-	return (terse ? "it" : "something");
-    else if (on(player, ISHALU))
-    {
-	wmove(game_screen, tp->t_pos.y, tp->t_pos.x);
-	ch = toascii(winch(game_screen));
-	if (!isupper(ch))
-	    ch = rnd(26);
-	else
-	    ch -= 'A';
-	mname = monsters[ch].m_name;
-    }
-    else
-	mname = monsters[tp->t_type - 'A'].m_name;
-    strcpy(&tbuf[4], mname);
-    return tbuf;
+        return lang_text(TXT_COMBAT_UNKNOWN_ATTACKER);
+    if (on(player, ISHALU)) {
+        wmove(game_screen, tp->t_pos.y, tp->t_pos.x);
+        ch = toascii(winch(game_screen));
+        if (!isupper(ch))
+            ch = MONSTER_AQUATOR + rnd(26);
+    } else
+        ch = tp->t_type;
+    return monster_name(ch);
 }
 
 /*
@@ -477,116 +447,45 @@ roll_em(THING *thatt, THING *thdef, THING *weap, bool hurl)
     return did_hit;
 }
 
-/*
- * prname:
- *	The print name of a combatant
- */
-char *
-prname(char *mname, bool upper)
+static void attack_result(const char *attacker, const char *defender,
+                          const char *result, bool noend)
 {
-    static char tbuf[MAXSTR];
-
-    *tbuf = '\0';
-    if (mname == 0)
-	strcpy(tbuf, "you"); 
-    else
-	strcpy(tbuf, mname);
-    if (upper)
-	*tbuf = (char) toupper(*tbuf);
-    return tbuf;
+    addmsg("%s -> %s: %s", attacker ? attacker : lang_text(TXT_PLAYER),
+           defender ? defender : lang_text(TXT_PLAYER), result);
+    if (!noend)
+        endmsg();
 }
 
-/*
- * thunk:
- *	A missile hits a monster
- */
 void
-thunk(THING *weap, char *mname, bool noend)
+thunk(THING *weap, const char *mname, bool noend)
 {
-    if (to_death)
-	return;
-    if (weap->o_type == WEAPON)
-	addmsg("the %s hits ", weap_info[weap->o_which].oi_name);
-    else
-	addmsg("you hit ");
-    addmsg("%s", mname);
-    if (!noend)
-	endmsg();
+    if (!to_death)
+        attack_result(weap->o_type == WEAPON ? lang_text(weap_info[weap->o_which].oi_name) : NULL,
+                      mname, lang_text(TXT_COMBAT_HIT), noend);
 }
 
-/*
- * hit:
- *	Print a message to indicate a succesful hit
- */
-
 void
-hit(char *er, char *ee, bool noend)
+hit(const char *er, const char *ee, bool noend)
 {
-    int i;
-    char *s;
-    extern char *h_names[];
-
-    if (to_death)
-	return;
-    addmsg(prname(er, TRUE));
-    if (terse)
-	s = " hit";
-    else
-    {
-	i = rnd(4);
-	if (er != NULL)
-	    i += 4;
-	s = h_names[i];
-    }
-    addmsg(s);
-    if (!terse)
-	addmsg(prname(ee, FALSE));
-    if (!noend)
-	endmsg();
+    static const RogueText results[] = {TXT_COMBAT_DIRECT_HIT, TXT_COMBAT_HIT, TXT_COMBAT_INJURED, TXT_COMBAT_ATTACK_LANDED};
+    if (!to_death)
+        attack_result(er, ee, terse ? lang_text(TXT_COMBAT_HIT) : lang_text(results[rnd(4)]), noend);
 }
 
-/*
- * miss:
- *	Print a message to indicate a poor swing
- */
 void
-miss(char *er, char *ee, bool noend)
+miss(const char *er, const char *ee, bool noend)
 {
-    int i;
-    extern char *m_names[];
-
-    if (to_death)
-	return;
-    addmsg(prname(er, TRUE));
-    if (terse)
-	i = 0;
-    else
-	i = rnd(4);
-    if (er != NULL)
-	i += 4;
-    addmsg(m_names[i]);
-    if (!terse)
-	addmsg(" %s", prname(ee, FALSE));
-    if (!noend)
-	endmsg();
+    static const RogueText results[] = {TXT_COMBAT_MISS, TXT_COMBAT_ATTACK_FAILED, TXT_COMBAT_NEAR_MISS, TXT_COMBAT_FAILED_TO_HIT};
+    if (!to_death)
+        attack_result(er, ee, terse ? lang_text(results[0]) : lang_text(results[rnd(4)]), noend);
 }
 
-/*
- * bounce:
- *	A missile misses a monster
- */
 void
-bounce(THING *weap, char *mname, bool noend)
+bounce(THING *weap, const char *mname, bool noend)
 {
-    if (to_death)
-	return;
-    if (weap->o_type == WEAPON)
-	addmsg("the %s misses ", weap_info[weap->o_which].oi_name);
-    else
-	addmsg("you missed ");
-    addmsg(mname);
-    if (!noend)
-	endmsg();
+    if (!to_death)
+        attack_result(weap->o_type == WEAPON ? lang_text(weap_info[weap->o_which].oi_name) : NULL,
+                      mname, lang_text(TXT_COMBAT_MISS), noend);
 }
 
 /*
@@ -627,7 +526,7 @@ remove_mon(coord *mp, THING *tp, bool waskill)
 void
 killed(THING *tp, bool pr)
 {
-    char *mname;
+    const char *mname;
 
     pstats.s_exp += tp->t_stats.s_exp;
 
@@ -661,20 +560,11 @@ killed(THING *tp, bool pr)
      */
     mname = set_mname(tp);
     remove_mon(&tp->t_pos, tp, TRUE);
-    if (pr)
-    {
-	if (has_hit)
-	{
-	    addmsg(".  Defeated ");
-	    has_hit = FALSE;
-	}
-	else
-	{
-	    if (!terse)
-		addmsg("you have ");
-	    addmsg("defeated ");
-	}
-	msg(mname);
+    if (pr) {
+        if (has_hit)
+            addmsg(".  ");
+        has_hit = FALSE;
+        msg(lang_text(TXT_COMBAT_KILLED), mname);
     }
     /*
      * Do adjustments if he went up a level

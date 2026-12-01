@@ -84,7 +84,7 @@ void
 unconfuse()
 {
     player.t_flags &= ~ISHUH;
-    msg("you feel less %s now", choose_str("trippy", "confused"));
+    msg(lang_text(TXT_EFFECT_SUBSIDES), choose_str(lang_text(TXT_EFFECT_WOOZINESS), lang_text(TXT_EFFECT_CONFUSION)));
 }
 
 /*
@@ -115,8 +115,8 @@ sight()
 	player.t_flags &= ~ISBLIND;
 	if (!(proom->r_flags & ISGONE))
 	    enter_room(&hero);
-	msg(choose_str("far out!  Everything is all cosmic again",
-		       "the veil of darkness lifts"));
+	msg(choose_str(lang_text(TXT_VISION_AWE),
+		       lang_text(TXT_VISION_RESTORED)));
     }
 }
 
@@ -128,7 +128,7 @@ void
 nohaste()
 {
     player.t_flags &= ~ISHASTE;
-    msg("you feel yourself slowing down");
+    msg(lang_text(TXT_MOVEMENT_SLOWER));
 }
 
 /*
@@ -153,9 +153,9 @@ stomach()
 	no_command += rnd(8) + 4;
 	hungry_state = 3;
 	if (!terse)
-	    addmsg(choose_str("the munchies overpower your motor capabilities.  ",
-			      "you feel too weak from lack of food.  "));
-	msg(choose_str("You freak out", "You faint"));
+	    addmsg(choose_str(lang_text(TXT_HUNGER_UNBEARABLE),
+			      lang_text(TXT_HUNGER_STRENGTH_DRAINED)));
+	msg(choose_str(lang_text(TXT_HUNGER_FAINTED), lang_text(TXT_HUNGER_FAINTED)));
     }
     else
     {
@@ -165,17 +165,17 @@ stomach()
 	if (food_left < MORETIME && oldfood >= MORETIME)
 	{
 	    hungry_state = 2;
-	    msg(choose_str("the munchies are interfering with your motor capabilites",
-			   "you are starting to feel weak"));
+	    msg(choose_str(lang_text(TXT_HUNGER_CAN_BARELY_MOVE),
+			   lang_text(TXT_HUNGER_WEAKENING)));
 	}
 	else if (food_left < 2 * MORETIME && oldfood >= 2 * MORETIME)
 	{
 	    hungry_state = 1;
 	    if (terse)
-		msg(choose_str("getting the munchies", "getting hungry"));
+		msg(choose_str(lang_text(TXT_HUNGER_FEELS_HUNGRY), lang_text(TXT_HUNGER_FEELS_HUNGRY)));
 	    else
-		msg(choose_str("you are getting the munchies",
-			       "you are starting to get hungry"));
+		msg(choose_str(lang_text(TXT_HUNGER_NEED_FOOD),
+			       lang_text(TXT_HUNGER_GETTING_HUNGRY)));
 	}
     }
     if (hungry_state != orig_hungry) { 
@@ -231,7 +231,7 @@ come_down()
 	    wstandend(game_screen);
 	}
     }
-    msg("Everything looks SO boring now.");
+    msg(lang_text(TXT_HALLUCINATION_ENDS));
 }
 
 /*
@@ -290,6 +290,6 @@ void
 land()
 {
     player.t_flags &= ~ISLEVIT;
-    msg(choose_str("bummer!  You've hit the ground",
-		   "you float gently to the ground"));
+    msg(choose_str(lang_text(TXT_LEVITATION_LANDED_SUDDENLY),
+		   lang_text(TXT_LEVITATION_LANDED)));
 }

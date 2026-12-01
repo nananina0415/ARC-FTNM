@@ -1919,7 +1919,7 @@ rs_save_file(FILE *savef)
     rs_write_boolean(savef, kamikaze);              /* 14 */
     rs_write_boolean(savef, lower_msg);             /* 15 */
     rs_write_boolean(savef, move_on);               /* 16 */
-    rs_write_boolean(savef, msg_esc);               /* 17 */
+    rs_write_boolean(savef, FALSE);                 /* 17: 저장 형식 예약 필드 */
     rs_write_boolean(savef, passgo);                /* 18 */
     rs_write_boolean(savef, playing);               /* 19 */
     rs_write_boolean(savef, q_comm);                /* 20 */
@@ -2029,6 +2029,7 @@ int
 rs_restore_file(FILE *inf)
 {
     int dummyint;
+    bool reserved_message_flag;
 
     if (read_error || format_error)
         return(READSTAT);
@@ -2049,7 +2050,7 @@ rs_restore_file(FILE *inf)
     rs_read_boolean(inf, &kamikaze);            /* 14 */
     rs_read_boolean(inf, &lower_msg);           /* 15 */
     rs_read_boolean(inf, &move_on);             /* 16 */
-    rs_read_boolean(inf, &msg_esc);             /* 17 */
+    rs_read_boolean(inf, &reserved_message_flag); /* 17 */
     rs_read_boolean(inf, &passgo);              /* 18 */
     rs_read_boolean(inf, &playing);             /* 19 */
     rs_read_boolean(inf, &q_comm);              /* 20 */

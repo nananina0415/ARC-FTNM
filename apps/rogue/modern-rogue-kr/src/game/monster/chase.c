@@ -172,7 +172,7 @@ over:
 	    delta.x = sign(hero.x - th->t_pos.x);
 	    if (has_hit)
 		endmsg();
-	    fire_bolt(&th->t_pos, &delta, "flame");
+	    fire_bolt(&th->t_pos, &delta, TXT_BOLT_FLAME);
 	    running = FALSE;
 	    count = 0;
 	    quiet = 0;

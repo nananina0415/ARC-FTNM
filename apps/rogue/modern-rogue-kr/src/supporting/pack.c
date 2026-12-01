@@ -45,7 +45,7 @@ add_pack(THING *obj, bool silent)
 	    detach(lvl_obj, obj);
 	    mvwaddch(game_screen, hero.y, hero.x, floor_ch());
 	    discard(obj);
-	    msg("the scroll turns to dust as you pick it up");
+	    msg(lang_text(TXT_SCARE_SCROLL_CRUMBLED));
 	    return;
 	}
 
@@ -150,9 +150,7 @@ out:
      */
     if (!silent)
     {
-	if (!terse)
-	    addmsg("you now have ");
-	msg("%s (%c)", inv_name(obj, !terse), obj->o_packch);
+	msg(lang_text(TXT_ITEM_FOUND), inv_name(obj, !terse), obj->o_packch);
     }
 }
 
@@ -261,14 +259,7 @@ inventory(THING *list, int type)
 	else
 #endif
 	    sprintf(inv_temp, "%c) %%s", list->o_packch);
-	msg_esc = TRUE;
-	if (add_line(inv_temp, inv_name(list, FALSE)) == ESCAPE)
-	{
-	    msg_esc = FALSE;
-	    msg("");
-	    return TRUE;
-	}
-	msg_esc = FALSE;
+	add_line(inv_temp, inv_name(list, FALSE));
     }
     if (n_objs == 0)
     {
@@ -336,9 +327,7 @@ pick_up(char ch)
 void
 move_msg(THING *obj)
 {
-    if (!terse)
-	addmsg("you ");
-    msg("moved onto %s", inv_name(obj, TRUE));
+    msg(lang_text(TXT_ITEM_UNDERFOOT), inv_name(obj, TRUE));
 }
 
 /*
@@ -353,12 +342,12 @@ picky_inven()
     char mch;
 
     if (pack == NULL)
-	msg("you aren't carrying anything");
+	msg(lang_text(TXT_ITEM_NO_ITEMS));
     else if (next(pack) == NULL)
 	msg("a) %s", inv_name(pack, FALSE));
     else
     {
-	msg(terse ? "item: " : "which item do you wish to inventory: ");
+	msg(terse ? lang_text(TXT_ITEM_SHORT_PROMPT) : lang_text(TXT_ITEM_INSPECT_PROMPT));
 	mpos = 0;
 	if ((mch = readchar()) == ESCAPE)
 	{
@@ -371,7 +360,7 @@ picky_inven()
 		msg("%c) %s", mch, inv_name(obj, FALSE));
 		return;
 	    }
-	msg("'%s' not in pack", unctrl(mch));
+	msg(lang_text(TXT_ITEM_BAD_CHOICE), unctrl(mch));
     }
 }
 
@@ -380,30 +369,25 @@ picky_inven()
  *	Pick something out of a pack for a purpose
  */
 THING *
-get_item(char *purpose, int type)
+get_item(const char *purpose, int type)
 {
     THING *obj;
     char ch;
 
     if (pack == NULL)
-	msg("you aren't carrying anything");
+	msg(lang_text(TXT_ITEM_NO_ITEMS));
     else if (again)
 	if (last_pick)
 	    return last_pick;
 	else
-	    msg("you ran out");
+	    msg(lang_text(TXT_ITEM_USED_UP));
     else
     {
 	for (;;)
 	{
-	    if (!terse)
-		addmsg("which object do you want to ");
-	    addmsg(purpose);
-	    if (terse)
-		addmsg(" what");
-	    msg("? (* for list): ");
+	    msg(lang_text(TXT_ITEM_ACTION_PROMPT), purpose);
 	    ch = readchar();
-	    mpos = 0;
+	    dismiss_game_prompt();
 	    /*
 	     * Give the poor player a chance to abort the command
 	     */
@@ -417,7 +401,6 @@ get_item(char *purpose, int type)
 	    n_objs = 1;		/* normal case: person types one char */
 	    if (ch == '*')
 	    {
-		mpos = 0;
 		if (inventory(pack, type) == 0)
 		{
 		    after = FALSE;
@@ -430,7 +413,7 @@ get_item(char *purpose, int type)
 		    break;
 	    if (obj == NULL)
 	    {
-		msg("'%s' is not a valid item",unctrl(ch));
+		msg(lang_text(TXT_ITEM_ACTION_MISSING),unctrl(ch));
 		continue;
 	    }
 	    else 
@@ -454,7 +437,7 @@ money(int value)
     {
 	if (!terse)
 	    addmsg("you found ");
-	msg("%d gold pieces", value);
+	msg(lang_text(TXT_ITEM_GOLD_COUNT), value);
     }
 }
 

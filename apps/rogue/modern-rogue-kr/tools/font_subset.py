@@ -7,6 +7,7 @@ from pathlib import Path
 TILE_SIZE = 16
 TEXT_WIDTH = TILE_SIZE // 2
 TEXT_CODES = range(32, 127)
+HANGUL_CODES = range(0xAC00, 0xD7A4)
 
 
 def fit_square(rows, width):
@@ -62,29 +63,39 @@ def generate(bdf, source, output):
     needed.update(ord(ch) for ch in re.findall(r"u'(.)'", source.read_text(encoding="utf-8")))
     glyphs = {}
     text_glyphs = {}
+    hangul_glyphs = {}
     with bdf.open(encoding="ascii", errors="replace") as stream:
         for line in stream:
             if line.startswith("ENCODING "):
                 code = int(line.split()[1])
             elif line.startswith("BBX "):
                 width, height, dx, dy = map(int, line.split()[1:])
-            elif line.strip() == "BITMAP" and code in needed:
+            elif line.strip() == "BITMAP" and (code in needed or code in HANGUL_CODES):
                 if (height, dx, dy) != (TILE_SIZE, 0, -2) or width not in (TEXT_WIDTH, TILE_SIZE):
                     raise ValueError(f"Unsupported bitmap for U+{code:04X}")
                 rows = [int(next(stream), 16) for _ in range(height)]
-                glyphs[code] = fit_square(rows, width)
+                if code in HANGUL_CODES:
+                    if width != TILE_SIZE:
+                        raise ValueError(f"Unsupported Hangul width for U+{code:04X}")
+                    hangul_glyphs[code] = rows
+                if code in needed:
+                    glyphs[code] = fit_square(rows, width)
                 if code in TEXT_CODES:
                     text_glyphs[code] = [sum(
                         ((row >> (width - x * width // TEXT_WIDTH - 1)) & 1)
                         << (TEXT_WIDTH - x - 1) for x in range(TEXT_WIDTH)
                     ) for row in rows]
+    if missing_hangul := set(HANGUL_CODES) - hangul_glyphs.keys():
+        raise ValueError(f"Missing Hangul glyphs: {sorted(missing_hangul)}")
     if missing := needed - glyphs.keys():
         raise ValueError(f"Missing Unifont glyphs: {sorted(missing)}")
     square_data = "".join(f"    {{0x{code:04x}, {format_rows(glyphs[code])}}},\n"
                           for code in sorted(glyphs))
     text_data = "".join(f"    {format_rows(text_glyphs[code])},\n" for code in TEXT_CODES)
+    hangul_data = "".join(f"    {format_rows(hangul_glyphs[code])},\n" for code in HANGUL_CODES)
     data = ("static const struct bitmap font[] = {\n" + square_data + "};\n\n"
-            "static const uint16_t text_font[][GLYPH_SIZE] = {\n" + text_data + "};\n")
+            "static const uint16_t text_font[][GLYPH_SIZE] = {\n" + text_data + "};\n\n"
+            "static const uint16_t hangul_font[][GLYPH_SIZE] = {\n" + hangul_data + "};\n")
     output.parent.mkdir(exist_ok=True, parents=True)
     output.write_text(data, encoding="ascii")
 

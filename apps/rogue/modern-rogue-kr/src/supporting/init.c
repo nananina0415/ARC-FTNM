@@ -427,7 +427,7 @@ badcheck(char *name, struct obj_info *info, int bound)
 	return;
     printf("\nBad percentages for %s (bound = %d):\n", name, bound);
     for (end = &info[bound]; info < end; info++)
-	printf("%3d%% %s\n", info->oi_prob, info->oi_name);
+	printf("%3d%% %s\n", info->oi_prob, lang_text(info->oi_name));
     printf("[hit RETURN to continue]");
     fflush(stdout);
     while (getchar() != '\n')

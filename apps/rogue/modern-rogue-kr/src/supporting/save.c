@@ -47,7 +47,7 @@ over:
     {
 	for (;;)
 	{
-	    msg("save file (%s)? ", file_name);
+	    msg(lang_text(TXT_SAVE_DEFAULT_PROMPT), file_name);
 	    c = readchar();
 	    mpos = 0;
 	    if (c == ESCAPE)
@@ -58,7 +58,7 @@ over:
 	    else if (c == 'n' || c == 'N' || c == 'y' || c == 'Y')
 		break;
 	    else
-		msg("please answer Y or N");
+		msg(lang_text(TXT_SAVE_CONFIRM_KEYS));
 	}
 	if (c == 'y' || c == 'Y')
 	{
@@ -72,7 +72,7 @@ over:
     do
     {
 	mpos = 0;
-	msg("file name: ");
+	msg(lang_text(TXT_SAVE_FILENAME_PROMPT));
 	buf[0] = '\0';
 	if (get_str(buf, game_screen) == QUIT)
 	{
@@ -89,7 +89,7 @@ gotfile:
 	{
 	    for (;;)
 	    {
-		msg("File exists.  Do you wish to overwrite it?");
+		msg(lang_text(TXT_SAVE_OVERWRITE_PROMPT));
 		mpos = 0;
 		if ((c = readchar()) == ESCAPE)
 		    goto quit_it;
@@ -98,10 +98,10 @@ gotfile:
 		else if (c == 'n' || c == 'N')
 		    goto over;
 		else
-		    msg("Please answer Y or N");
+		    msg(lang_text(TXT_SAVE_CONFIRM_KEYS));
 	    }
 	    set_dungeon_visible(TRUE);
-    msg("file name: %s", buf);
+    msg(lang_text(TXT_SAVE_FILENAME), buf);
 	    md_unlink(file_name);
 	}
 	strcpy(file_name, buf);
@@ -246,7 +246,7 @@ restore(char *file, char **envp)
     clearok(curscr, TRUE);
     srand(md_getpid());
     set_dungeon_visible(TRUE);
-    msg("file name: %s", file);
+    msg(lang_text(TXT_SAVE_FILENAME), file);
     playit();
     /*NOTREACHED*/
     return(0);
