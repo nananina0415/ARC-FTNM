@@ -15,6 +15,7 @@ SOURCE_DIR = APP_DIR / "modern-rogue-kr"
 BUILD_ROOT = ARC_DIR.parent / "build"
 HOST_TARGET = {"win32": "windows", "linux": "linux", "darwin": "macos"}.get(sys.platform)
 TARGETS = ("windows", "linux", "macos", "mmix")
+DEFAULT_PLAYER_NAME = "쿠러기"
 
 
 def add_target_argument(parser):
@@ -30,6 +31,24 @@ def executable_path(target, *, build_root=BUILD_ROOT):
 def check_host(target):
     if target != "mmix" and target != HOST_TARGET:
         raise SystemExit(f"{target} 데스크톱 타깃은 해당 운영체제에서 빌드하고 실행하세요.")
+
+
+def compiler_prefix_maps(directory):
+    roots = dict.fromkeys((Path.home(), ARC_DIR.parent, directory.resolve()))
+    return " ".join(f'"-ffile-prefix-map={root.as_posix()}=."' for root in roots)
+
+
+def write_build_input(path, content):
+    if not path.is_file() or path.read_text(encoding="utf-8") != content:
+        path.write_text(content, encoding="utf-8")
+
+
+def prepare_desktop_build(directory):
+    name_bytes = "".join(f"\\x{byte:02x}" for byte in DEFAULT_PLAYER_NAME.encode("utf-8"))
+    defaults = directory / "rogue-build-defaults.h"
+    write_build_input(defaults, f'#define ROGUE_DEFAULT_PLAYER_NAME "{name_bytes}"\n')
+    write_build_input(directory / "rogue-build.rsp",
+                      f"-include {defaults.name}\n{compiler_prefix_maps(directory)}\n")
 
 
 def windows_toolchain(env):
@@ -66,6 +85,7 @@ def build_windows_sdl(directory, env):
     build_dir = sdl_output / "sdl"
     subprocess.run(["cmake", "-S", source, "-B", build_dir, "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc",
+                    f"-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG {compiler_prefix_maps(build_dir)}",
                     "-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TEST_LIBRARY=OFF",
                     "-DSDL_TESTS=OFF", f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={sdl_output}",
                     f"-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY={sdl_output}"], check=True, env=env)
@@ -123,6 +143,7 @@ def build(target, map_tests=False, *, if_needed=False, build_root=BUILD_ROOT):
                         f"-DPython3_EXECUTABLE={sys.executable}"], check=True)
         subprocess.run(["cmake", "--build", directory, "--target", "rogue_app"], check=True)
     else:
+        prepare_desktop_build(directory)
         env = os.environ.copy()
         env.setdefault("CFLAGS", "-O2 -std=gnu17")
         shell, make = "sh", "make"
