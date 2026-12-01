@@ -118,7 +118,7 @@ ARC-FTNM/
 │       ├── notice-map.json        — 라이선스 고지 매핑
 │       ├── link.ld                — ELF 링커 스크립트 (tools/mkexe.py로 실행파일 변환)
 │       ├── PureDOOM_kr.md         — 원본 PureDOOM 리드미 한국어 번역
-│       └── PureDOOM/              — PureDOOM-NoFloat (원본 Daivuk/PureDOOM, Git subtree, GPL v2)
+│       └── PureDOOM/              — PureDOOM-Global (원본 Daivuk/PureDOOM, Git subtree, GPL v2)
 │           ├── res/unifont-17.0.05.bdf — VGA 텍스트 박스용 GNU Unifont (SIL OFL v1.1)
 │           └── thirdparty/SDL/    — 데스크톱 예제용 SDL3 (Git 서브모듈)
 ├── drivers/
@@ -246,8 +246,8 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   ```
   ARC-FTNM/
   ├── apps/
-  │   └── doom/                         — GPL v2  (PureDOOM-NoFloat와 결합)
-  │       ├── PureDOOM/                 — GPL v2  (Daivuk/PureDOOM의 PureDOOM-NoFloat 포크)
+  │   └── doom/                         — GPL v2  (PureDOOM-Global와 결합)
+  │       ├── PureDOOM/                 — GPL v2  (Daivuk/PureDOOM의 PureDOOM-Global 포크)
   │       │   ├── res/unifont-17.0.05.bdf — SIL OFL v1.1  (VGA 텍스트 박스 글꼴)
   │       │   ├── src/DOOM/v_font_data.c  — SIL OFL v1.1  (Unifont 비트맵 데이터)
   │       │   └── thirdparty/SDL/        — Zlib  (데스크톱 예제용 SDL3)
