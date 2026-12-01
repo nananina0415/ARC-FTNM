@@ -18,6 +18,45 @@
 int total = 0;			/* total dynamic memory bytes */
 #endif
 
+struct game_item {
+    THING thing;
+    struct game_item *previous, *next;
+};
+struct item_label {
+    char *text;
+    struct item_label *next;
+};
+
+static struct game_item *game_items;
+static struct item_label *item_labels;
+
+char *keep_item_label(char *label)
+{
+    if (!label)
+        return NULL;
+    struct item_label *entry = malloc(sizeof *entry);
+    if (!entry) {
+        free(label);
+        return NULL;
+    }
+    entry->text = label;
+    entry->next = item_labels;
+    item_labels = entry;
+    return label;
+}
+
+void reset_game_items(void)
+{
+    while (game_items)
+        discard(&game_items->thing);
+    while (item_labels) {
+        struct item_label *entry = item_labels;
+        item_labels = entry->next;
+        free(entry->text);
+        free(entry);
+    }
+}
+
 /*
  * detach:
  *	takes an item out of whatever linked list it might be in
@@ -84,10 +123,17 @@ _free_list(THING **ptr)
 void
 discard(THING *item)
 {
+    struct game_item *entry = (struct game_item *)item;
+    if (entry->previous)
+        entry->previous->next = entry->next;
+    else
+        game_items = entry->next;
+    if (entry->next)
+        entry->next->previous = entry->previous;
 #ifdef MASTER
     total--;
 #endif
-    free((char *) item);
+    free(entry);
 }
 
 /*
@@ -97,17 +143,15 @@ discard(THING *item)
 THING *
 new_item()
 {
-    THING *item;
-
+    struct game_item *entry = calloc(1, sizeof *entry);
+    if (!entry)
+        my_exit(EXIT_FAILURE);
+    entry->next = game_items;
+    if (game_items)
+        game_items->previous = entry;
+    game_items = entry;
 #ifdef MASTER
-    if ((item = calloc(1, sizeof *item)) == NULL)
-	msg("ran out of memory after %d items", total);
-    else
-	total++;
-#else
-    item = calloc(1, sizeof *item);
+    total++;
 #endif
-    item->l_next = NULL;
-    item->l_prev = NULL;
-    return item;
+    return &entry->thing;
 }

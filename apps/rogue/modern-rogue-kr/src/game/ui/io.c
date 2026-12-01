@@ -14,6 +14,12 @@ static char msgbuf[MAXSTR];
 static size_t message_bytes;
 static void doadd(const char *fmt, va_list args);
 
+void reset_game_messages(void)
+{
+    msgbuf[0] = '\0';
+    message_bytes = 0;
+}
+
 /* VARARGS1 */
 void
 msg(const char *fmt, ...)

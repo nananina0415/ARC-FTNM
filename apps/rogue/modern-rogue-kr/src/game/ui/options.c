@@ -21,7 +21,8 @@
 
 #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
 
-#define	NUM_OPTS	(sizeof optlist / sizeof (OPTION))
+#define NUM_OPTIONS (sizeof optlist / sizeof *optlist)
+#define NUM_OPTS (NUM_OPTIONS - 1)
 
 /*
  * description of an option and what to do with it
@@ -63,15 +64,16 @@ OPTION	optlist[] = {
 		 whoami,	put_str,	get_str		},
     {"fruit",	 TXT_OPT_FRUIT,
 		 fruit,		put_str,	get_str		},
+    /* 기존 환경 옵션으로 지정한 저장 파일은 불러오기에서 찾을 수 있다. */
     {"file",	 TXT_OPT_SAVE_FILE,
 		 file_name,	put_str,	get_str		}
 };
 
-int panel_option_summary(int index, char *text, size_t size)
-{
-    static const RogueText inventory_labels[] = {
+static const RogueText inventory_labels[] = {
         [INV_OVER] = TXT_OPT_OVERLAY, [INV_SLOW] = TXT_OPT_MESSAGES, [INV_CLEAR] = TXT_OPT_FULLSCREEN
     };
+int panel_option_summary(int index, char *text, size_t size)
+{
     if (index < 0 || (size_t)index >= NUM_OPTS)
         return FALSE;
     const OPTION *op = &optlist[index];
@@ -162,10 +164,18 @@ pr_optname(OPTION *op)
  *	Put out a boolean
  */
 
-void
-put_bool(void *b)
+static void option_value(const char *text)
 {
-    waddstr(hw, *(bool *) b ? "True" : "False");
+    int row, column;
+    getyx(hw, row, column);
+    clear_menu_text_from(row, column);
+    write_menu_text(row, column, NUMCOLS, text);
+}
+
+void
+put_bool(void *value)
+{
+    option_value(lang_text(*(bool *)value ? TXT_OPT_ENABLED : TXT_OPT_DISABLED));
 }
 
 static void put_language(void *value)
@@ -218,7 +228,7 @@ put_str(void *str)
 void
 put_inv_t(void *ip)
 {
-    waddstr(hw, inv_t_name[*(int *) ip]);
+    option_value(lang_text(inventory_labels[*(int *)ip]));
 }
 
 /*
@@ -226,48 +236,30 @@ put_inv_t(void *ip)
  *	Allow changing a boolean option and print it out
  */
 int
-get_bool(void *vp, WINDOW *win)
+get_bool(void *value, WINDOW *win)
 {
-    bool *bp = (bool *) vp;
-    int oy, ox;
-    bool op_bad;
-
-    op_bad = TRUE;
-    getyx(win, oy, ox);
-    waddstr(win, *bp ? "True" : "False");
-    while (op_bad)	
-    {
-	wmove(win, oy, ox);
-	refresh_game_window(win);
-	switch (readchar())
-	{
-	    case 't':
-	    case 'T':
-		*bp = TRUE;
-		op_bad = FALSE;
-		break;
-	    case 'f':
-	    case 'F':
-		*bp = FALSE;
-		op_bad = FALSE;
-		break;
-	    case '\n':
-	    case '\r':
-		op_bad = FALSE;
-		break;
-	    case ESCAPE:
-		return QUIT;
-	    case '-':
-		return MINUS;
-	    default:
-		wmove(win, oy, ox + 10);
-		waddstr(win, "(T or F)");
-	}
+    bool *enabled = value;
+    int row, column;
+    getyx(win, row, column);
+    for (;;) {
+        char text[MAXSTR];
+        snprintf(text, sizeof text, "%s  %s", lang_text(*enabled ? TXT_OPT_ENABLED : TXT_OPT_DISABLED),
+                 lang_text(TXT_OPT_BOOL_KEYS));
+        wmove(win, row, column);
+        option_value(text);
+        refresh_game_window(win);
+        switch (readchar()) {
+        case 't': case 'T': *enabled = TRUE; break;
+        case 'f': case 'F': *enabled = FALSE; break;
+        case '\n': case '\r': break;
+        case ESCAPE: wmove(win, row, column); put_bool(value); return QUIT;
+        case '-': wmove(win, row, column); put_bool(value); return MINUS;
+        default: continue;
+        }
+        wmove(win, row, column);
+        put_bool(value);
+        return NORM;
     }
-    wmove(win, oy, ox);
-    waddstr(win, *bp ? "True" : "False");
-    waddch(win, '\n');
-    return NORM;
 }
 
 /*
@@ -284,7 +276,7 @@ get_sf(void *vp, WINDOW *win)
 
     was_sf = see_floor;
     retval = get_bool(bp, win);
-    if (retval == QUIT) return(QUIT);
+    if (retval != NORM) return retval;
     if (was_sf != see_floor)
     {
 	if (!see_floor) {
@@ -380,53 +372,32 @@ get_str(void *vopt, WINDOW *win)
  *	Get an inventory type name
  */
 int
-get_inv_t(void *vp, WINDOW *win)
+get_inv_t(void *value, WINDOW *win)
 {
-    int *ip = (int *) vp;
-    int oy, ox;
-    bool op_bad;
-
-    op_bad = TRUE;
-    getyx(win, oy, ox);
-    waddstr(win, inv_t_name[*ip]);
-    while (op_bad)	
-    {
-	wmove(win, oy, ox);
-	refresh_game_window(win);
-	switch (readchar())
-	{
-	    case 'o':
-	    case 'O':
-		*ip = INV_OVER;
-		op_bad = FALSE;
-		break;
-	    case 's':
-	    case 'S':
-		*ip = INV_SLOW;
-		op_bad = FALSE;
-		break;
-	    case 'c':
-	    case 'C':
-		*ip = INV_CLEAR;
-		op_bad = FALSE;
-		break;
-	    case '\n':
-	    case '\r':
-		op_bad = FALSE;
-		break;
-	    case ESCAPE:
-		return QUIT;
-	    case '-':
-		return MINUS;
-	    default:
-		wmove(win, oy, ox + 15);
-		waddstr(win, "(O, S, or C)");
-	}
+    int *inventory = value;
+    int row, column;
+    getyx(win, row, column);
+    for (;;) {
+        char text[MAXSTR];
+        snprintf(text, sizeof text, "%s  %s", lang_text(inventory_labels[*inventory]),
+                 lang_text(TXT_OPT_INVENTORY_KEYS));
+        wmove(win, row, column);
+        option_value(text);
+        refresh_game_window(win);
+        switch (readchar()) {
+        case 'o': case 'O': *inventory = INV_OVER; break;
+        case 's': case 'S': *inventory = INV_SLOW; break;
+        case 'c': case 'C': *inventory = INV_CLEAR; break;
+        case '\n': case '\r': break;
+        case ESCAPE: wmove(win, row, column); put_inv_t(value); return QUIT;
+        case '-': wmove(win, row, column); put_inv_t(value); return MINUS;
+        default: continue;
+        }
+        wmove(win, row, column);
+        put_inv_t(value);
+        return NORM;
     }
-    mvwprintw(win, oy, ox, "%s\n", inv_t_name[*ip]);
-    return NORM;
 }
-	
 
 #ifdef MASTER
 /*
@@ -475,7 +446,7 @@ parse_opts(char *str)
 	/*
 	 * Look it up and deal with it
 	 */
-	for (op = optlist; op <= &optlist[NUM_OPTS-1]; op++)
+	for (op = optlist; op < optlist + NUM_OPTIONS; op++)
 	    if (EQSTR(str, op->o_name, len))
 	    {
 		if (op->o_putfunc == put_language)

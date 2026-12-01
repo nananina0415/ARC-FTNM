@@ -143,7 +143,7 @@ fall(THING *obj, bool pr)
 	    endmsg();
 	    has_hit = FALSE;
 	}
-	msg("the %s vanishes as it hits the ground",
+	msg(lang_text(TXT_WEAPON_VANISHES),
 	    lang_text(weap_info[obj->o_which].oi_name));
     }
     discard(obj);
@@ -241,7 +241,7 @@ bad:
 
     if (obj->o_type == ARMOR)
     {
-	msg("you can't wield armor");
+	msg(lang_text(TXT_WEAPON_WRONG_ITEM));
 	goto bad;
     }
     if (is_current(obj))
@@ -249,9 +249,7 @@ bad:
 
     sp = inv_name(obj, TRUE);
     cur_weapon = obj;
-    if (!terse)
-	addmsg("you are now ");
-    msg("wielding %s (%c)", sp, obj->o_packch);
+    msg(lang_text(TXT_WEAPON_WIELDED), sp, obj->o_packch);
 }
 
 /*

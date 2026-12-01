@@ -2,10 +2,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include "lang.h"
+#include "platform/pixel_display.h"
 
 static const char *const strings[TXT_COUNT][LANG_COUNT] = {
 #define ROGUE_STRING(id, ko, en) [TXT_##id] = {[LANG_KO] = ko, [LANG_EN] = en},
+#define ROGUE_MATERIAL ROGUE_STRING
 #include "strings.def"
+#undef ROGUE_MATERIAL
+#undef ROGUE_STRING
+};
+
+static const RogueText materials[] = {
+#define ROGUE_STRING(id, ko, en)
+#define ROGUE_MATERIAL(id, ko, en) TXT_##id,
+#include "strings.def"
+#undef ROGUE_MATERIAL
 #undef ROGUE_STRING
 };
 
@@ -14,7 +25,23 @@ static const char *const language_codes[LANG_COUNT] = {"ko", "en"};
 
 const char *lang_text(RogueText text)
 {
-    return strings[text][current_language];
+    return lang_text_for(text, current_language);
+}
+
+const char *lang_text_for(RogueText text, RogueLanguage language)
+{
+    return strings[text][language];
+}
+
+const char *lang_material(const char *standard_name)
+{
+    if (!standard_name)
+        return "";
+    if (current_language != LANG_EN)
+        for (size_t i = 0; i < sizeof materials / sizeof *materials; ++i)
+            if (strcmp(standard_name, strings[materials[i]][LANG_EN]) == 0)
+                return lang_text(materials[i]);
+    return standard_name;
 }
 
 RogueLanguage lang_current(void)
@@ -29,7 +56,7 @@ const char *lang_code(RogueLanguage language)
 
 static char *language_path(void)
 {
-    char *directory = SDL_GetPrefPath("ARC-FTNM", "Rogue");
+    char *directory = rogue_user_data_path();
     if (!directory)
         return NULL;
     char *path = NULL;

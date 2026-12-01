@@ -288,7 +288,7 @@ runto(coord *runner)
      */
 #ifdef MASTER
     if ((tp = monster_at(runner->y, runner->x)) == NULL)
-	msg("couldn't find monster in runto at (%d,%d)", runner->y, runner->x);
+	msg(lang_text(TXT_MONSTER_MOVE_ERROR), runner->y, runner->x);
 #else
     tp = monster_at(runner->y, runner->x);
 #endif
@@ -433,7 +433,7 @@ roomin(coord *cp)
 	 && cp->y <= rp->r_pos.y + rp->r_max.y && rp->r_pos.y <= cp->y)
 	    return rp;
 
-    msg("in some bizarre place (%d, %d)", unc(*cp));
+    msg(lang_text(TXT_MONSTER_POSITION_DEBUG), unc(*cp));
 #ifdef MASTER
     abort();
     return NULL;

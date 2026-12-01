@@ -164,12 +164,7 @@ pack_room(bool from_floor, THING *obj)
 {
     if (++inpack > MAXPACK)
     {
-	if (!terse)
-	    addmsg("there's ");
-	addmsg("no room");
-	if (!terse)
-	    addmsg(" in your pack");
-	endmsg();
+	msg(lang_text(TXT_PACK_FULL));
 	if (from_floor)
 	    move_msg(obj);
 	inpack = MAXPACK;
@@ -264,11 +259,11 @@ inventory(THING *list, int type)
     if (n_objs == 0)
     {
 	if (terse)
-	    msg(type == 0 ? "empty handed" :
-			    "nothing appropriate");
+	    msg(type == 0 ? lang_text(TXT_ITEM_NO_ITEMS) :
+			    lang_text(TXT_PACK_NOTHING_APPROPRIATE));
 	else
-	    msg(type == 0 ? "you are empty handed" :
-			    "you don't have anything appropriate");
+	    msg(type == 0 ? lang_text(TXT_ITEM_NO_ITEMS) :
+			    lang_text(TXT_PACK_NO_APPROPRIATE));
 	return FALSE;
     }
     end_line();
@@ -435,8 +430,6 @@ money(int value)
     mvwaddch(game_screen, hero.y, hero.x, floor_ch());
     if (value > 0)
     {
-	if (!terse)
-	    addmsg("you found ");
 	msg(lang_text(TXT_ITEM_GOLD_COUNT), value);
     }
 }

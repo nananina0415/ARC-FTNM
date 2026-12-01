@@ -419,12 +419,17 @@ is_current(THING *obj)
     if (obj == cur_armor || obj == cur_weapon || obj == cur_ring[LEFT]
 	|| obj == cur_ring[RIGHT])
     {
-	if (!terse)
-	    addmsg("That's already ");
-	msg("in use");
+	msg(lang_text(TXT_ITEM_IN_USE));
 	return TRUE;
     }
     return FALSE;
+}
+
+static coord last_delt;
+
+void reset_game_direction(void)
+{
+    last_delt = (coord){0};
 }
 
 /*
@@ -436,7 +441,6 @@ bool
 get_dir()
 {
     bool gotit;
-    static coord last_delt= {0,0};
 
     if (again && last_dir != '\0')
     {

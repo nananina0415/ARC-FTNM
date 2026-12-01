@@ -73,7 +73,7 @@ static int endian = 0x01020304;
 #define  big_endian ( *((char *)&endian) == 0x01 )
 
 int
-rs_write(FILE *savef, void *ptr, size_t size)
+rs_write(FILE *savef, const void *ptr, size_t size)
 {
     if (write_error)
         return(WRITESTAT);
@@ -168,7 +168,7 @@ rs_read_char(FILE *inf, char *c)
 }
 
 int
-rs_write_chars(FILE *savef, char *c, int count)
+rs_write_chars(FILE *savef, const char *c, int count)
 {
     if (write_error)
         return(WRITESTAT);
@@ -506,7 +506,7 @@ rs_read_marker(FILE *inf, int id)
 /******************************************************************************/
 
 int
-rs_write_string(FILE *savef, char *s)
+rs_write_string(FILE *savef, const char *s)
 {
     int len = 0;
 
@@ -550,6 +550,10 @@ rs_read_new_string(FILE *inf, char **s)
 
     rs_read_int(inf, &len);
 
+    if (len < 0 || len > MAXSTR) {
+        format_error = TRUE;
+        return(READSTAT);
+    }
     if (len == 0)
         buf = NULL;
     else
@@ -561,6 +565,8 @@ rs_read_new_string(FILE *inf, char **s)
     }
 
     rs_read_chars(inf, buf, len);
+    if (buf && !READSTAT && buf[len - 1] != '\0')
+        format_error = TRUE;
 
     *s = buf;
 
@@ -1382,6 +1388,11 @@ rs_read_object(FILE *inf, THING *o)
     rs_read_int(inf, &o->_o._o_flags);
     rs_read_int(inf, &o->_o._o_group);
     rs_read_new_string(inf, &o->_o._o_label);
+    if (o->o_label) {
+        o->o_label = keep_item_label(o->o_label);
+        if (!o->o_label)
+            read_error = TRUE;
+    }
 
     return(READSTAT);
 }
@@ -1404,7 +1415,7 @@ rs_write_object_list(FILE *savef, THING *l)
 int
 rs_read_object_list(FILE *inf, THING **list)
 {
-    int i, cnt;
+    int i, cnt = 0;
     THING *l = NULL, *previous = NULL, *head = NULL;
 
     if (read_error || format_error)
@@ -1412,8 +1423,10 @@ rs_read_object_list(FILE *inf, THING **list)
 
     rs_read_marker(inf, RSID_OBJECTLIST);
     rs_read_int(inf, &cnt);
+    if (cnt < 0)
+        format_error = TRUE;
 
-    for (i = 0; i < cnt; i++)
+    for (i = 0; i < cnt && !READSTAT; i++)
     {
         l = new_item();
 
@@ -1736,7 +1749,7 @@ rs_write_thing_list(FILE *savef, THING *l)
 int
 rs_read_thing_list(FILE *inf, THING **list)
 {
-    int i, cnt;
+    int i, cnt = 0;
     THING *l = NULL, *previous = NULL, *head = NULL;
 
     if (read_error || format_error)
@@ -1745,8 +1758,10 @@ rs_read_thing_list(FILE *inf, THING **list)
     rs_read_marker(inf, RSID_MONSTERLIST);
 
     rs_read_int(inf, &cnt);
+    if (cnt < 0)
+        format_error = TRUE;
 
-    for (i = 0; i < cnt; i++)
+    for (i = 0; i < cnt && !READSTAT; i++)
     {
         l = new_item();
 
@@ -1900,8 +1915,7 @@ rs_read_places(FILE *inf, int count)
 int
 rs_save_file(FILE *savef)
 {
-    if (write_error)
-        return(WRITESTAT);
+    write_error = FALSE;
 
     rs_write_boolean(savef, after);                 /* 1  */    /* extern.c */
     rs_write_boolean(savef, again);                 /* 2  */
@@ -1956,7 +1970,10 @@ rs_save_file(FILE *savef)
     rs_write_char(savef,l_last_dir);
     rs_write_char(savef,last_comm);
     rs_write_char(savef,last_dir);
-    rs_write_strings(savef,tr_name,8);
+    /* 저장 파일의 함정 이름 필드는 영어 문자열 목록으로 저장한다. */
+    rs_write_int(savef, NTRAPS);
+    for (int i = 0; i < NTRAPS; ++i)
+        rs_write_string(savef, lang_text_for(tr_name[i], LANG_EN));
     rs_write_int(savef,n_objs);
     rs_write_int(savef, ntraps);
     rs_write_int(savef, hungry_state);
@@ -2029,10 +2046,9 @@ int
 rs_restore_file(FILE *inf)
 {
     int dummyint;
-    bool reserved_message_flag;
+    bool reserved_message_flag, stored_got_ltc;
 
-    if (read_error || format_error)
-        return(READSTAT);
+    read_error = format_error = FALSE;
 
     rs_read_boolean(inf, &after);               /* 1  */    /* extern.c */
     rs_read_boolean(inf, &again);               /* 2  */
@@ -2042,7 +2058,7 @@ rs_restore_file(FILE *inf)
     rs_read_boolean(inf, &door_stop);           /* 6  */
     rs_read_boolean(inf, &fight_flush);         /* 7  */
     rs_read_boolean(inf, &firstmove);           /* 8  */
-    rs_read_boolean(inf, &got_ltc);             /* 9  */
+    rs_read_boolean(inf, &stored_got_ltc);      /* 9  */
     rs_read_boolean(inf, &has_hit);             /* 10 */
     rs_read_boolean(inf, &in_shell);            /* 11 */
     rs_read_boolean(inf, &inv_describe);        /* 12 */
@@ -2073,21 +2089,34 @@ rs_restore_file(FILE *inf)
     rs_read_potions(inf);
     rs_read_chars(inf, prbuf, 2*MAXSTR);
     rs_read_rings(inf);
-    rs_read_new_string(inf,&release);
+    char *stored_release = NULL;
+    rs_read_new_string(inf, &stored_release);
+    free(stored_release);
     rs_read_char(inf, &runch);
     rs_read_scrolls(inf);
     rs_read_char(inf, &take);
     rs_read_chars(inf, whoami, MAXSTR);
     rs_read_sticks(inf);
-    rs_read_int(inf,&orig_dsusp);
+    rs_read_int(inf, &dummyint);
     rs_read_chars(inf, fruit, MAXSTR);
-    rs_read_chars(inf, home, MAXSTR);
-    rs_read_new_strings(inf,inv_t_name,3);
+    char stored_home[MAXSTR];
+    rs_read_chars(inf, stored_home, MAXSTR);
+    char *stored_inventory_names[3] = {0};
+    rs_read_new_strings(inf, stored_inventory_names, 3);
+    for (int i = 0; i < 3; ++i)
+        free(stored_inventory_names[i]);
     rs_read_char(inf, &l_last_comm);
     rs_read_char(inf, &l_last_dir);
     rs_read_char(inf, &last_comm);
     rs_read_char(inf, &last_dir);
-    rs_read_new_strings(inf,tr_name,8);
+    int trap_count = 0;
+    rs_read_int(inf, &trap_count);
+    if (trap_count != NTRAPS)
+        format_error = TRUE;
+    for (int i = 0; i < NTRAPS; ++i) {
+        char stored_name[MAXSTR];
+        rs_read_string(inf, stored_name, sizeof stored_name);
+    }
     rs_read_int(inf, &n_objs);
     rs_read_int(inf, &ntraps);
     rs_read_int(inf, &hungry_state);

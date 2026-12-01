@@ -21,7 +21,7 @@ static terrain_cell *cell_at(int y, int x, int allocate)
     if (!*block && allocate) {
         *block = malloc(BLOCK_WIDTH * sizeof **block);
         if (!*block) {
-            fputs("Cannot allocate dungeon terrain\n", stderr);
+            fputs(lang_text(TXT_TERRAIN_ALLOCATION_ERROR), stderr);
             exit(EXIT_FAILURE);
         }
         for (int i = 0; i < BLOCK_WIDTH; ++i)

@@ -43,6 +43,7 @@
 #include <sys/stat.h>
 #include <limits.h>
 #include <string.h>
+#include "lang/lang.h"
 #include <fcntl.h>
 #include <errno.h>
 #include <time.h>
@@ -81,11 +82,11 @@ init_check()
 #if defined(MAXLOAD) || defined(MAXUSERS)
     if (too_much())
     {
-	printf("Sorry, %s, but the system is too loaded now.\n", whoami);
-	printf("Try again later.  Meanwhile, why not enjoy a%s %s?\n",
+	printf(lang_text(TXT_SERVICE_BUSY), whoami);
+	printf(lang_text(TXT_SERVICE_TRY_LATER),
 	    vowelstr(fruit), fruit);
 	if (author())
-	    printf("However, since you're a good guy, it's up to you\n");
+	    printf(lang_text(TXT_SERVICE_ALLOWED));
 	else
 	    exit(1);
     }
@@ -112,16 +113,19 @@ open_score()
         return; 
     } 
 
-    scoreboard = fopen(scorefile, "r+");
+    scoreboard = fopen(scorefile, "r+b");
 
     if ((scoreboard == NULL) && (errno == ENOENT))
     {
-    	scoreboard = fopen(scorefile, "w+");
-        md_chmod(scorefile,0664);
+        scoreboard = fopen(scorefile, "w+bx");
+        if (scoreboard)
+            md_chmod(scorefile, 0664);
+        else if (errno == EEXIST)
+            scoreboard = fopen(scorefile, "r+b");
     }
 
     if (scoreboard == NULL) { 
-         fprintf(stderr, "Could not open %s for writing: %s\n", scorefile, strerror(errno)); 
+         fprintf(stderr, lang_text(TXT_ERR_SCORE_OPEN), scorefile, strerror(errno));
          fflush(stderr); 
     } 
 #else
@@ -297,7 +301,7 @@ checkout(int sig)
 	    chmsg("The load is rather high, O exaulted one");
 	}
 	else if (num_checks++ == 3)
-	    fatal("Sorry.  You took too long.  You are dead\n");
+	    fatal(lang_text(TXT_SERVICE_TOO_LONG));
 	checktime = (CHECKTIME * 60) / num_checks;
 	chmsg(msgs[num_checks - 1], ((double) checktime / 60.0));
     }
@@ -374,56 +378,19 @@ bool
 lock_sc()
 {
 #if defined(SCOREFILE) && defined(LOCKFILE)
-    int cnt;
-    static struct stat sbuf;
-    char *lockfile = LOCKFILE;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        lfd = fopen(LOCKFILE, "wx");
+        if (lfd)
+            return TRUE;
+        if (errno != EEXIST)
+            return FALSE;
 
-over:
-    if ((lfd=fopen(lockfile, "w+")) != NULL)
-	return TRUE;
-    for (cnt = 0; cnt < 5; cnt++)
-    {
-	md_sleep(1);
-	if ((lfd=fopen(lockfile, "w+")) != NULL)
-	    return TRUE;
+        struct stat information;
+        if (stat(LOCKFILE, &information) == 0 && time(NULL) - information.st_mtime > 30)
+            md_unlink(LOCKFILE);
+        md_sleep(1);
     }
-    if (stat(lockfile, &sbuf) < 0)
-    {
-	lfd=fopen(lockfile, "w+");
-	return TRUE;
-    }
-    if (time(NULL) - sbuf.st_mtime > 10)
-    {
-	if (md_unlink(lockfile) < 0)
-	    return FALSE;
-	goto over;
-    }
-    else
-    {
-	printf("The score file is very busy.  Do you want to wait longer\n");
-	printf("for it to become free so your score can get posted?\n");
-	printf("If so, type \"y\"\n");
-	(void) fgets(prbuf, MAXSTR, stdin);
-	if (prbuf[0] == 'y')
-	    for (;;)
-	    {
-		if ((lfd=fopen(lockfile, "w+")) != 0)
-		    return TRUE;
-		if (stat(lockfile, &sbuf) < 0)
-		{
-		    lfd=fopen(lockfile, "w+");
-		    return TRUE;
-		}
-		if (time(NULL) - sbuf.st_mtime > 10)
-		{
-		    if (md_unlink(lockfile) < 0)
-			return FALSE;
-		}
-		md_sleep(1);
-	    }
-	else
-	    return FALSE;
-    }
+    return FALSE;
 #else
     return TRUE;
 #endif

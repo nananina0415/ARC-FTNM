@@ -144,7 +144,7 @@ wanderer()
     runto(&tp->t_pos);
 #ifdef MASTER
     if (wizard)
-	msg("started a wandering %s", monsters[tp->t_type - MONSTER_AQUATOR].m_name);
+	msg(lang_text(TXT_MONSTER_WANDERING_DEBUG), monsters[tp->t_type - MONSTER_AQUATOR].m_name);
 #endif
 }
 
@@ -161,7 +161,7 @@ wake_monster(int y, int x)
 
 #ifdef MASTER
     if ((tp = monster_at(y, x)) == NULL)
-	msg("can't find monster in wake_monster");
+	msg(lang_text(TXT_MONSTER_WAKE_ERROR));
 #else
     tp = monster_at(y, x);
     if (tp == NULL) 	 	 

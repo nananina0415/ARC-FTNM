@@ -1,0 +1,710 @@
+#include <curses.h>
+#include <stdlib.h>
+#include <string.h>
+#include "core/rogue.h"
+#include "game/ui/front_screen.h"
+#include "game/ui/glyph_bitmap.h"
+#include "game/ui/status_panel.h"
+#include "platform/pixel_display.h"
+
+enum {
+    BOX_TOP = 6, BOX_BOTTOM = DISPLAY_ROWS - 4, BOX_LEFT = 3, BOX_RIGHT = NUMCOLS - 4,
+    SCORES_RIGHT = 53, BUTTONS_LEFT = SCORES_RIGHT + 3, BUTTON_TOP = BOX_TOP + 5,
+    SCORES_FIRST = BOX_TOP + 4, SCORES_PAGE = BOX_BOTTOM - SCORES_FIRST,
+    KEY_COLUMNS = 8, KEY_WIDTH = 8, KEY_GRID_LEFT = (NUMCOLS - KEY_COLUMNS * KEY_WIDTH) / 2,
+    KEY_GRID_RIGHT = KEY_GRID_LEFT + KEY_COLUMNS * KEY_WIDTH, KEY_TOP = DUNGEON_ROWS,
+    KEY_GRID_END_ROW = HINT_ROW - 1, KEY_CAPACITY = (KEY_GRID_END_ROW - KEY_TOP) * KEY_COLUMNS,
+    SLOT_FIRST = BOX_TOP + 3, SLOT_ROW_HEIGHT = 2, SLOT_NUMBER_COL = BOX_LEFT + 2,
+    SLOT_NAME_COL = SLOT_NUMBER_COL + 5, SLOT_DATE_COL = BOX_RIGHT - 23
+};
+
+static void draw_glyph(int row, int column, uint16_t glyph, int inverse)
+{
+    pixel_glyph(column * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE, glyph,
+                text_glyph_columns(glyph) * ASCII_GLYPH_WIDTH, inverse);
+}
+
+static void text_at(int row, int column, int end, const char *text, int inverse)
+{
+    while (*text) {
+        uint16_t glyph = decode_utf8(&text);
+        int width = text_glyph_columns(glyph);
+        if (glyph < ' ' || column + width > end)
+            break;
+        draw_glyph(row, column, glyph, inverse);
+        column += width;
+    }
+    if (inverse)
+        while (column < end)
+            draw_glyph(row, column++, ' ', TRUE);
+}
+
+static void draw_box(int left, int right, int top, int bottom)
+{
+    for (int column = left; column <= right; ++column) {
+        int edge = column == left || column == right;
+        draw_glyph(top, column, edge ? '+' : '-', FALSE);
+        draw_glyph(bottom, column, edge ? '+' : '-', FALSE);
+    }
+    for (int row = top + 1; row < bottom; ++row) {
+        draw_glyph(row, left, '|', FALSE);
+        draw_glyph(row, right, '|', FALSE);
+    }
+}
+
+static void reset_front_screen(void)
+{
+    pixel_begin(NUMCOLS * ASCII_GLYPH_WIDTH, DISPLAY_ROWS * GLYPH_SIZE);
+    pixel_clear();
+}
+
+static void begin_screen(RogueText title)
+{
+    reset_front_screen();
+    text_at(3, BOX_LEFT + 2, BOX_RIGHT, lang_text(title), FALSE);
+}
+
+static int read_ui(int *column, int *row)
+{
+    int key = pixel_read_ui(column, row);
+    if (key == PIXEL_CLOSE) {
+        if (game_screen)
+            leave(0);
+        exit(0);
+    }
+    return key;
+}
+
+static int score_count(const SCORE *scores)
+{
+    int count = 0;
+    while (scores && count < (int)numscores && scores[count].sc_score)
+        ++count;
+    return count;
+}
+
+static unsigned int text_width(const char *text)
+{
+    unsigned int columns = 0;
+    while (*text)
+        columns += text_glyph_columns(decode_utf8(&text));
+    return columns;
+}
+
+static const char *score_ending_text(const SCORE *entry, char *buffer, size_t capacity)
+{
+    const char *ending = score_outcome(entry->sc_flags);
+    const char *cause = score_death_cause(entry, FALSE);
+    if (!cause)
+        return ending;
+    snprintf(buffer, capacity, lang_text(TXT_SCORE_OUTCOME_CAUSE), ending, cause);
+    return buffer;
+}
+
+static void draw_scores(const SCORE *scores, int right, int first, int marked, bool focused)
+{
+    int left = BOX_LEFT;
+    int count = score_count(scores);
+    draw_box(left, right, BOX_TOP, BOX_BOTTOM);
+    text_at(BOX_TOP + 1, left + 2, right, lang_text(TXT_FRONT_SCORES), focused);
+    if (!count) {
+        text_at(SCORES_FIRST, left + 2, right, lang_text(TXT_FRONT_NO_SCORES), FALSE);
+        return;
+    }
+    int header_row = BOX_TOP + 3;
+    int name_column = left + 24, name_end = right - 1;
+    bool detailed = right == BOX_RIGHT;
+    int ending_column = right - 1;
+    if (detailed) {
+        const char *label = lang_text(TXT_FRONT_SCORE_ENDING);
+        int ending_width = max((int)text_width(label), name_end - name_column - SCORE_NAME_COLUMNS - 1);
+        char line[MAXSTR];
+        for (int i = 0; i < count; ++i) {
+            int width = (int)text_width(score_ending_text(&scores[i], line, sizeof line));
+            ending_width = max(ending_width, width);
+        }
+        ending_column = max(name_column + 1, right - 1 - ending_width);
+        name_end = ending_column - 1;
+        text_at(header_row, ending_column, right - 1, label, FALSE);
+    }
+    text_at(header_row, left + 2, detailed ? name_end : right, lang_text(TXT_FRONT_SCORE_COLUMNS), FALSE);
+    for (int i = first; i < count && i < first + SCORES_PAGE; ++i) {
+        const SCORE *entry = &scores[i];
+        int row = SCORES_FIRST + i - first;
+        char line[MAXSTR];
+        bool highlight = i == marked;
+        snprintf(line, sizeof line, "%2d  %10d  %4d  ", i + 1, entry->sc_score, entry->sc_level);
+        text_at(row, left + 2, left + 26, line, FALSE);
+        text_at(row, name_column, name_end, entry->sc_name, highlight);
+        if (detailed)
+            text_at(row, ending_column, right - 1, score_ending_text(entry, line, sizeof line), highlight);
+    }
+}
+
+static void move_score_page(int *first, const SCORE *scores, int delta)
+{
+    int last = max(0, score_count(scores) - SCORES_PAGE);
+    int wanted = *first + delta;
+    *first = wanted < 0 ? 0 : wanted > last ? last : wanted;
+}
+
+static void draw_front_title(void)
+{
+    enum { TITLE_SCALE = 3, TITLE_ROW = BOX_TOP - TITLE_SCALE - 1 };
+    const char *title = lang_text(TXT_FRONT_TITLE);
+    int title_width = (int)text_width(title) * ASCII_GLYPH_WIDTH * TITLE_SCALE;
+    int x = (NUMCOLS * ASCII_GLYPH_WIDTH - title_width) / 2;
+    while (*title) {
+        uint16_t glyph = decode_utf8(&title);
+        int width = text_glyph_columns(glyph) * ASCII_GLYPH_WIDTH;
+        pixel_scaled_glyph(x, TITLE_ROW * GLYPH_SIZE, glyph, width, TITLE_SCALE);
+        x += width * TITLE_SCALE;
+    }
+}
+
+static unsigned int utf8_bytes(int glyph)
+{
+    return glyph == 0 ? 0 : glyph < 0x80 ? 1 : glyph < 0x800 ? 2 : 3;
+}
+
+static void append_character(char *target, size_t capacity, unsigned int column_limit, int glyph)
+{
+    if (glyph < ' ' || glyph >= UI_LEFT || (glyph >= 0x7f && glyph < 0xa0) ||
+        (glyph >= 0xd800 && glyph <= 0xdfff) ||
+        text_width(target) + text_glyph_columns((uint16_t)glyph) > column_limit)
+        return;
+    size_t length = strlen(target);
+    unsigned int bytes = utf8_bytes(glyph);
+    if (length + bytes >= capacity)
+        return;
+    unsigned char *output = (unsigned char *)target + length;
+    if (bytes == 1)
+        *output++ = (unsigned char)glyph;
+    else {
+        if (bytes == 3)
+            *output++ = (unsigned char)(0xe0 | (glyph >> 12));
+        *output++ = (unsigned char)((bytes == 2 ? 0xc0 : 0x80) | ((glyph >> 6) & (bytes == 2 ? 0x1f : 0x3f)));
+        *output++ = (unsigned char)(0x80 | (glyph & 0x3f));
+    }
+    *output = 0;
+}
+
+static void remove_character(char *text)
+{
+    size_t length = strlen(text);
+    if (length) {
+        do {
+            --length;
+        } while (length && ((unsigned char)text[length] & 0xc0) == 0x80);
+        text[length] = '\0';
+    }
+}
+
+static int choose_save_slot(bool saving, int preferred, struct save_slot_info *chosen)
+{
+    struct save_slot_info slots[SAVE_SLOT_COUNT + 1];
+    for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
+        read_save_slot(slot, &slots[slot]);
+    int count = SAVE_SLOT_COUNT;
+    if (!saving) {
+        read_save_slot(SAVE_SLOT_LEGACY, &slots[SAVE_SLOT_LEGACY]);
+        count += slots[SAVE_SLOT_LEGACY].occupied;
+    }
+    int selected = preferred;
+    if (selected < 0 || selected >= count) {
+        selected = 0;
+        for (int slot = 0; slot < count; ++slot)
+            if (saving ? !slots[slot].occupied : slots[slot].readable) {
+                selected = slot;
+                break;
+            }
+    }
+
+    for (;;) {
+        begin_screen(saving ? TXT_SLOT_SAVE : TXT_FRONT_LOAD);
+        draw_box(BOX_LEFT, BOX_RIGHT, BOX_TOP, BOX_BOTTOM);
+        text_at(BOX_TOP + 1, SLOT_DATE_COL, BOX_RIGHT, lang_text(TXT_SLOT_SAVED_AT), FALSE);
+        for (int slot = 0; slot < count; ++slot) {
+            const struct save_slot_info *info = &slots[slot];
+            int row = SLOT_FIRST + slot * SLOT_ROW_HEIGHT;
+            char number[8], date[32] = "";
+            if (slot == SAVE_SLOT_LEGACY)
+                snprintf(number, sizeof number, "-");
+            else
+                snprintf(number, sizeof number, "%d", slot + 1);
+            const char *name = lang_text(info->occupied ? TXT_SLOT_UNREADABLE : TXT_SLOT_EMPTY);
+            if (info->readable)
+                name = slot == SAVE_SLOT_LEGACY ? lang_text(TXT_SLOT_LEGACY) : info->name;
+            if (info->saved_at) {
+                struct tm *local = localtime(&info->saved_at);
+                if (local)
+                    strftime(date, sizeof date, "%Y-%m-%d %H:%M:%S", local);
+            }
+            draw_glyph(row, SLOT_NUMBER_COL - 1, slot == selected ? '>' : ' ', FALSE);
+            text_at(row, SLOT_NUMBER_COL, SLOT_NAME_COL, number, slot == selected);
+            text_at(row, SLOT_NAME_COL, SLOT_DATE_COL, name, slot == selected);
+            text_at(row, SLOT_DATE_COL, BOX_RIGHT - 1, date, slot == selected);
+        }
+        if (!saving && slots[selected].readable)
+            text_at(BOX_BOTTOM - 1, SLOT_NUMBER_COL, BOX_RIGHT, lang_text(TXT_SLOT_LOAD_NOTE), FALSE);
+        text_at(HINT_ROW, BOX_LEFT, NUMCOLS,
+                lang_text(saving ? TXT_SLOT_SAVE_KEYS : TXT_FRONT_LOAD_KEYS), FALSE);
+        pixel_present();
+        int column, row;
+        int key = read_ui(&column, &row);
+        if (key == ESCAPE)
+            return SAVE_SLOT_NONE;
+        if (key == UI_UP || key == UI_DOWN || key == 'k' || key == 'j') {
+            int step = key == UI_UP || key == 'k' ? -1 : 1;
+            selected = (selected + count + step) % count;
+        }
+        if (key == UI_CLICK && column >= SLOT_NUMBER_COL && column < BOX_RIGHT &&
+            row >= SLOT_FIRST && row < SLOT_FIRST + count * SLOT_ROW_HEIGHT) {
+            selected = (row - SLOT_FIRST) / SLOT_ROW_HEIGHT;
+            key = '\n';
+        }
+        if (key == '\n' && (saving || slots[selected].readable)) {
+            if (chosen)
+                *chosen = slots[selected];
+            return selected;
+        }
+    }
+}
+
+int front_menu(int *load_slot, const char *error)
+{
+    static const RogueText buttons[] = {TXT_GAME_NEW, TXT_FRONT_LOAD, TXT_GAME_QUIT};
+    int selected = FRONT_NEW, first_score = 0, action = FRONT_QUIT;
+    bool score_focus = FALSE;
+    SCORE *scores = calloc(numscores, sizeof *scores);
+    if (scores)
+        rd_score(scores);
+    for (;;) {
+        reset_front_screen();
+        draw_front_title();
+        draw_scores(scores, SCORES_RIGHT, first_score, -1, score_focus);
+        draw_box(BUTTONS_LEFT, BOX_RIGHT, BOX_TOP, BOX_BOTTOM);
+        text_at(BOX_TOP + 1, BUTTONS_LEFT + 2, BOX_RIGHT, lang_text(TXT_TAB_GAME), FALSE);
+        for (int i = 0; i < (int)(sizeof buttons / sizeof *buttons); ++i) {
+            int row = BUTTON_TOP + i * 3;
+            draw_glyph(row, BUTTONS_LEFT + 2, !score_focus && selected == i ? '>' : ' ', FALSE);
+            text_at(row, BUTTONS_LEFT + 4, BOX_RIGHT - 1, lang_text(buttons[i]), !score_focus && selected == i);
+        }
+        if (error)
+            text_at(BOX_BOTTOM + 1, BOX_LEFT, BOX_RIGHT, error, FALSE);
+        text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(TXT_FRONT_MENU_KEYS), FALSE);
+        pixel_present();
+        int column, row;
+        int key = read_ui(&column, &row);
+        if (key == ESCAPE)
+            break;
+        if (key == UI_LEFT || key == 'h' || (key == '\t' && !score_focus))
+            score_focus = TRUE;
+        else if (key == UI_RIGHT || key == 'l' || key == '\t')
+            score_focus = FALSE;
+        else if (key == UI_UP || key == UI_DOWN || key == 'k' || key == 'j') {
+            int step = key == UI_UP || key == 'k' ? -1 : 1;
+            if (score_focus)
+                move_score_page(&first_score, scores, step);
+            else
+                selected = (selected + step + (int)(sizeof buttons / sizeof *buttons)) % (int)(sizeof buttons / sizeof *buttons);
+        }
+        if (key == UI_CLICK && column > BOX_LEFT && column < SCORES_RIGHT && row > BOX_TOP && row < BOX_BOTTOM)
+            score_focus = TRUE;
+        if (key == UI_CLICK && column > BUTTONS_LEFT && column < BOX_RIGHT && row >= BUTTON_TOP) {
+            int choice = (row - BUTTON_TOP) / 3;
+            if (choice <= FRONT_QUIT) {
+                selected = choice;
+                score_focus = FALSE;
+                key = '\n';
+            }
+        }
+        if (key == '\n') {
+            if (score_focus) {
+                front_scoreboard(scores, -1);
+            } else {
+                if (selected == FRONT_LOAD) {
+                    *load_slot = choose_save_slot(FALSE, SAVE_SLOT_NONE, NULL);
+                    if (*load_slot == SAVE_SLOT_NONE)
+                        continue;
+                }
+                action = selected;
+                break;
+            }
+        }
+    }
+    free(scores);
+    return action;
+}
+
+enum { KEY_MODE = 0x20000, KEY_ERASE, KEY_DONE, KEY_COMMIT };
+
+struct name_syllable {
+    uint16_t initial, vowel, tail;
+};
+
+struct name_jamo_step {
+    struct name_syllable pending;
+    uint16_t committed;
+};
+
+struct name_editor {
+    char *name;
+    size_t capacity;
+    unsigned int columns;
+    struct name_syllable syllable;
+};
+
+static const uint16_t initials[] = u"ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+static const uint16_t basic_vowels[] = u"ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ";
+static const uint16_t vowels[] = u"ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+static const uint16_t finals[] = u" ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
+
+static const uint16_t vowel_pairs[] = u"ㅗㅏㅘㅗㅐㅙㅗㅣㅚㅜㅓㅝㅜㅔㅞㅜㅣㅟㅡㅣㅢ";
+static const uint16_t final_pairs[] = u"ㄱㅅㄳㄴㅈㄵㄴㅎㄶㄹㄱㄺㄹㅁㄻㄹㅂㄼㄹㅅㄽㄹㅌㄾㄹㅍㄿㄹㅎㅀㅂㅅㅄ";
+static const char latin_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+static const char common_keys[] = "0123456789 ";
+
+enum {
+    VOWEL_COUNT = sizeof vowels / sizeof *vowels - 1,
+    TAIL_COUNT = sizeof finals / sizeof *finals - 1,
+    COMMON_KEY_COUNT = sizeof common_keys - 1,
+    HANGUL_KEY_COUNT = sizeof initials / sizeof *initials - 1 +
+                       sizeof basic_vowels / sizeof *basic_vowels - 1 + COMMON_KEY_COUNT + 4,
+    LATIN_KEY_COUNT = sizeof latin_keys - 1 + COMMON_KEY_COUNT + 3
+};
+
+_Static_assert(HANGUL_KEY_COUNT <= KEY_CAPACITY,
+               "The Hangul keys must fit in the status panel");
+_Static_assert(LATIN_KEY_COUNT <= KEY_CAPACITY,
+               "The Latin keys must fit in the status panel");
+
+static int name_keys(int *keys, bool hangul)
+{
+    int count = 0;
+    if (hangul) {
+        for (const uint16_t *key = initials; *key; ++key)
+            keys[count++] = *key;
+        for (const uint16_t *key = basic_vowels; *key; ++key)
+            keys[count++] = *key;
+    } else {
+        for (const char *key = latin_keys; *key; ++key)
+            keys[count++] = *key;
+    }
+    for (const char *key = common_keys; *key; ++key)
+        keys[count++] = *key;
+    keys[count++] = KEY_MODE;
+    keys[count++] = KEY_ERASE;
+    if (hangul)
+        keys[count++] = KEY_COMMIT;
+    keys[count++] = KEY_DONE;
+    return count;
+}
+
+static void draw_name_key(int first_row, int index, int key, bool selected)
+{
+    int row = first_row + index / KEY_COLUMNS;
+    int col = KEY_GRID_LEFT + KEY_WIDTH * (index % KEY_COLUMNS);
+    draw_glyph(row, col, selected ? '>' : ' ', FALSE);
+    RogueText label = TXT_NONE;
+    if (key == KEY_MODE) label = TXT_NAME_MODE;
+    if (key == KEY_ERASE) label = TXT_NAME_ERASE;
+    if (key == KEY_DONE) label = TXT_NAME_DONE;
+    if (key == KEY_COMMIT) label = TXT_NAME_COMMIT;
+    if (key == ' ') label = TXT_NAME_SPACE;
+    if (label != TXT_NONE)
+        text_at(row, col + 1, col + KEY_WIDTH - 1, lang_text(label), selected);
+    else
+        draw_glyph(row, col + 2, (uint16_t)key, selected);
+}
+
+static int move_name_key(int selected, int count, int direction)
+{
+    int row = selected / KEY_COLUMNS;
+    int column = selected % KEY_COLUMNS;
+    if (direction == UI_LEFT || direction == UI_RIGHT) {
+        int remaining_keys = count - row * KEY_COLUMNS;
+        int row_size = remaining_keys < KEY_COLUMNS ? remaining_keys : KEY_COLUMNS;
+        int step = direction == UI_LEFT ? -1 : 1;
+        column = (column + step + row_size) % row_size;
+    } else {
+        int column_size = (count - column + KEY_COLUMNS - 1) / KEY_COLUMNS;
+        int step = direction == UI_UP ? -1 : 1;
+        row = (row + step + column_size) % column_size;
+    }
+    return row * KEY_COLUMNS + column;
+}
+
+static int jamo_index(const uint16_t *alphabet, uint16_t key)
+{
+    for (int i = 0; alphabet[i]; ++i)
+        if (alphabet[i] == key)
+            return i;
+    return -1;
+}
+
+static uint16_t syllable_glyph(struct name_syllable syllable)
+{
+    if (!syllable.initial)
+        return syllable.vowel;
+    if (!syllable.vowel)
+        return syllable.initial;
+    int initial = jamo_index(initials, syllable.initial);
+    int vowel = jamo_index(vowels, syllable.vowel);
+    int tail = syllable.tail ? jamo_index(finals, syllable.tail) : 0;
+    return (uint16_t)(0xac00 + (initial * VOWEL_COUNT + vowel) * TAIL_COUNT + tail);
+}
+
+static uint16_t combine_jamo(const uint16_t *pairs, uint16_t first, uint16_t second)
+{
+    for (; *pairs; pairs += 3)
+        if (pairs[0] == first && pairs[1] == second)
+            return pairs[2];
+    return 0;
+}
+
+static const uint16_t *jamo_parts(const uint16_t *pairs, uint16_t combined)
+{
+    for (; *pairs; pairs += 3)
+        if (pairs[2] == combined)
+            return pairs;
+    return NULL;
+}
+
+static struct name_jamo_step compose_name_jamo(struct name_syllable syllable, uint16_t key)
+{
+    if (key >= u'ㅏ') {
+        if (!syllable.vowel &&
+            (!syllable.initial || jamo_index(initials, syllable.initial) >= 0)) {
+            syllable.vowel = key;
+            return (struct name_jamo_step){syllable, 0};
+        }
+        if (syllable.tail) {
+            const uint16_t *parts = jamo_parts(final_pairs, syllable.tail);
+            uint16_t next_initial = parts ? parts[1] : syllable.tail;
+            syllable.tail = parts ? parts[0] : 0;
+            return (struct name_jamo_step){{next_initial, key, 0}, syllable_glyph(syllable)};
+        }
+        uint16_t combined = combine_jamo(vowel_pairs, syllable.vowel, key);
+        if (combined) {
+            syllable.vowel = combined;
+            return (struct name_jamo_step){syllable, 0};
+        }
+        return (struct name_jamo_step){{0, key, 0}, syllable_glyph(syllable)};
+    }
+
+    if (syllable.initial && syllable.vowel) {
+        uint16_t tail = syllable.tail ? combine_jamo(final_pairs, syllable.tail, key) : key;
+        if (tail && jamo_index(finals, tail) > 0) {
+            syllable.tail = tail;
+            return (struct name_jamo_step){syllable, 0};
+        }
+    }
+    return (struct name_jamo_step){{key, 0, 0}, syllable_glyph(syllable)};
+}
+
+static void append_name_key(struct name_editor *editor, int key)
+{
+    append_character(editor->name, editor->capacity, editor->columns, key);
+}
+
+static void commit_name_syllable(struct name_editor *editor)
+{
+    append_name_key(editor, syllable_glyph(editor->syllable));
+    editor->syllable = (struct name_syllable){0};
+}
+
+static void type_name_jamo(struct name_editor *editor, uint16_t key)
+{
+    struct name_jamo_step step = compose_name_jamo(editor->syllable, key);
+    uint16_t pending = syllable_glyph(step.pending);
+    unsigned int added_columns = (step.committed ? text_glyph_columns(step.committed) : 0) +
+                                 (pending ? text_glyph_columns(pending) : 0);
+    if (text_width(editor->name) + added_columns > editor->columns ||
+        strlen(editor->name) + utf8_bytes(step.committed) + utf8_bytes(pending) >= editor->capacity)
+        return;
+    append_name_key(editor, step.committed);
+    editor->syllable = step.pending;
+}
+
+static void erase_name_input(struct name_editor *editor)
+{
+    struct name_syllable *syllable = &editor->syllable;
+    if (syllable->tail) {
+        const uint16_t *parts = jamo_parts(final_pairs, syllable->tail);
+        syllable->tail = parts ? parts[0] : 0;
+    } else if (syllable->vowel) {
+        const uint16_t *parts = jamo_parts(vowel_pairs, syllable->vowel);
+        syllable->vowel = parts ? parts[0] : 0;
+    } else if (syllable->initial) {
+        syllable->initial = 0;
+    } else {
+        remove_character(editor->name);
+    }
+}
+
+struct score_name_position { int row, column; };
+
+static void draw_score_name(const char *preview, const void *context)
+{
+    const struct score_name_position *position = context;
+    int row = position->row, column = position->column;
+    draw_map_result();
+    int width = (int)text_width(preview);
+    int center = column + max(0, SCORE_NAME_COLUMNS - width) / 2;
+    text_at(row, column, center, "", TRUE);
+    text_at(row, center, column + SCORE_NAME_COLUMNS, preview, TRUE);
+}
+
+static void trim_name(char *name)
+{
+    size_t length = strlen(name);
+    while (length && name[length - 1] == ' ')
+        name[--length] = '\0';
+    const char *start = name;
+    while (*start == ' ')
+        ++start;
+    memmove(name, start, strlen(start) + 1);
+}
+
+static bool edit_name(struct name_editor *editor, const char *fallback,
+                      void (*draw)(const char *, const void *), const void *context)
+{
+    bool hangul = lang_current() == LANG_KO;
+    editor->syllable = (struct name_syllable){0};
+    int selected = 0, keys[KEY_CAPACITY];
+    bool accepted = FALSE, empty = FALSE;
+    reset_front_screen();
+    pixel_text_input(TRUE);
+    for (;;) {
+        char preview[MAXSTR];
+        int pending = syllable_glyph(editor->syllable);
+        snprintf(preview, editor->capacity, "%s",
+                 *editor->name || pending || !fallback ? editor->name : fallback);
+        append_character(preview, editor->capacity, editor->columns, pending);
+        draw(preview, context);
+        int count = name_keys(keys, hangul);
+        int first_row = KEY_GRID_END_ROW - (count + KEY_COLUMNS - 1) / KEY_COLUMNS;
+        for (int i = 0; i < count; ++i)
+            draw_name_key(first_row, i, keys[i], i == selected);
+        RogueText hint = fallback ? TXT_NAME_KEYS : empty ? TXT_SLOT_NAME_REQUIRED : TXT_SLOT_NAME_KEYS;
+        text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
+        pixel_present();
+        int column, row;
+        int key = read_ui(&column, &row);
+        if (key == ESCAPE)
+            break;
+        if (key == UI_LEFT || key == UI_RIGHT || key == UI_UP || key == UI_DOWN) {
+            selected = move_name_key(selected, count, key);
+            continue;
+        }
+        if (key == UI_CLICK) {
+            if (column < KEY_GRID_LEFT || column >= KEY_GRID_RIGHT ||
+                row < first_row || row >= KEY_GRID_END_ROW)
+                continue;
+            int index = (row - first_row) * KEY_COLUMNS + (column - KEY_GRID_LEFT) / KEY_WIDTH;
+            if (index >= count)
+                continue;
+            selected = index;
+            key = '\n';
+        }
+        if (key == '\t') {
+            selected = count - 1;
+            continue;
+        }
+        if (key == '\n')
+            key = keys[selected];
+        if (key == KEY_DONE) {
+            commit_name_syllable(editor);
+            trim_name(editor->name);
+            if (*editor->name || fallback) {
+                accepted = TRUE;
+                break;
+            }
+            empty = TRUE;
+            continue;
+        }
+        empty = FALSE;
+        if (key == KEY_MODE) {
+            commit_name_syllable(editor);
+            selected = 0;
+            hangul = !hangul;
+        } else if (key == KEY_ERASE || key == 8 || key == 127) {
+            erase_name_input(editor);
+        } else if (key >= u'ㄱ' && key <= u'ㅣ') {
+            type_name_jamo(editor, key);
+        } else {
+            commit_name_syllable(editor);
+            if (key != KEY_COMMIT)
+                append_name_key(editor, key);
+        }
+    }
+    pixel_text_input(FALSE);
+    return accepted;
+}
+
+void front_enter_score_name(int grave_name_row, int grave_name_column)
+{
+    char name[MAXSTR] = "";
+    struct name_editor editor = {.name = name, .capacity = sizeof name, .columns = SCORE_NAME_COLUMNS};
+    struct score_name_position position = {
+        .row = grave_name_row >= 0 ? grave_name_row : 0,
+        .column = grave_name_row >= 0 ? grave_name_column : KEY_GRID_RIGHT - SCORE_NAME_COLUMNS
+    };
+    if (edit_name(&editor, whoami, draw_score_name, &position) && *name)
+        strcpy(whoami, name);
+}
+
+struct slot_name_prompt { int slot; bool replace; };
+
+static void draw_slot_name(const char *preview, const void *context)
+{
+    const struct slot_name_prompt *prompt = context;
+    begin_screen(TXT_SLOT_SAVE);
+    draw_box(BOX_LEFT, BOX_RIGHT, BOX_TOP, KEY_TOP - 2);
+    char label[MAXSTR];
+    snprintf(label, sizeof label, lang_text(TXT_SLOT_NAME_PROMPT), prompt->slot + 1);
+    text_at(BOX_TOP + 2, SLOT_NUMBER_COL, BOX_RIGHT, label, FALSE);
+    text_at(BOX_TOP + 4, SLOT_NUMBER_COL, BOX_RIGHT - 1, preview, TRUE);
+    if (prompt->replace)
+        text_at(BOX_TOP + 6, SLOT_NUMBER_COL, BOX_RIGHT, lang_text(TXT_SLOT_REPLACE), FALSE);
+}
+
+bool front_save_slot(int *slot, char name[SAVE_SLOT_NAME_BYTES], bool *replace)
+{
+    struct name_editor editor = {.name = name, .capacity = SAVE_SLOT_NAME_BYTES,
+                                 .columns = SAVE_SLOT_NAME_COLUMNS};
+    for (;;) {
+        struct save_slot_info info;
+        *slot = choose_save_slot(TRUE, *slot, &info);
+        if (*slot == SAVE_SLOT_NONE)
+            return FALSE;
+        if (info.readable)
+            snprintf(name, SAVE_SLOT_NAME_BYTES, "%s", info.name);
+        else
+            snprintf(name, SAVE_SLOT_NAME_BYTES, lang_text(TXT_SLOT_DEFAULT_NAME), level);
+        struct slot_name_prompt prompt = {*slot, info.occupied};
+        if (edit_name(&editor, NULL, draw_slot_name, &prompt)) {
+            *replace = info.occupied;
+            return TRUE;
+        }
+    }
+}
+
+void front_scoreboard(const SCORE *scores, int selected)
+{
+    int first = 0;
+    move_score_page(&first, scores, selected >= SCORES_PAGE ? selected - SCORES_PAGE + 1 : 0);
+    for (;;) {
+        begin_screen(TXT_FRONT_SCORES);
+        draw_scores(scores, BOX_RIGHT, first, selected, FALSE);
+        text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(TXT_FRONT_SCORE_BACK_KEYS), FALSE);
+        pixel_present();
+        int column, row;
+        int key = read_ui(&column, &row);
+        if (key == '\n' || key == ESCAPE)
+            return;
+        if (key == UI_UP || key == UI_DOWN)
+            move_score_page(&first, scores, key == UI_UP ? -1 : 1);
+    }
+}

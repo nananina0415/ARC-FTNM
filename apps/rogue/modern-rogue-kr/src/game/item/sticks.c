@@ -58,12 +58,12 @@ do_zap()
     if (obj->o_type != STICK)
     {
 	after = FALSE;
-	msg("you can't zap with that!");
+	msg(lang_text(TXT_STICK_WRONG_ITEM));
 	return;
     }
     if (obj->o_charges == 0)
     {
-	msg("nothing happens");
+	msg(lang_text(TXT_STICK_NO_EFFECT));
 	return;
     }
     switch (obj->o_which)
@@ -74,7 +74,7 @@ do_zap()
 	     */
 	    ws_info[WS_LIGHT].oi_know = TRUE;
 	    if (proom->r_flags & ISGONE)
-		msg("the corridor glows and then fades");
+		msg(lang_text(TXT_STICK_CORRIDOR_LIT));
 	    else
 	    {
 		proom->r_flags &= ~ISDARK;
@@ -82,9 +82,9 @@ do_zap()
 		 * Light the room and put the player back up
 		 */
 		enter_room(&hero);
-		addmsg("the room is lit");
+		addmsg(lang_text(TXT_STICK_ROOM_LIT));
 		if (!terse)
-		    addmsg(" by a shimmering %s light", pick_color("blue"));
+		    addmsg(lang_text(TXT_STICK_SHIMMER), pick_color("blue"));
 		endmsg();
 	    }
 	when WS_DRAIN:
@@ -95,7 +95,7 @@ do_zap()
 	     */
 	    if (pstats.s_hpt < 2)
 	    {
-		msg("you are too weak to use it");
+		msg(lang_text(TXT_STICK_TOO_WEAK));
 		return;
 	    }
 	    else
@@ -186,9 +186,9 @@ do_zap()
 		&& !save_throw(VS_MAGIC, tp))
 		    hit_monster(unc(bolt.o_pos), &bolt);
 	    else if (terse)
-		msg("missle vanishes");
+		msg(lang_text(TXT_STICK_MISSILE_VANISHES));
 	    else
-		msg("the missle vanishes with a puff of smoke");
+		msg(lang_text(TXT_STICK_MISSILE_SMOKE));
 	when WS_HASTE_M:
 	case WS_SLOW_M:
 	    y = hero.y;
@@ -234,7 +234,7 @@ do_zap()
 	    break;
 #ifdef MASTER
 	otherwise:
-	    msg("what a bizarre schtick!");
+	    msg(lang_text(TXT_STICK_STRANGE));
 #endif
     }
     obj->o_charges--;
@@ -272,7 +272,7 @@ drain()
 		*dp++ = mp;
     if ((cnt = (int)(dp - drainee)) == 0)
     {
-	msg("you have a tingling feeling");
+	msg(lang_text(TXT_STICK_TINGLING));
 	return;
     }
     *dp = NULL;
@@ -421,6 +421,6 @@ charge_str(THING *obj)
     else if (terse)
 	sprintf(buf, " [%d]", obj->o_charges);
     else
-	sprintf(buf, " [%d charges]", obj->o_charges);
+	snprintf(buf, sizeof buf, lang_text(TXT_ITEM_CHARGES), obj->o_charges);
     return buf;
 }

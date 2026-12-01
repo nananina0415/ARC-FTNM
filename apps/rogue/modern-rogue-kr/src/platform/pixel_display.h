@@ -4,15 +4,20 @@
 #include <stdint.h>
 
 enum { PIXEL_CLOSE = -1, PIXEL_TIMEOUT = -2 };
+enum { UI_LEFT = 0x10000, UI_DOWN, UI_UP, UI_RIGHT, UI_CLICK };
 void pixel_begin(int width, int height);
 void pixel_clear(void);
 void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert);
+void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale);
 void pixel_present(void);
 int pixel_read_key(int timeout_ms);
+int pixel_read_ui(int *column, int *row);
+void pixel_text_input(int enabled);
 uint64_t pixel_ticks(void);
 int pixel_toggle_debug_grid(void);
-void pixel_restart_game(const char *executable, const char *language);
 void pixel_hide(void);
+void pixel_show(void);
 void pixel_flush_keys(void);
+char *rogue_user_data_path(void);
 
 #endif

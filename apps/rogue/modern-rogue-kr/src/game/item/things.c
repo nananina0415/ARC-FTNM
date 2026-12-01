@@ -48,14 +48,14 @@ format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equ
 
     switch (obj->o_type) {
     case POTION:
-        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_POTION), p_colors[which], &pot_info[which], nullstr);
+        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_POTION), lang_material(p_colors[which]), &pot_info[which], nullstr);
         break;
     case RING:
-        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_RING), r_stones[which], &ring_info[which], ring_num);
+        format_identified_item(text, capacity, obj, lang_text(TXT_ITEM_RING), lang_material(r_stones[which]), &ring_info[which], ring_num);
         break;
     case STICK:
         format_identified_item(text, capacity, obj, strcmp(ws_type[which], "staff") == 0 ? lang_text(TXT_ITEM_STAFF) : lang_text(TXT_ITEM_WAND),
-                               ws_made[which], &ws_info[which], charge_str);
+                               lang_material(ws_made[which]), &ws_info[which], charge_str);
         break;
     case SCROLL: {
         const struct obj_info *info = &scr_info[which];
@@ -68,7 +68,7 @@ format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equ
         break;
     }
     case FOOD:
-        snprintf(text, capacity, "%s", which == 1 ? fruit : lang_text(TXT_ITEM_FOOD));
+        snprintf(text, capacity, "%s", which == 1 ? lang_material(fruit) : lang_text(TXT_ITEM_FOOD));
         break;
     case WEAPON:
         if (known)
@@ -127,7 +127,7 @@ drop()
     if (ch != FLOOR && ch != PASSAGE)
     {
 	after = FALSE;
-	msg("there is something there already");
+	msg(lang_text(TXT_DROP_SPACE_OCCUPIED));
 	return;
     }
     if ((obj = get_item(lang_text(TXT_ITEM_ACTION_DROP), 0)) == NULL)
@@ -160,7 +160,7 @@ dropcheck(THING *obj)
 	    return TRUE;
     if (obj->o_flags & ISCURSED)
     {
-	msg("you can't.  It appears to be cursed");
+	msg(lang_text(TXT_ITEM_CURSED));
 	return FALSE;
     }
     if (obj == cur_weapon)
@@ -296,7 +296,7 @@ pick_one(struct obj_info *info, int nitems)
 #ifdef MASTER
 	if (wizard)
 	{
-	    msg("bad pick_one: %d from %d items", i, nitems);
+	    msg(lang_text(TXT_INVALID_PICK), i, nitems);
 	    for (info = start; info < end; info++)
 		msg("%s: %d%%", lang_text(info->oi_name), info->oi_prob);
 	}
@@ -325,12 +325,7 @@ discovered()
 
     do {
 	disc_list = FALSE;
-	if (!terse)
-	    addmsg("for ");
-	addmsg("what type");
-	if (!terse)
-	    addmsg(" of object do you want a list");
-	msg("? (* for all)");
+	msg(lang_text(TXT_DISCOVERY_PROMPT));
 	ch = readchar();
 	switch (ch)
 	{
@@ -346,9 +341,9 @@ discovered()
 		break;
 	    default:
 		if (terse)
-		    msg("Not a type");
+		    msg(lang_text(TXT_DISCOVERY_INVALID));
 		else
-		    msg("Please type one of %c%c%c%c (ESCAPE to quit)", POTION, SCROLL, RING, STICK);
+		    msg(lang_text(TXT_DISCOVERY_KEYS), POTION, SCROLL, RING, STICK);
 	}
     } while (!disc_list);
     if (ch == '*')
@@ -479,7 +474,7 @@ add_line(const char *fmt, const char *arg)
 		int width = content_width + 2;
 		tw = newpad(line_cnt + 1, width);
 		if (!tw)
-		    fatal("Cannot allocate inventory display");
+		    fatal(lang_text(TXT_INVENTORY_ALLOCATION_ERROR));
 		copywin(hw, tw, 0, 0, 0, 1, line_cnt, width - 1, FALSE);
 		refresh_inventory_overlay(tw);
 		wait_for(' ');
@@ -542,24 +537,10 @@ end_line()
 char *
 nothing(char type)
 {
-    char *sp, *tystr = NULL;
-
-    if (terse)
-	sprintf(prbuf, "Nothing");
+    if (type == '*')
+        snprintf(prbuf, MAXSTR, "%s", lang_text(TXT_DISCOVERY_NONE));
     else
-	sprintf(prbuf, "Haven't discovered anything");
-    if (type != '*')
-    {
-	sp = &prbuf[strlen(prbuf)];
-	switch (type)
-	{
-	    case POTION: tystr = "potion";
-	    when SCROLL: tystr = "scroll";
-	    when RING: tystr = "ring";
-	    when STICK: tystr = "stick";
-	}
-	sprintf(sp, " about any %ss", tystr);
-    }
+        snprintf(prbuf, MAXSTR, lang_text(TXT_DISCOVERY_NONE_TYPE), type_name(type));
     return prbuf;
 }
 
@@ -585,12 +566,7 @@ pr_list()
 {
     int ch;
 
-    if (!terse)
-	addmsg("for ");
-    addmsg("what type");
-    if (!terse)
-	addmsg(" of object do you want a list");
-    msg("? ");
+    msg(lang_text(TXT_WIZARD_ITEM_TYPE));
     ch = readchar();
     switch (ch)
     {

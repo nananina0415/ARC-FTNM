@@ -9,145 +9,206 @@
  */
 
 #include <locale.h>
+#include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <time.h>
 #include <curses.h>
 #include "rogue.h"
-#include "platform/pixel_display.h"
+#include "game/ui/front_screen.h"
 
-static const char *program_path;
+#ifndef ROGUE_DEFAULT_PLAYER_NAME
+#define ROGUE_DEFAULT_PLAYER_NAME "Rogue"
+#endif
 
-/*
- * main:
- *	The main program, of course
- */
-int
-main(int argc, char **argv, char **envp)
+enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED };
+static jmp_buf game_return;
+static bool game_active;
+#ifdef MASTER
+static bool wizard_enabled;
+#endif
+
+static void playit(void);
+
+static void prepare_game(void)
 {
-    char *env;
-    int lowtime;
-
-    program_path = argv[0];
-    setlocale(LC_CTYPE, "");
-    md_init();
-
+    reset_game_state();
+    reset_save_slot();
+    snprintf(file_name, MAXSTR, "%srogue.save", home);
+    char *options = getenv("ROGUEOPTS");
+    if (options)
+        parse_opts(options);
+    if (getenv("ROGUE_REPLAY_DIRECTORY"))
+        strcpy(file_name, "rogue.save");
+    if (!whoami[0])
+        snprintf(whoami, MAXSTR, "%s", ROGUE_DEFAULT_PLAYER_NAME);
 #ifdef MASTER
-    /*
-     * Check to see if he is a wizard
-     */
-    if (argc >= 2 && argv[1][0] == '\0')
-	if (strcmp(PASSWD, md_crypt(md_getpass("wizard's password: "), "mT")) == 0)
-	{
-	    wizard = TRUE;
-	    player.t_flags |= SEEMONST;
-	    argv++;
-	    argc--;
-	}
-
+    wizard = wizard_enabled;
+    if (wizard)
+        player.t_flags |= SEEMONST;
 #endif
+}
 
-    /*
-     * get home and options from environment
-     */
-
-    strncpy(home, md_gethomedir(), MAXSTR);
-
-    strcpy(file_name, home);
-    strcat(file_name, "rogue.save");
-
-    if ((env = getenv("ROGUEOPTS")) != NULL)
-	parse_opts(env);
-    if (env == NULL || whoami[0] == '\0')
-        strucpy(whoami, md_getusername(), (int) strlen(md_getusername()));
-    lowtime = (int) time(NULL);
+static void seed_game(void)
+{
+    static unsigned int game_number;
+    dnum = (int)((unsigned int)time(NULL) + (unsigned int)md_getpid() + game_number++);
 #ifdef MASTER
-    if (wizard && getenv("SEED") != NULL)
-	dnum = atoi(getenv("SEED"));
-    else
+    const char *wizard_seed = wizard ? getenv("SEED") : NULL;
+    if (wizard_seed)
+        dnum = atoi(wizard_seed);
 #endif
-	dnum = lowtime + md_getpid();
     const char *replay_seed = getenv("ROGUE_REPLAY_SEED");
     if (replay_seed && getenv("ROGUE_REPLAY_DIRECTORY"))
         dnum = atoi(replay_seed);
     seed = dnum;
+}
 
-    open_score();
-
-	/*
-     * Drop setuid/setgid after opening the scoreboard file.
-     */
-
-    md_normaluser();
-    lang_init();
-
-    /*
-     * check for print-score option
-     */
-
-	md_normaluser(); /* we drop any setgid/setuid priveldges here */
-
-    if (argc == 2)
-    {
-	if (strcmp(argv[1], "-s") == 0)
-	{
-	    noscore = TRUE;
-	    score(0, -1, 0);
-	    exit(0);
-	}
-	else if (strcmp(argv[1], "-d") == 0)
-	{
-	    dnum = rnd(100);	/* throw away some rnd()s to break patterns */
-	    while (--dnum)
-		rnd(100);
-	    purse = rnd(100) + 1;
-	    level = rnd(100) + 1;
-	    initscr();
-	    init_game_screen();
-	    getltchars();
-	    death(death_monst());
-	    exit(0);
-	}
-    }
-
-    init_check();			/* check for legal startup */
-    if (argc == 2)
-	if (!restore(argv[1], envp))	/* Note: restore will never return */
-	    my_exit(1);
+static void start_new_game(void)
+{
 #ifdef MASTER
     if (wizard)
-	printf("Hello %s, welcome to dungeon #%d", whoami, dnum);
+        printf(lang_text(TXT_HELLO_WIZARD), whoami, dnum);
     else
 #endif
-	printf("Hello %s, just a moment while I dig the dungeon...", whoami);
+        printf(lang_text(TXT_HELLO_TEXT), whoami);
     fflush(stdout);
 
-    initscr();
     init_game_screen();
-    init_probs();			/* Set up prob tables for objects */
-    init_player();			/* Set up initial player stats */
-    init_names();			/* Set up names of scrolls */
-    init_colors();			/* Set up colors of potions */
-    init_stones();			/* Set up stone settings of rings */
-    init_materials();			/* Set up materials of wands */
+    init_probs();
+    init_player();
+    init_names();
+    init_colors();
+    init_stones();
+    init_materials();
     setup();
-
     idlok(game_screen, TRUE);
     idlok(hw, TRUE);
 #ifdef MASTER
     noscore = wizard;
 #endif
-    new_level();			/* Draw current level */
-    /*
-     * Start up daemons and fuses
-     */
+    new_level();
     start_daemon(runners, 0, AFTER);
     start_daemon(doctor, 0, AFTER);
     fuse(swander, 0, WANDERTIME, AFTER);
     start_daemon(stomach, 0, AFTER);
-    playit();
-    return(0);
+}
+
+static void show_demo_death(void)
+{
+    dnum = rnd(100);
+    while (--dnum)
+        rnd(100);
+    purse = rnd(100) + 1;
+    level = rnd(100) + 1;
+    init_game_screen();
+    getltchars();
+    death(death_monst());
+}
+
+static enum game_result run_game(int load_slot, const char *load_file, bool demo)
+{
+    /* 전투나 입력 처리에서 게임이 끝나도 여기서 세션 자원을 정리한다. */
+    enum game_result result;
+    switch (setjmp(game_return)) {
+    case GAME_RESTART:
+        result = GAME_RESTART;
+        break;
+    case GAME_FINISHED:
+        result = GAME_FINISHED;
+        break;
+    default: {
+        game_active = TRUE;
+        seed_game();
+        bool ready = TRUE;
+        if (demo)
+            show_demo_death();
+        else if (load_file)
+            ready = restore(load_file);
+        else if (load_slot != SAVE_SLOT_NONE)
+            ready = restore_save_slot(load_slot);
+        else
+            start_new_game();
+        if (ready)
+            playit();
+        result = ready ? GAME_FINISHED : GAME_LOAD_FAILED;
+        break;
+    }
+    }
+    game_active = FALSE;
+    start_score();
+    signal(SIGINT, SIG_DFL);
+#ifdef SIGTSTP
+    signal(SIGTSTP, SIG_DFL);
+#endif
+    md_onsignal_default();
+    close_game_screen();
+    prepare_game();
+    return result;
+}
+
+static enum game_result play_game(int load_slot, const char *load_file, bool demo)
+{
+    enum game_result result = run_game(load_slot, load_file, demo);
+    while (result == GAME_RESTART)
+        result = run_game(SAVE_SLOT_NONE, NULL, FALSE);
+    return result;
+}
+
+int main(int argc, char **argv)
+{
+    setlocale(LC_CTYPE, "");
+    md_init();
+    open_score();
+    md_normaluser();
+    lang_init();
+
+#ifdef MASTER
+    if (argc >= 2 && argv[1][0] == '\0' &&
+        strcmp(PASSWD, md_crypt(md_getpass(lang_text(TXT_WIZARD_PASSWORD)), "mT")) == 0) {
+        wizard_enabled = TRUE;
+        --argc;
+        ++argv;
+    }
+#endif
+
+    snprintf(home, MAXSTR, "%s", md_gethomedir());
+    prepare_game();
+    if (argc == 2 && strcmp(argv[1], "-s") == 0) {
+        noscore = TRUE;
+        score(0, -1, 0);
+        return 0;
+    }
+    init_check();
+
+    enum game_result result = GAME_FINISHED;
+    if (argc == 2 && strcmp(argv[1], "-d") == 0)
+        result = play_game(SAVE_SLOT_NONE, NULL, TRUE);
+    else if (argc == 2 && strcmp(argv[1], "--new") == 0)
+        result = play_game(SAVE_SLOT_NONE, NULL, FALSE);
+    else if (argc == 2)
+        result = play_game(SAVE_SLOT_NONE, argv[1], FALSE);
+    else if (argc == 3 && strcmp(argv[1], "--load") == 0)
+        result = play_game(SAVE_SLOT_NONE, argv[2], FALSE);
+    else if (argc == 3 && strcmp(argv[1], "--slot") == 0) {
+        char *end;
+        long slot = strtol(argv[2], &end, 10);
+        if (end == argv[2] || *end || slot < 0 || slot > SAVE_SLOT_LEGACY)
+            return 1;
+        result = play_game((int)slot, NULL, FALSE);
+    }
+    if (result == GAME_LOAD_FAILED)
+        return 1;
+
+    const char *error = NULL;
+    for (;;) {
+        int load_slot = SAVE_SLOT_NONE;
+        if (front_menu(&load_slot, error) == FRONT_QUIT)
+            return 0;
+        result = play_game(load_slot, NULL, FALSE);
+        error = result == GAME_LOAD_FAILED ? lang_text(TXT_FRONT_LOAD_ERROR) : NULL;
+    }
 }
 
 void restart_game(void)
@@ -155,18 +216,15 @@ void restart_game(void)
     msg(lang_text(TXT_GAME_NEW_CONFIRM));
     int answer = readchar();
     msg("");
-    if (answer != 'y' && answer != 'Y')
-        return;
+    if (answer == 'y' || answer == 'Y')
+        longjmp(game_return, GAME_RESTART);
+}
 
-    endwin();
-    resetltchars();
-    pixel_restart_game(program_path, lang_code(lang_current()));
-    refresh();
-    raw();
-    noecho();
-    keypad(game_screen, TRUE);
-    playltchars();
-    msg(lang_text(TXT_GAME_NEW_FAILED));
+void finish_game(void)
+{
+    if (game_active)
+        longjmp(game_return, GAME_FINISHED);
+    my_exit(0);
 }
 
 /*
@@ -178,7 +236,7 @@ void
 endit(int sig)
 {
     NOOP(sig);
-    fatal("Okay, bye bye!\n");
+    fatal(lang_text(TXT_GOODBYE_TEXT));
 }
 
 /*
@@ -187,10 +245,10 @@ endit(int sig)
  */
 
 void
-fatal(char *s)
+fatal(const char *s)
 {
     set_dungeon_visible(FALSE);
-    mvwaddstr(game_screen, NUMLINES - 2, 0, s);
+    write_result_text(NUMLINES - 2, s);
     refresh_game_window(game_screen);
     endwin();
     my_exit(0);
@@ -267,8 +325,8 @@ tstp(int ignored)
  *	refreshing things and looking at the proper times.
  */
 
-void
-playit()
+static void
+playit(void)
 {
     char *opts;
 
@@ -297,7 +355,6 @@ playit()
     oldrp = roomin(&hero);
     while (playing)
 	command();			/* Command execution */
-    endit(0);
 }
 
 /*
@@ -309,8 +366,6 @@ void
 quit(int sig)
 {
     int oy, ox;
-
-    NOOP(sig);
 
     /*
      * Reset the signal in case we got here via an interrupt
@@ -324,11 +379,14 @@ quit(int sig)
 	signal(SIGINT, leave);
 	set_dungeon_visible(FALSE);
 	wclear(game_screen);
-	mvwprintw(game_screen, NUMLINES - 2, 0, "You quit with %d gold pieces", purse);
+	snprintf(prbuf, MAXSTR, lang_text(TXT_END_QUIT_GOLD), purse);
+	write_result_text(NUMLINES - 2, prbuf);
 	wmove(game_screen, NUMLINES - 1, 0);
 	refresh_game_window(game_screen);
 	score(purse, 1, 0);
-	my_exit(0);
+        if (sig)
+            my_exit(0);
+	finish_game();
     }
     else
     {
@@ -390,7 +448,7 @@ shell()
      */
     md_shellescape();
 
-    printf("\n[Press return to continue]");
+    printf(lang_text(TXT_TERMINAL_CONTINUE));
     fflush(stdout);
     noecho();
     raw();

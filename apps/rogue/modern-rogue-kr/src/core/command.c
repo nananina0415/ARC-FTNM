@@ -33,6 +33,13 @@ static char read_turn_command(bool allow_panel)
     }
 }
 
+static char countch, direction;
+
+void reset_game_command(void)
+{
+    countch = direction = '\0';
+}
+
 /*
  * command:
  *	Process the user commands
@@ -44,7 +51,7 @@ command()
     register int ntimes = 1;			/* Number of player moves */
     int flags;
     THING *mp;
-    static char countch, direction, newcount = FALSE;
+    bool newcount;
 
     if (on(player, ISHASTE))
 	ntimes++;
@@ -184,14 +191,8 @@ over:
 			else
 			    pick_up((char)obj->o_type);
 		    }
-		    else {
-			if (!terse)
-			    addmsg("there is ");
-			addmsg("nothing here");
-                        if (!terse)
-                            addmsg(" to pick up");
-                        endmsg();
-		    }
+		    else
+			msg(lang_text(TXT_PICKUP_NOTHING));
 		}
 		when '!': shell();
 		when 'h': do_move(0, -1);
@@ -241,9 +242,7 @@ over:
 		    if ( ((mp = monster_at(delta.y, delta.x)) == NULL)
 			|| ((!see_monst(mp)) && !on(player, SEEMONST)))
 		    {
-			if (!terse)
-			    addmsg("I see ");
-			msg("no monster there");
+			msg(lang_text(TXT_NO_MONSTER_THERE));
 			after = FALSE;
 		    }
 		    else if (diag_ok(&hero, &delta))
@@ -311,7 +310,7 @@ over:
 		    refresh_game_window(game_screen);
 		when 'v':
 		    after = FALSE;
-		    msg("version %s. (mctesq was here)", release);
+		    msg(lang_text(TXT_VERSION_DISPLAY), release);
 		when 'S': 
 		    after = FALSE;
 		    save_game();
@@ -323,14 +322,12 @@ over:
 			delta.y += hero.y;
 			delta.x += hero.x;
 			flags = terrain_flags(delta.y, delta.x);
-                        if (!terse)
-                            addmsg("You have found ");
 			if (ground_symbol_at(delta.y, delta.x) != TRAP)
-			    msg("no trap there");
+			    msg(lang_text(TXT_NO_TRAP_THERE));
 			else if (on(player, ISHALU))
-			    msg(tr_name[rnd(NTRAPS)]);
+			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[rnd(NTRAPS)]));
 			else {
-			    msg(tr_name[flags & F_TMASK]);
+			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[flags & F_TMASK]));
 			    mark_terrain(delta.y, delta.x, F_SEEN);
 			}
 		    }
@@ -341,7 +338,7 @@ over:
 		    {
 			wizard = FALSE;
 			turn_see(TRUE);
-			msg("not wizard any more");
+			msg(lang_text(TXT_NOT_WIZARD));
 		    }
 		    else
 		    {
@@ -350,10 +347,10 @@ over:
 			{
 			    noscore = TRUE;
 			    turn_see(FALSE);
-			    msg("you are suddenly as smart as Ken Arnold in dungeon #%d", dnum);
+			    msg(lang_text(TXT_WIZARD_WELCOME), dnum);
 			}
 			else
-			    msg("sorry");
+			    msg(lang_text(TXT_WIZARD_DENIED));
 		    }
 #endif
 		when ESCAPE:	/* Escape */
@@ -371,13 +368,11 @@ over:
 			countch = dir_ch;
 			goto over;
 		    }
-		when ')': current(cur_weapon, "wielding", NULL);
-		when ']': current(cur_armor, "wearing", NULL);
+		when ')': current(cur_weapon, TXT_ITEM_WEAPON);
+		when ']': current(cur_armor, TXT_ITEM_ARMOR);
 		when '=':
-		    current(cur_ring[LEFT], "wearing",
-					    terse ? "(L)" : "on left hand");
-		    current(cur_ring[RIGHT], "wearing",
-					    terse ? "(R)" : "on right hand");
+		    current(cur_ring[LEFT], TXT_EQUIPMENT_LEFT_RING);
+		    current(cur_ring[RIGHT], TXT_EQUIPMENT_RIGHT_RING);
 		when '@':
 		    stat_msg = TRUE;
 		    status();
@@ -390,14 +385,14 @@ over:
 		    {
 			case '|': msg("@ %d,%d", hero.y, hero.x);
 			when 'C': create_obj();
-			when '$': msg("inpack = %d", inpack);
+			when '$': msg(lang_text(TXT_WIZARD_PACK_COUNT), inpack);
 			when CTRL('G'): inventory(lvl_obj, 0);
 			when CTRL('W'): whatis(FALSE, 0);
 			when CTRL('D'): level++; new_level();
 			when CTRL('A'): level--; new_level();
 			when CTRL('F'): show_map();
 			when CTRL('T'): teleport();
-			when CTRL('E'): msg("food left: %d", food_left);
+			when CTRL('E'): msg(lang_text(TXT_WIZARD_FOOD_LEFT), food_left);
 			when CTRL('C'): add_pass();
 			when CTRL('X'): turn_see(on(player, SEEMONST));
 			when CTRL('~'):
@@ -529,12 +524,10 @@ foundone:
 			if (rnd(2 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_TRAP);
-			if (!terse)
-			    addmsg("you found ");
 			if (on(player, ISHALU))
-			    msg(tr_name[rnd(NTRAPS)]);
+			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[rnd(NTRAPS)]));
 			else {
-			    msg(tr_name[flags & F_TMASK]);
+			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[flags & F_TMASK]));
 			    mark_terrain(y, x, F_SEEN);
 			}
 			goto foundone;
@@ -774,7 +767,7 @@ norm:
 	    if (*guess != NULL)
 		elsewise = *guess;
 	when FOOD:
-	    msg("you can't call that anything");
+	    msg(lang_text(TXT_CALL_INVALID));
 	    return;
 	otherwise:
 	    guess = &obj->o_label;
@@ -783,19 +776,12 @@ norm:
     }
     if (know != NULL && *know)
     {
-	msg("that has already been identified");
+	msg(lang_text(TXT_CALL_IDENTIFIED));
 	return;
     }
     if (elsewise != NULL && elsewise == *guess)
-    {
-	if (!terse)
-	    addmsg("Was ");
-	msg("called \"%s\"", elsewise);
-    }
-    if (terse)
-	msg("call it: ");
-    else
-	msg("what do you want to call it? ");
+	msg(lang_text(TXT_CALL_PREVIOUS), elsewise);
+    msg(lang_text(TXT_NAME_PROMPT));
 
     if (elsewise == NULL)
 	strcpy(prbuf, "");
@@ -803,10 +789,18 @@ norm:
 	strcpy(prbuf, elsewise);
     if (get_str(prbuf, game_screen) == NORM)
     {
-	if (*guess != NULL)
-	    free(*guess);
-	*guess = malloc((unsigned int) strlen(prbuf) + 1);
-	strcpy(*guess, prbuf);
+        char *label = malloc(strlen(prbuf) + 1);
+        if (label == NULL)
+            return;
+        strcpy(label, prbuf);
+        if (know == NULL) {
+            label = keep_item_label(label);
+            if (label == NULL)
+                return;
+        } else {
+            free(*guess);
+        }
+        *guess = label;
     }
 }
 
@@ -815,27 +809,15 @@ norm:
  *	Print the current weapon/armor
  */
 void
-current(THING *cur, char *how, char *where)
+current(THING *item, RogueText slot)
 {
     after = FALSE;
-    if (cur != NULL)
-    {
-	if (!terse)
-	    addmsg("you are %s (", how);
-	inv_describe = FALSE;
-	addmsg("%c) %s", cur->o_packch, inv_name(cur, TRUE));
-	inv_describe = TRUE;
-	if (where)
-	    addmsg(" %s", where);
-	endmsg();
+    if (!item) {
+        msg(lang_text(TXT_EQUIPMENT_EMPTY), lang_text(slot));
+        return;
     }
-    else
-    {
-	if (!terse)
-	    addmsg("you are ");
-	addmsg("%s nothing", how);
-	if (where)
-	    addmsg(" %s", where);
-	endmsg();
-    }
+
+    char name[MAXSTR];
+    format_inventory_name(item, name, sizeof name, FALSE);
+    msg(lang_text(TXT_EQUIPMENT_SLOT), lang_text(slot), item->o_packch, name);
 }

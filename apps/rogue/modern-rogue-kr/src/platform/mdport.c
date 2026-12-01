@@ -34,7 +34,6 @@
 
 #if defined(_WIN32)
 #include <Windows.h>
-#include <Lmcons.h>
 #include <io.h>
 #include <conio.h>
 #pragma warning( disable: 4201 ) 
@@ -328,6 +327,32 @@ md_raw_standend()
 #endif
 }
 
+FILE *md_open_utf8_file(const char *path, const char *mode)
+{
+#ifdef _WIN32
+    wchar_t wide_path[MAXSTR + 8], wide_mode[8];
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
+                             wide_path, sizeof wide_path / sizeof *wide_path) ||
+        !MultiByteToWideChar(CP_UTF8, 0, mode, -1, wide_mode, sizeof wide_mode / sizeof *wide_mode))
+        return NULL;
+    return _wfopen(wide_path, wide_mode);
+#else
+    return fopen(path, mode);
+#endif
+}
+
+bool md_lock_file(FILE *file)
+{
+#ifdef _WIN32
+    OVERLAPPED offset = {0};
+    HANDLE handle = (HANDLE)_get_osfhandle(_fileno(file));
+    return LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &offset);
+#else
+    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_len = 1};
+    return fcntl(fileno(file), F_SETLK, &lock) == 0;
+#endif
+}
+
 int
 md_unlink_open_file(char *file, FILE *inf)
 {
@@ -414,39 +439,6 @@ md_getpid()
 #else
     return( getpid() );
 #endif
-}
-
-char *
-md_getusername()
-{
-    static char login[80];
-    char *l = NULL;
-#ifdef _WIN32
-    LPSTR mybuffer;
-    DWORD size = UNLEN + 1;
-    TCHAR buffer[UNLEN + 1];
-
-    mybuffer = buffer;
-    GetUserName(mybuffer,&size);
-    l = mybuffer;
-#elif defined(HAVE_GETPWUID)&& !defined(__DJGPP__)
-    struct passwd *pw;
-
-    pw = getpwuid(getuid());
-
-    l = pw->pw_name;
-#endif
-
-    if ((l == NULL) || (*l == '\0'))
-        if ( (l = getenv("USERNAME")) == NULL )
-            if ( (l = getenv("LOGNAME")) == NULL )
-                if ( (l = getenv("USER")) == NULL )
-                    l = "nobody";
-
-    strncpy(login,l,80);
-    login[79] = 0;
-
-    return(login);
 }
 
 char *
@@ -632,7 +624,7 @@ md_crypt(char *key, char *salt)
 }
 
 char *
-md_getpass(char *prompt)
+md_getpass(const char *prompt)
 {
 #ifndef HAVE_GETPASS
     static char password_buffer[9];

@@ -425,10 +425,10 @@ badcheck(char *name, struct obj_info *info, int bound)
 
     if (info[bound - 1].oi_prob == 100)
 	return;
-    printf("\nBad percentages for %s (bound = %d):\n", name, bound);
+    printf(lang_text(TXT_PROBABILITY_DEBUG), name, bound);
     for (end = &info[bound]; info < end; info++)
 	printf("%3d%% %s\n", info->oi_prob, lang_text(info->oi_name));
-    printf("[hit RETURN to continue]");
+    printf(lang_text(TXT_DEBUG_CONTINUE));
     fflush(stdout);
     while (getchar() != '\n')
 	continue;
@@ -440,8 +440,8 @@ badcheck(char *name, struct obj_info *info, int bound)
  *	If he is halucinating, pick a random color name and return it,
  *	otherwise return the given color.
  */
-char *
-pick_color(char *col)
+const char *
+pick_color(const char *color)
 {
-    return (on(player, ISHALU) ? rainbow[rnd(NCOLORS)] : col);
+    return lang_material(on(player, ISHALU) ? rainbow[rnd(NCOLORS)] : color);
 }

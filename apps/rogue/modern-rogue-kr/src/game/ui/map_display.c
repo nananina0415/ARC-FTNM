@@ -141,9 +141,21 @@ int write_menu_text(int row, int start, int end, const char *text)
     return column;
 }
 
+void clear_menu_text_from(int row, int column)
+{
+    memset(menu_text[row] + column, 0, (size_t)(NUMCOLS - column) * sizeof *menu_text[row]);
+    wmove(hw, row, column);
+    wclrtoeol(hw);
+}
+
 void write_result_text(int row, const char *text)
 {
-    write_text_at(result_text[row], 0, NUMCOLS, text);
+    write_result_text_at(row, 0, NUMCOLS, text);
+}
+
+void write_result_text_at(int row, int start, int end, const char *text)
+{
+    write_text_at(result_text[row], start, end, text);
 }
 
 void clear_game_text(void)
@@ -242,14 +254,36 @@ static void draw_dungeon_panel(void)
 
 void init_game_screen(void)
 {
+    static bool curses_started;
+    if (!curses_started) {
+        initscr();
+        curses_started = TRUE;
+    } else if (isendwin()) {
+        refresh();
+    }
     curs_set(0);
     game_screen = newpad(NUMLINES, NUMCOLS);
     hw = newpad(NUMLINES, NUMCOLS);
     if (!game_screen || !hw) {
         endwin();
-        fputs("Cannot allocate dungeon display\n", stderr);
+        fputs(lang_text(TXT_DUNGEON_ALLOCATION_ERROR), stderr);
         exit(EXIT_FAILURE);
     }
+}
+
+void close_game_screen(void)
+{
+    if (game_screen) {
+        delwin(hw);
+        delwin(game_screen);
+        hw = game_screen = NULL;
+        endwin();
+        resetltchars();
+    }
+    reset_game_messages();
+    reset_status_panel();
+    memset(menu_text, 0, sizeof menu_text);
+    set_dungeon_visible(FALSE);
 }
 
 void set_dungeon_visible(int visible)
@@ -259,7 +293,7 @@ void set_dungeon_visible(int visible)
         clear_game_text();
 }
 
-static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
+static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int row_limit)
 {
     int cy, cx, rows, cols;
     getyx(source, cy, cx);
@@ -272,6 +306,8 @@ static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
         pixel_clear();
     int first_row = dungeon ? 1 : 0;
     int last_row = dungeon ? STATLINE : rows;
+    if (last_row > row_limit)
+        last_row = row_limit;
     for (int y = first_row; y < last_row; ++y) {
         int display_row = dungeon ? y - first_row : y;
         int first = dungeon ? left : 0;
@@ -280,7 +316,7 @@ static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
         int end = dungeon ? left + VIEW_COLS : cols;
         for (int x = first; x < end; ++x) {
             uint16_t text = 0;
-            if (!dungeon && source == game_screen && y < STATLINE)
+            if (!dungeon && source == game_screen)
                 text = result_text[y][x];
             else if (!dungeon && (source == hw || (overlay && x > 0)))
                 text = menu_text[y][x - (overlay ? 1 : 0)];
@@ -306,23 +342,31 @@ static int draw_window(WINDOW *source, int dungeon, int start, int overlay)
     else if (overlay)
         draw_panel_hint(lang_text(TXT_HINT_CONTINUE_SPACE));
     wmove(source, cy, cx);
-    pixel_present();
-    return OK;
 }
 
 int refresh_dungeon(WINDOW *source)
 {
-    return draw_window(source, TRUE, 0, FALSE);
+    draw_window(source, TRUE, 0, FALSE, NUMLINES);
+    pixel_present();
+    return OK;
 }
 
 int refresh_game_window(WINDOW *win)
 {
-    return draw_window(win, dungeon_visible && win == game_screen, 0, FALSE);
+    draw_window(win, dungeon_visible && win == game_screen, 0, FALSE, NUMLINES);
+    pixel_present();
+    return OK;
+}
+
+void draw_map_result(void)
+{
+    draw_window(game_screen, FALSE, 0, FALSE, DUNGEON_ROWS);
 }
 
 void refresh_inventory_overlay(WINDOW *win)
 {
-    draw_window(win, FALSE, NUMCOLS - getmaxx(win), TRUE);
+    draw_window(win, FALSE, NUMCOLS - getmaxx(win), TRUE, NUMLINES);
+    pixel_present();
 }
 
 int dungeon_input(int timeout_ms)

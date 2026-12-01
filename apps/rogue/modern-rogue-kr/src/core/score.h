@@ -10,6 +10,9 @@
  * See the file LICENSE.TXT for full copyright and licensing information.
  */
 
+#ifndef ROGUE_SCORE_H
+#define ROGUE_SCORE_H
+
 struct sc_ent {
     unsigned int sc_uid;
     int sc_score;
@@ -24,3 +27,7 @@ typedef struct sc_ent SCORE;
 
 void	rd_score(SCORE *top_ten);
 void	wr_score(SCORE *top_ten);
+const char *score_outcome(unsigned int reason);
+const char *score_death_cause(const SCORE *entry, bool article);
+
+#endif

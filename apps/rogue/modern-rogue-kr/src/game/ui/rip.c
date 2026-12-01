@@ -21,208 +21,174 @@
 #include <curses.h>
 #include "core/rogue.h"
 #include "platform/pixel_display.h"
-#include "core/score.h"
+#include "game/ui/front_screen.h"
 
-static char *rip[] = {
-"                       __________\n",
-"                      /          \\\n",
-"                     /    REST    \\\n",
-"                    /      IN      \\\n",
-"                   /     PEACE      \\\n",
-"                  /                  \\\n",
-"                  |                  |\n",
-"                  |                  |\n",
-"                  |   killed by a    |\n",
-"                  |                  |\n",
-"                  |       1980       |\n",
-"                 *|     *  *  *      | *\n",
-"         ________)/\\\\_//(\\/(/\\)/\\//\\/|_)_______\n",
-    0
+enum { GRAVE_TOP = 4, GRAVE_EPITAPH_ROW = GRAVE_TOP + 6, GRAVE_NAME_ROW = GRAVE_TOP + 8,
+       GRAVE_NAME_LEFT = (NUMCOLS - SCORE_NAME_COLUMNS) / 2 };
+
+static const char *const rip[] = {
+    "____________________",
+    "/                    \\",
+    "/                      \\",
+    "/                        \\",
+    "/                          \\",
+    "/                            \\",
+    "|                            |",
+    "|                            |",
+    "|                            |",
+    "|                            |",
+    "|                            |",
+    "*|     *       *       *      | *",
+    "________)/\\_//(\\/(/\\)/\\//\\|_/\\_____)_______"
 };
 
-/*
- * score:
- *	Figure score and post it.
- */
-/* VARARGS2 */
-
-void
-score(int amount, int flags, char monst)
+const char *score_outcome(unsigned int reason)
 {
-    SCORE *scp;
-    int i;
-    SCORE *sc2;
-    SCORE *top_ten, *endp;
-# ifdef MASTER
-    int prflags = 0;
-# endif
-    void (*fp)(int);
-    unsigned int uid;
-    static char *reason[] = {
-	"killed",
-	"quit",
-	"A total winner",
-	"killed with Amulet"
+    static const RogueText outcomes[] = {
+        TXT_SCORE_DIED, TXT_SCORE_QUIT, TXT_SCORE_WON, TXT_SCORE_DIED_WITH_AMULET
     };
+    return reason < sizeof outcomes / sizeof *outcomes ?
+           lang_text(outcomes[reason]) : lang_text(TXT_DEATH_UNKNOWN);
+}
 
-    start_score();
+const char *score_death_cause(const SCORE *entry, bool article)
+{
+    if (entry->sc_flags == 0 || entry->sc_flags == 3)
+        return killname((char)entry->sc_monster, article);
+    return NULL;
+}
 
- if (flags >= 0
+static int insert_score(SCORE *scores, int amount, int flags, char monster)
+{
+    unsigned int uid = md_getuid();
+    int rank = 0;
+    for (; rank < (int)numscores; ++rank) {
+        if (amount > scores[rank].sc_score)
+            break;
+        if (!allscore && flags != 2 && scores[rank].sc_uid == uid && scores[rank].sc_flags != 2)
+            return -1;
+    }
+    if (rank == (int)numscores)
+        return -1;
+
+    int replace = rank;
+    for (; replace < (int)numscores - 1; ++replace)
+        if (!allscore && flags != 2 && scores[replace].sc_uid == uid && scores[replace].sc_flags != 2)
+            break;
+    memmove(scores + rank + 1, scores + rank, (size_t)(replace - rank) * sizeof *scores);
+    SCORE *entry = scores + rank;
+    *entry = (SCORE){
+        .sc_uid = uid, .sc_score = amount, .sc_flags = (unsigned int)flags,
+        .sc_monster = (unsigned char)monster, .sc_level = flags == 2 ? max_level : level,
+        .sc_time = (unsigned int)time(NULL)
+    };
+    snprintf(entry->sc_name, sizeof entry->sc_name, "%s", whoami);
+    return rank;
+}
+
+static void print_score_entry(const SCORE *entry, int rank)
+{
+    printf(lang_text(TXT_SCORE_STDOUT_ENTRY), rank, entry->sc_score, entry->sc_name,
+           score_outcome(entry->sc_flags), entry->sc_level);
+    const char *cause = score_death_cause(entry, TRUE);
+    if (cause)
+        printf(lang_text(TXT_SCORE_STDOUT_CAUSE), cause);
+}
+
 #ifdef MASTER
-            || wizard
+static bool manage_scores(bool edit)
+{
+    SCORE *scores = calloc(numscores, sizeof *scores);
+    if (!scores)
+        return FALSE;
+
+    pixel_hide();
+    endwin();
+    resetltchars();
+
+    bool locked = edit && scoreboard && lock_sc();
+    rd_score(scores);
+    bool changed = FALSE;
+    puts(lang_text(TXT_FRONT_SCORES));
+    for (unsigned int i = 0; i < numscores && scores[i].sc_score;) {
+        print_score_entry(&scores[i], (int)i + 1);
+        if (!edit) {
+            printf(" (%s)", md_getrealname(scores[i].sc_uid));
+        } else if (locked) {
+            char answer[16];
+            printf(" %s", lang_text(TXT_SCORE_WIZARD_DELETE));
+            fflush(stdout);
+            if (fgets(answer, sizeof answer, stdin) && answer[0] == 'd') {
+                memmove(scores + i, scores + i + 1, (numscores - i - 1) * sizeof *scores);
+                scores[numscores - 1] = (SCORE){0};
+                changed = TRUE;
+                continue;
+            }
+        }
+        putchar('\n');
+        ++i;
+    }
+    if (locked) {
+        if (changed)
+            wr_score(scores);
+        unlock_sc();
+    }
+    free(scores);
+    pixel_show();
+    return TRUE;
+}
 #endif
-        )
-    {
-	mvwaddstr(game_screen, NUMLINES - 1, 0 , "[Press return to continue]");
+
+void score(int amount, int flags, char monster)
+{
+    start_score();
+    bool died = flags == 0 || flags == 3;
+    bool enter_name = flags >= 0 && flags != 1 && !noscore;
+    bool wait_for_summary = !died || !enter_name;
+#ifdef MASTER
+    wait_for_summary = wait_for_summary || wizard;
+#endif
+    if (flags >= 0 && wait_for_summary) {
+        write_result_text(STATLINE, lang_text(TXT_END_CONTINUE_ENTER));
         refresh_game_window(game_screen);
 #ifdef MASTER
-        if (wizard)
-            get_str(prbuf, game_screen);
-        else
+        if (wizard) {
+            char mode[MAXSTR] = {0};
+            get_str(mode, game_screen);
+            bool edit = strcmp(mode, "edit") == 0;
+            if ((edit || strcmp(mode, "names") == 0) && manage_scores(edit))
+                return;
+        } else
 #endif
             wait_for('\n');
-        pixel_hide();
-        endwin();
-        printf("\n");
-        resetltchars();
-	/*
-	 * free up space to "guarantee" there is space for the top_ten
-	 */
-	delwin(game_screen);
-	if (hw != NULL)
-	    delwin(hw);
+    }
+    if (enter_name)
+        front_enter_score_name(died && tombstone ? GRAVE_NAME_ROW : -1, GRAVE_NAME_LEFT);
+
+    SCORE *scores = calloc(numscores, sizeof *scores);
+    int rank = -1;
+    if (scores) {
+        bool locked = flags >= 0 && !noscore && amount > 0 && scoreboard && lock_sc();
+        rd_score(scores);
+        if (locked) {
+            rank = insert_score(scores, amount, flags, monster);
+            if (rank >= 0)
+                wr_score(scores);
+            unlock_sc();
+        }
     }
 
-    top_ten = (SCORE *) malloc(numscores * sizeof (SCORE));
-    endp = &top_ten[numscores];
-    for (scp = top_ten; scp < endp; scp++)
-    {
-	scp->sc_score = 0;
-	for (i = 0; i < MAXSTR; i++)
-	    scp->sc_name[i] = (unsigned char) rnd(255);
-	scp->sc_flags = RN;
-	scp->sc_level = RN;
-	scp->sc_monster = (unsigned short) RN;
-	scp->sc_uid = RN;
-    }
-
-    signal(SIGINT, SIG_DFL);
-
-#ifdef MASTER
-    if (wizard)
-	if (strcmp(prbuf, "names") == 0)
-	    prflags = 1;
-	else if (strcmp(prbuf, "edit") == 0)
-	    prflags = 2;
-#endif
-    rd_score(top_ten);
-    /*
-     * Insert her in list if need be
-     */
-    sc2 = NULL;
-    if (!noscore)
-    {
-	uid = md_getuid();
-	for (scp = top_ten; scp < endp; scp++)
-	    if (amount > scp->sc_score)
-		break;
-	    else if (!allscore &&	/* only one score per nowin uid */
-		flags != 2 && scp->sc_uid == uid && scp->sc_flags != 2)
-		    scp = endp;
-	if (scp < endp)
-	{
-	    if (flags != 2 && !allscore)
-	    {
-		for (sc2 = scp; sc2 < endp; sc2++)
-		{
-		    if (sc2->sc_uid == uid && sc2->sc_flags != 2)
-			break;
-		}
-		if (sc2 >= endp)
-		    sc2 = endp - 1;
-	    }
-	    else
-		sc2 = endp - 1;
-	    while (sc2 > scp)
-	    {
-		*sc2 = sc2[-1];
-		sc2--;
-	    }
-	    scp->sc_score = amount;
-	    strncpy(scp->sc_name, whoami, MAXSTR);
-	    scp->sc_flags = flags;
-	    if (flags == 2)
-		scp->sc_level = max_level;
-	    else
-		scp->sc_level = level;
-	    scp->sc_monster = monst;
-	    scp->sc_uid = uid;
-	    sc2 = scp;
-	}
-    }
-    /*
-     * Print the list
-     */
-    if (flags != -1)
-	putchar('\n');
-    printf("Top %s %s:\n", Numname, allscore ? "Scores" : "Rogueists");
-    printf("   Score Name\n");
-    for (scp = top_ten; scp < endp; scp++)
-    {
-	if (scp->sc_score) {
-	    if (sc2 == scp)
-            md_raw_standout();
-	    printf("%2d %5d %s: %s on level %d", (int) (scp - top_ten + 1),
-		scp->sc_score, scp->sc_name, reason[scp->sc_flags],
-		scp->sc_level);
-	    if (scp->sc_flags == 0 || scp->sc_flags == 3)
-		printf(" by %s", killname((char) scp->sc_monster, TRUE));
-#ifdef MASTER
-	    if (prflags == 1)
-	    {
-	    printf(" (%s)", md_getrealname(scp->sc_uid));
-	    }
-	    else if (prflags == 2)
-	    {
-		fflush(stdout);
-		(void) fgets(prbuf,10,stdin);
-		if (prbuf[0] == 'd')
-		{
-		    for (sc2 = scp; sc2 < endp - 1; sc2++)
-			*sc2 = *(sc2 + 1);
-		    sc2 = endp - 1;
-		    sc2->sc_score = 0;
-		    for (i = 0; i < MAXSTR; i++)
-			sc2->sc_name[i] = (char) rnd(255);
-		    sc2->sc_flags = RN;
-		    sc2->sc_level = RN;
-		    sc2->sc_monster = (unsigned short) RN;
-		    scp--;
-		}
-	    }
-	    else
-#endif /* MASTER */
-                printf(".");
-	    if (sc2 == scp)
-		    md_raw_standend();
+    if (flags >= 0) {
+        front_scoreboard(scores, rank);
+    } else {
+        puts(lang_text(TXT_FRONT_SCORES));
+        puts(lang_text(TXT_FRONT_SCORE_COLUMNS));
+        for (unsigned int i = 0; scores && i < numscores && scores[i].sc_score; ++i) {
+            print_score_entry(&scores[i], (int)i + 1);
             putchar('\n');
-	}
-	else
-	    break;
+        }
     }
-    /*
-     * Update the list file
-     */
-    if (sc2 != NULL)
-    {
-	if (lock_sc())
-	{
-	    fp = signal(SIGINT, SIG_IGN);
-	    wr_score(top_ten);
-	    unlock_sc();
-	    signal(SIGINT, fp);
-	}
-    }
+    free(scores);
 }
 
 /*
@@ -233,61 +199,31 @@ score(int amount, int flags, char monst)
 void
 death(char monst)
 {
-    char **dp, *killer;
-    struct tm *lt;
-    static time_t date;
-
-    signal(SIGINT, SIG_IGN);
-    purse -= purse / 10;
     signal(SIGINT, leave);
+    purse -= purse / 10;
     set_dungeon_visible(FALSE);
     wclear(game_screen);
-    killer = killname(monst, FALSE);
-    if (!tombstone)
-    {
-	mvwprintw(game_screen, NUMLINES - 2, 0, "Killed by ");
-	killer = killname(monst, FALSE);
-	if (monst != 's' && monst != 'h')
-	    wprintw(game_screen, "a%s ", vowelstr(killer));
-	wprintw(game_screen, "%s with %d gold", killer, purse);
-    }
-    else
-    {
-	time(&date);
-	lt = localtime(&date);
-	wmove(game_screen, 8, 0);
-	dp = rip;
-	while (*dp)
-	    waddstr(game_screen, *dp++);
-	mvwaddstr(game_screen, 17, center(killer), killer);
-	if (monst == 's' || monst == 'h')
-	    mvwaddch(game_screen, 16, 32, ' ');
-	else
-	    mvwaddstr(game_screen, 16, 33, vowelstr(killer));
-	mvwaddstr(game_screen, 14, center(whoami), whoami);
-	sprintf(prbuf, "%d Au", purse);
-	wmove(game_screen, 15, center(prbuf));
-	waddstr(game_screen, prbuf);
-	sprintf(prbuf, "%4d", 1900+lt->tm_year);
-	mvwaddstr(game_screen, 18, 26, prbuf);
-    }
-    wmove(game_screen, NUMLINES - 1, 0);
-    refresh_game_window(game_screen);
-    score(purse, amulet ? 3 : 0, monst);
-    printf("[Press return to continue]");
-    fflush(stdout);
-    (void) fgets(prbuf,10,stdin);
-    my_exit(0);
-}
 
-/*
- * center:
- *	Return the index to center the given string
- */
-int
-center(char *str)
-{
-    return 28 - (((int)strlen(str) + 1) / 2);
+    write_result_text(2, lang_text(TXT_END_DEATH_TITLE));
+    if (tombstone) {
+        for (size_t i = 0; i < sizeof rip / sizeof *rip; ++i) {
+            int column = (NUMCOLS - (int)strlen(rip[i])) / 2;
+            mvwaddstr(game_screen, GRAVE_TOP + (int)i, column, rip[i]);
+        }
+        int name_end = GRAVE_NAME_LEFT + SCORE_NAME_COLUMNS;
+        mvwaddch(game_screen, GRAVE_NAME_ROW, GRAVE_NAME_LEFT - 1, '[');
+        mvwaddch(game_screen, GRAVE_NAME_ROW, name_end, ']');
+        write_result_text_at(GRAVE_EPITAPH_ROW, GRAVE_NAME_LEFT, name_end, lang_text(TXT_END_GRAVE));
+        write_result_text_at(GRAVE_NAME_ROW, GRAVE_NAME_LEFT, name_end, whoami);
+    }
+
+    char text[MAXSTR];
+    snprintf(text, sizeof text, lang_text(TXT_END_DEATH_CAUSE), killname(monst, TRUE));
+    write_result_text(18, text);
+    snprintf(text, sizeof text, lang_text(TXT_END_DEATH_DETAILS), level, purse);
+    write_result_text(20, text);
+    score(purse, amulet ? 3 : 0, monst);
+    finish_game();
 }
 
 /*
@@ -305,25 +241,13 @@ total_winner()
 
     set_dungeon_visible(FALSE);
     wclear(game_screen);
-    wstandout(game_screen);
-    waddstr(game_screen, "                                                               \n");
-    waddstr(game_screen, "  @   @               @   @           @          @@@  @     @  \n");
-    waddstr(game_screen, "  @   @               @@ @@           @           @   @     @  \n");
-    waddstr(game_screen, "  @   @  @@@  @   @   @ @ @  @@@   @@@@  @@@      @  @@@    @  \n");
-    waddstr(game_screen, "   @@@@ @   @ @   @   @   @     @ @   @ @   @     @   @     @  \n");
-    waddstr(game_screen, "      @ @   @ @   @   @   @  @@@@ @   @ @@@@@     @   @     @  \n");
-    waddstr(game_screen, "  @   @ @   @ @  @@   @   @ @   @ @   @ @         @   @  @     \n");
-    waddstr(game_screen, "   @@@   @@@   @@ @   @   @  @@@@  @@@@  @@@     @@@   @@   @  \n");
-    waddstr(game_screen, "                                                               \n");
-    waddstr(game_screen, "     Congratulations, you have made it to the light of day!    \n");
-    wstandend(game_screen);
-    waddstr(game_screen, "\nYou have joined the elite ranks of those who have escaped the\n");
-    waddstr(game_screen, "Dungeons of Doom alive.  You journey home and sell all your loot at\n");
-    waddstr(game_screen, "a great profit and are admitted to the Fighters' Guild.\n");
-    mvwaddstr(game_screen, NUMLINES - 1, 0, "--Press space to continue--");
+    write_result_text(6, lang_text(TXT_END_VICTORY_TITLE));
+    write_result_text(8, lang_text(TXT_END_VICTORY_LOOT));
+    write_result_text(STATLINE, lang_text(TXT_HINT_CONTINUE_SPACE));
     refresh_game_window(game_screen);
     wait_for(' ');
     wclear(game_screen);
+    clear_game_text();
     write_result_text(0, lang_text(TXT_END_VALUE_ITEM));
     int row = 1;
     oldpurse = purse;
@@ -387,7 +311,7 @@ total_winner()
         char line[MAXSTR];
         snprintf(line, sizeof line, "%c) %5d  %s", obj->o_packch, worth, inv_name(obj, FALSE));
         if (row == STATLINE - 1) {
-            mvwaddstr(game_screen, STATLINE, 0, "--Press space to continue--");
+            write_result_text(STATLINE, lang_text(TXT_HINT_CONTINUE_SPACE));
             refresh_game_window(game_screen);
             wait_for(' ');
             wclear(game_screen);
@@ -402,7 +326,7 @@ total_winner()
     write_result_text(row, prbuf);
     refresh_game_window(game_screen);
     score(purse, 2, ' ');
-    my_exit(0);
+    finish_game();
 }
 
 /*
@@ -410,42 +334,26 @@ total_winner()
  *	Convert a code to a monster name
  */
 char *
-killname(char monst, bool doart)
+killname(char monster, bool article)
 {
-    struct h_list *hp;
-    char *sp;
-    bool article;
-    static struct h_list nlist[] = {
-	{'a',	"arrow",		TRUE},
-	{'b',	"bolt",			TRUE},
-	{'d',	"dart",			TRUE},
-	{'h',	"hypothermia",		FALSE},
-	{'s',	"starvation",		FALSE},
-	{'\0'}
-    };
+    const char *name;
+    if (monster >= 'A' && monster <= 'Z')
+        name = monster_name(monster);
+    else {
+        switch (monster) {
+        case 'a': name = lang_text(TXT_TRAP_ARROW_NAME); article = FALSE; break;
+        case 'b': name = lang_text(TXT_DEATH_BOLT); break;
+        case 'd': name = lang_text(TXT_TRAP_DART_NAME); article = FALSE; break;
+        case 'h': name = lang_text(TXT_DEATH_COLD); break;
+        case 's': name = lang_text(TXT_DEATH_STARVATION); break;
+        default: name = lang_text(TXT_DEATH_UNKNOWN); break;
+        }
+    }
 
-    if (isupper(monst))
-    {
-	sp = monsters[monst-'A'].m_name;
-	article = TRUE;
-    }
-    else
-    {
-	sp = "Wally the Wonder Badger";
-	article = FALSE;
-	for (hp = nlist; hp->h_ch; hp++)
-	    if (hp->h_ch == monst)
-	    {
-		sp = hp->h_desc;
-		article = hp->h_print;
-		break;
-	    }
-    }
-    if (doart && article)
-	sprintf(prbuf, "a%s ", vowelstr(sp));
-    else
-	prbuf[0] = '\0';
-    strcat(prbuf, sp);
+    const char *prefix = "";
+    if (article && lang_current() == LANG_EN && monster != 'h' && monster != 's')
+        prefix = strchr("aeiou", name[0]) ? "an " : "a ";
+    snprintf(prbuf, MAXSTR, "%s%s", prefix, name);
     return prbuf;
 }
 

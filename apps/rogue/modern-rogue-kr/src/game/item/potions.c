@@ -164,7 +164,7 @@ quaff()
 	    }
 	    do_pot(P_LSD, TRUE);
 	when P_SEEINVIS:
-	    sprintf(prbuf, "this potion tastes like %s juice", fruit);
+	    snprintf(prbuf, MAXSTR, lang_text(TXT_POTION_FRUIT_TASTE), lang_material(fruit));
 	    show = on(player, CANSEE);
 	    do_pot(P_SEEINVIS, FALSE);
 	    if (!show)

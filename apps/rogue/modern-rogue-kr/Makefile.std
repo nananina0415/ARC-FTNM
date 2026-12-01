@@ -14,7 +14,7 @@ PROGRAM  = rogue54
 O        = o
 srcdir   = .
 HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
-HDRS    += src/game/ui/status_panel.h src/lang/lang.h src/lang/strings.def
+HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
 CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
            src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
@@ -26,7 +26,7 @@ CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/item/potions.c src/game/item/rings.c src/game/ui/rip.c \
            src/game/dungeon/rooms.c src/supporting/save.c src/game/item/scrolls.c \
            src/supporting/state.c src/game/item/sticks.c src/game/item/things.c \
-           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c src/lang/lang.c
+           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c src/lang/lang.c src/game/ui/front_screen.c
 COMMON_OBJS = src/core/vers.$(O) src/supporting/extern.$(O) src/game/combat/armor.$(O) \
            src/game/monster/chase.$(O) src/core/command.$(O) src/supporting/daemon.$(O) \
            src/supporting/daemons.$(O) src/game/combat/fight.$(O) src/supporting/init.$(O) \
@@ -38,7 +38,7 @@ COMMON_OBJS = src/core/vers.$(O) src/supporting/extern.$(O) src/game/combat/armo
            src/game/item/potions.$(O) src/game/item/rings.$(O) src/game/ui/rip.$(O) \
            src/game/dungeon/rooms.$(O) src/supporting/save.$(O) src/game/item/scrolls.$(O) \
            src/supporting/state.$(O) src/game/item/sticks.$(O) src/game/item/things.$(O) \
-           src/game/combat/weapons.$(O) src/core/wizard.$(O) src/platform/xcrypt.$(O) src/lang/lang.$(O)
+           src/game/combat/weapons.$(O) src/core/wizard.$(O) src/platform/xcrypt.$(O) src/lang/lang.$(O) src/game/ui/front_screen.$(O)
 OBJS     = $(COMMON_OBJS) src/core/main.$(O)
 DOCSRC   = docs/manual/rogue.me.in docs/manual/rogue.6.in docs/manual/rogue.doc.in \
            docs/manual/rogue.html.in docs/manual/rogue.cat.in

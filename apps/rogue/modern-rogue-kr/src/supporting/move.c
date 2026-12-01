@@ -282,16 +282,16 @@ be_trapped(coord *tc)
             switch(rnd(11))
             {
                 case 0: msg(lang_text(TXT_TRAP_OTHER_DIMENSION));
-                when 1: msg(lang_text(TXT_TRAP_LIGHT_CHANGED), rainbow[rnd(cNCOLORS)]);
+                when 1: msg(lang_text(TXT_TRAP_LIGHT_CHANGED), lang_material(rainbow[rnd(cNCOLORS)]));
                 when 2: msg(lang_text(TXT_TRAP_NECK_STINGS));
                 when 3: msg(lang_text(TXT_TRAP_COLORFUL_LINES));
-                when 4: msg(lang_text(TXT_TRAP_LIGHT_FLASH), rainbow[rnd(cNCOLORS)]);
+                when 4: msg(lang_text(TXT_TRAP_LIGHT_FLASH), lang_material(rainbow[rnd(cNCOLORS)]));
                 when 5: msg(lang_text(TXT_TRAP_OBJECT_WHOOSH));
-                when 6: msg(lang_text(TXT_TRAP_ARMOR_SPARKS), rainbow[rnd(cNCOLORS)]);
+                when 6: msg(lang_text(TXT_TRAP_ARMOR_SPARKS), lang_material(rainbow[rnd(cNCOLORS)]));
                 when 7: msg(lang_text(TXT_TRAP_THIRSTY));
                 when 8: msg(lang_text(TXT_TRAP_TIME_SPEEDS_UP));
                 when 9: msg(lang_text(TXT_TRAP_TIME_SLOWS));
-                when 10: msg(lang_text(TXT_TRAP_BAG_CHANGED_COLOR), rainbow[rnd(cNCOLORS)]);
+                when 10: msg(lang_text(TXT_TRAP_BAG_CHANGED_COLOR), lang_material(rainbow[rnd(cNCOLORS)]));
             }
 	when T_SLEEP:
 	    no_command += SLEEPTIME;

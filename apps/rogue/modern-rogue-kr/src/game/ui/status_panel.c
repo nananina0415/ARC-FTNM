@@ -44,6 +44,15 @@ static void reset_content_position(void)
     selection_started = pixel_ticks();
 }
 
+void reset_status_panel(void)
+{
+    active_tab = MESSAGES_TAB;
+    focus = MAP_FOCUS;
+    reset_content_position();
+    content_row_count = 0;
+    next_redraw_ms = 0;
+}
+
 static void select_content_row(int row)
 {
     if (row < 0 || row >= content_row_count)

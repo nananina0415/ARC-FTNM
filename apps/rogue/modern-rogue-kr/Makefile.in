@@ -61,7 +61,9 @@ LOCKFILE = @LOCKFILE@
 GROUPOWNER = @GROUPOWNER@
 
 #CPPFLAGS=-DHAVE_CONFIG_H
-CPPFLAGS =@DEFS@ @CPPFLAGS@
+BUILD_RESPONSE = $(wildcard rogue-build.rsp)
+BUILD_INPUTS = $(BUILD_RESPONSE) $(wildcard rogue-build-defaults.h)
+CPPFLAGS =@DEFS@ @CPPFLAGS@ $(addprefix @,$(BUILD_RESPONSE))
 
 #DISTFILE = $(PROGRAM)
 DISTFILE = $(DISTNAME)-@TARGET@
@@ -102,7 +104,7 @@ man6dir = $(mandir)/man6
 srcdir   = @srcdir@
 VPATH    = $(srcdir)
 HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
-HDRS    += src/game/ui/status_panel.h src/lang/lang.h src/lang/strings.def
+HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
 CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
            src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
@@ -114,7 +116,7 @@ CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/item/potions.c src/game/item/rings.c src/game/ui/rip.c \
            src/game/dungeon/rooms.c src/supporting/save.c src/game/item/scrolls.c \
            src/supporting/state.c src/game/item/sticks.c src/game/item/things.c \
-           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c src/lang/lang.c
+           src/game/combat/weapons.c src/core/wizard.c src/platform/xcrypt.c src/lang/lang.c src/game/ui/front_screen.c
 OBJS     = $(CFILES:.c=.$(O))
 DOCSRC   = docs/manual/rogue.me.in docs/manual/rogue.6.in docs/manual/rogue.doc.in \
            docs/manual/rogue.html.in docs/manual/rogue.cat.in
@@ -146,7 +148,7 @@ src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap
 $(PROGRAM): $(HDRS) $(OBJS) | check
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) -o $@
     
-$(OBJS): $(HDRS) config.h
+$(OBJS): $(HDRS) config.h $(BUILD_INPUTS)
 
 .PHONY: check
 check: map-test
@@ -155,11 +157,11 @@ check: map-test
 map-test: $(filter-out src/core/main.o,$(OBJS)) tests/map_test.o tests/game_main.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LIBS) $(SDL_LIBS) -o $@
 
-tests/game_main.o: $(srcdir)/src/core/main.c $(HDRS) config.h
+tests/game_main.o: $(srcdir)/src/core/main.c $(HDRS) config.h $(BUILD_INPUTS)
 	@mkdir -p "$(@D)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -I. -I"$(srcdir)/src" -Dmain=rogue_game_main -c "$<" -o "$@"
 
-tests/map_test.o: $(HDRS) config.h
+tests/map_test.o: $(HDRS) config.h $(BUILD_INPUTS)
 
 clean:
 	$(RM) rogue_font.inc $(OBJS) tests/map_test.o tests/game_main.o map-test map-test.exe

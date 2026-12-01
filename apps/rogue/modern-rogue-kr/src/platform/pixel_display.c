@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "pixel_display.h"
+#include "lang/lang.h"
 #include "game/ui/glyph_bitmap.h"
 
 static SDL_Window *window;
@@ -13,10 +14,17 @@ static const char *replay_directory;
 static unsigned replay_step;
 static bool replay_images;
 static uint16_t *replay_screen;
+static const char *pending_text;
+static char *text_buffer;
+
+char *rogue_user_data_path(void)
+{
+    return SDL_GetPrefPath("ARC-FTNM", "Rogue");
+}
 
 static void display_error(void)
 {
-    fprintf(stderr, "Rogue display: %s\n", SDL_GetError());
+    fprintf(stderr, lang_text(TXT_DISPLAY_ERROR), SDL_GetError());
     exit(EXIT_FAILURE);
 }
 
@@ -34,6 +42,7 @@ static void close_display(void)
     SDL_DestroySurface(frame);
     SDL_DestroyWindow(window);
     free(replay_screen);
+    SDL_free(text_buffer);
     SDL_Quit();
 }
 
@@ -108,6 +117,24 @@ void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
         record_glyph(x, y, glyph, width);
 }
 
+void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale)
+{
+    int scaled_width = width * scale;
+    int scaled_height = GLYPH_SIZE * scale;
+    if (x < 0 || y < 0 || x + scaled_width > frame->w || y + scaled_height > frame->h)
+        return;
+
+    uint32_t bitmap[GLYPH_SIZE * GLYPH_SIZE];
+    raster_glyph(bitmap, GLYPH_SIZE, glyph, width, false);
+    int stride = frame->pitch / sizeof(uint32_t);
+    uint32_t *pixels = (uint32_t *)frame->pixels + y * stride + x;
+    for (int row = 0; row < scaled_height; ++row)
+        for (int column = 0; column < scaled_width; ++column)
+            pixels[row * stride + column] = bitmap[(row / scale) * GLYPH_SIZE + column / scale];
+    if (replay_screen)
+        record_glyph(x, y, glyph, scaled_width);
+}
+
 void pixel_clear(void)
 {
     SDL_FillSurfaceRect(frame, NULL, 0);
@@ -137,6 +164,18 @@ static void draw_cell_grid(SDL_Surface *screen, SDL_Rect viewport)
     SDL_FillSurfaceRect(screen, &bottom_edge, color);
 }
 
+static SDL_Rect frame_viewport(int width, int height)
+{
+    SDL_Rect viewport = {0, 0, width, height};
+    if ((int64_t)width * frame->h > (int64_t)height * frame->w)
+        viewport.w = (int)((int64_t)height * frame->w / frame->h);
+    else
+        viewport.h = (int)((int64_t)width * frame->h / frame->w);
+    viewport.x = (width - viewport.w) / 2;
+    viewport.y = (height - viewport.h) / 2;
+    return viewport;
+}
+
 void pixel_present(void)
 {
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
@@ -146,13 +185,7 @@ void pixel_present(void)
     if (!screen)
         display_error();
 
-    SDL_Rect viewport = {0, 0, screen->w, screen->h};
-    if ((int64_t)screen->w * frame->h > (int64_t)screen->h * frame->w)
-        viewport.w = (int)((int64_t)screen->h * frame->w / frame->h);
-    else
-        viewport.h = (int)((int64_t)screen->w * frame->h / frame->w);
-    viewport.x = (screen->w - viewport.w) / 2;
-    viewport.y = (screen->h - viewport.h) / 2;
+    SDL_Rect viewport = frame_viewport(screen->w, screen->h);
 
     if (viewport.w != screen->w || viewport.h != screen->h)
         SDL_FillSurfaceRect(screen, NULL, SDL_MapSurfaceRGB(screen, 0, 0, 0));
@@ -238,11 +271,19 @@ uint64_t pixel_ticks(void)
     return replay_directory ? 0 : SDL_GetTicks();
 }
 
-int pixel_read_key(int timeout_ms)
+static int read_event(int timeout_ms, int *column, int *row)
 {
-    if (replay_directory)
-        return replay_read_key();
-
+    bool ui = column && row;
+    if (replay_directory) {
+        int key = replay_read_key();
+        if (ui && key >= 28 && key <= 31)
+            return UI_LEFT + key - 28;
+        if (!ui && key >= 28 && key <= 31)
+            return "hjkl"[key - 28];
+        return key;
+    }
+    if (ui && pending_text && *pending_text)
+        return decode_utf8(&pending_text);
     uint64_t deadline = timeout_ms >= 0 ? SDL_GetTicks() + (uint64_t)timeout_ms : 0;
     SDL_Event event;
     for (;;) {
@@ -258,11 +299,34 @@ int pixel_read_key(int timeout_ms)
             return PIXEL_CLOSE;
         if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && frame)
             pixel_present();
+        if (ui && event.type == SDL_EVENT_TEXT_INPUT && event.text.text && *event.text.text) {
+            SDL_free(text_buffer);
+            text_buffer = SDL_strdup(event.text.text);
+            if (!text_buffer)
+                display_error();
+            pending_text = text_buffer;
+            return decode_utf8(&pending_text);
+        }
+        if (ui && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
+            int width, height;
+            if (!SDL_GetWindowSize(window, &width, &height))
+                continue;
+            SDL_Rect box = frame_viewport(width, height);
+            float x = event.button.x - box.x, y = event.button.y - box.y;
+            if (x >= 0 && y >= 0 && x < box.w && y < box.h) {
+                *column = (int)(x * frame->w / box.w) / ASCII_GLYPH_WIDTH;
+                *row = (int)(y * frame->h / box.h) / GLYPH_SIZE;
+                return UI_CLICK;
+            }
+        }
         if (event.type != SDL_EVENT_KEY_DOWN)
             continue;
         SDL_Keymod mod = event.key.mod;
         int move = movement_key(event.key.key);
-        if (move)
+        if (ui && move && (event.key.key == SDLK_LEFT || event.key.key == SDLK_DOWN ||
+                           event.key.key == SDLK_UP || event.key.key == SDLK_RIGHT))
+            return UI_LEFT + (move == 'h' ? 0 : move == 'j' ? 1 : move == 'k' ? 2 : 3);
+        if (!ui && move)
             return move != '.' && (mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT)) ? move & 31 : move;
         switch (event.key.key) {
         case SDLK_RETURN: case SDLK_KP_ENTER: return '\n';
@@ -276,9 +340,28 @@ int pixel_read_key(int timeout_ms)
         default: break;
         }
         SDL_Keycode key = SDL_GetKeyFromScancode(event.key.scancode, mod, false);
-        if (key >= 32 && key <= 126)
+        if (key >= 32 && key <= 126 && (!ui || !SDL_TextInputActive(window) || (mod & SDL_KMOD_CTRL)))
             return mod & SDL_KMOD_CTRL ? (int)(key & 31) : (int)key;
     }
+}
+
+int pixel_read_key(int timeout_ms)
+{
+    return read_event(timeout_ms, NULL, NULL);
+}
+
+int pixel_read_ui(int *column, int *row)
+{
+    return read_event(-1, column, row);
+}
+
+void pixel_text_input(int enabled)
+{
+    pending_text = NULL;
+    if (enabled)
+        SDL_StartTextInput(window);
+    else
+        SDL_StopTextInput(window);
 }
 
 void pixel_hide(void)
@@ -287,35 +370,10 @@ void pixel_hide(void)
         SDL_HideWindow(window);
 }
 
-void pixel_restart_game(const char *executable, const char *language)
+void pixel_show(void)
 {
-    if (!executable || !*executable)
-        return;
-    const char *args[] = {executable, NULL};
-    SDL_Environment *environment = SDL_CreateEnvironment(true);
-    SDL_PropertiesID properties = SDL_CreateProperties();
-    SDL_Process *child = NULL;
-    if (environment && properties &&
-        SDL_SetEnvironmentVariable(environment, "ROGUE_LANG", language, true) &&
-        SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) &&
-        SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment) &&
-        SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_INHERITED)) {
-        char step[32];
-        SDL_snprintf(step, sizeof step, "%u", replay_step);
-        if (!replay_directory ||
-            (SDL_SetEnvironmentVariable(environment, "ROGUE_REPLAY_KEYS", (const char *)replay_keys, true) &&
-             SDL_SetEnvironmentVariable(environment, "ROGUE_REPLAY_STEP", step, true)))
-            child = SDL_CreateProcessWithProperties(properties);
-    }
-    SDL_DestroyProperties(properties);
-    SDL_DestroyEnvironment(environment);
-    if (child) {
-        pixel_hide();
-        int exit_code = EXIT_FAILURE;
-        SDL_WaitProcess(child, true, &exit_code);
-        SDL_DestroyProcess(child);
-        exit(exit_code);
-    }
+    if (window)
+        SDL_ShowWindow(window);
 }
 
 void pixel_flush_keys(void)

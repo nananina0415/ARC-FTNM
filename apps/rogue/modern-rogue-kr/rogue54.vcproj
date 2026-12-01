@@ -240,6 +240,7 @@
 			<File RelativePath="src\game\dungeon\entities.c" />
 			<File RelativePath="src\game\ui\glyph_bitmap.c" />
 			<File RelativePath="src\game\ui\status_panel.c" />
+			<File RelativePath="src\game\ui\front_screen.c" />
 			<File RelativePath="src\lang\lang.c" />
 			<File RelativePath="src\platform\pixel_display.c" />
 			<File

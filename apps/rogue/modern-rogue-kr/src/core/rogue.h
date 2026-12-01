@@ -20,13 +20,24 @@ const char *monster_name(int type);
 uint16_t dungeon_glyph(int y, int x, int symbol);
 extern WINDOW *game_screen;
 void init_game_screen(void);
+void close_game_screen(void);
+void reset_game_state(void);
+void reset_game_items(void);
+char *keep_item_label(char *label);
+void reset_game_messages(void);
+void reset_game_command(void);
+void reset_game_direction(void);
 void restart_game(void);
+void finish_game(void);
 void refresh_inventory_overlay(WINDOW *win);
 void set_dungeon_visible(int visible);
 void clear_game_text(void);
 void clear_menu_window(void);
 int write_menu_text(int row, int start, int end, const char *text);
+void clear_menu_text_from(int row, int column);
 void write_result_text(int row, const char *text);
+void write_result_text_at(int row, int start, int end, const char *text);
+void draw_map_result(void);
 int set_game_message(const char *text);
 void dismiss_game_prompt(void);
 void set_dungeon_hint(const char *text);
@@ -506,7 +517,8 @@ extern bool	after, again, allscore, amulet, door_stop, fight_flush,
 extern char	dir_ch, file_name[], home[], huh[], *inv_t_name[],
 		l_last_comm, l_last_dir, last_comm, last_dir, *Numname,
 		outbuf[], *p_colors[], *r_stones[], *release, runch,
-		*s_names[], take, *tr_name[], *ws_made[], *ws_type[];
+		*s_names[], take, *ws_made[], *ws_type[];
+extern const RogueText tr_name[];
 
 extern int	a_class[], count, food_left, hungry_state, inpack,
 		inv_type, lastscore, level, max_hit, max_level, mpos,
@@ -555,14 +567,13 @@ void	bounce(THING *weap, const char *mname, bool noend);
 void	call();
 void	call_it(struct obj_info *info);
 bool	cansee(int y, int x);
-int	center(char *str);
 void	chg_str(int amt);
 void	check_level();
 void	conn(int r1, int r2);
 void	command();
 void	create_obj();
 
-void	current(THING *cur, char *how, char *where);
+void	current(THING *item, RogueText slot);
 void	d_level();
 void	death(char monst);
 char	death_monst();
@@ -589,7 +600,7 @@ void	draw_room(struct room *rp);
 void	drop();
 void	eat();
 size_t  encread(char *start, size_t size, FILE *inf);
-size_t	encwrite(char *start, size_t size, FILE *outf);
+size_t	encwrite(const char *start, size_t size, FILE *outf);
 void	endmsg(void);
 void	enter_room(coord *cp);
 void	erase_lamp(coord *pos, struct room *rp);
@@ -643,7 +654,7 @@ void	option_at(int start_row);
 void	open_score();
 void	parse_opts(char *str);
 void 	passnum();
-char	*pick_color(char *col);
+const char *pick_color(const char *color);
 int	pick_one(struct obj_info *info, int nitems);
 void	pick_up(char ch);
 void	picky_inven();
@@ -661,7 +672,7 @@ void	read_scroll();
 void    relocate(THING *th, coord *new_loc);
 void	remove_mon(coord *mp, THING *tp, bool waskill);
 void	reset_last();
-bool	restore(char *file, char **envp);
+bool	restore(const char *file);
 int	ring_eat(int hand);
 void	ring_on();
 void	ring_off();
@@ -673,7 +684,6 @@ int	rs_restore_file(FILE *inf);
 void	runto(coord *runner);
 void	rust_armor(THING *arm);
 int	save(int which);
-void	save_file(FILE *savef);
 void	save_game();
 int	save_throw(int which, THING *tp);
 void	score(int amount, int flags, char monst);

@@ -8,6 +8,7 @@ enum { DUNGEON_ROWS = STATLINE - 1, PANEL_ROWS = 7, HINT_ROW = DUNGEON_ROWS + PA
        DISPLAY_ROWS = HINT_ROW + 1 };
 
 void clear_panel_messages(void);
+void reset_status_panel(void);
 void append_panel_message(const uint16_t *text);
 void select_messages_tab(void);
 void draw_status_panel(const uint16_t *message, const char *hint);

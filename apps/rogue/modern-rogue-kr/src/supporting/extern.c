@@ -10,6 +10,8 @@
  * See the file LICENSE.TXT for full copyright and licensing information.
  */
 
+#include <stdlib.h>
+#include <string.h>
 #include <curses.h>
 #include "core/rogue.h"
 
@@ -61,8 +63,8 @@ char whoami[MAXSTR];			/* Name of player */
 char *ws_made[MAXSTICKS];		/* What sticks are made of */
 char *ws_type[MAXSTICKS];		/* Is it a wand or a staff */
 int  orig_dsusp;			/* Original dsusp char */
-char fruit[MAXSTR] =			/* Favorite fruit */
-		{ 's', 'l', 'i', 'm', 'e', '-', 'm', 'o', 'l', 'd', '\0' };
+#define DEFAULT_FRUIT "slime-mold"
+char fruit[MAXSTR] = DEFAULT_FRUIT;
 char home[MAXSTR] = { '\0' };		/* User's home directory */
 char *inv_t_name[] = {
 	"Overwrite",
@@ -73,15 +75,15 @@ char l_last_comm = '\0';		/* Last last_comm */
 char l_last_dir = '\0';			/* Last last_dir */
 char last_comm = '\0';			/* Last command typed */
 char last_dir = '\0';			/* Last direction given */
-char *tr_name[] = {			/* Names of the traps */
-	"a trapdoor",
-	"an arrow trap",
-	"a sleeping gas trap",
-	"a beartrap",
-	"a teleport trap",
-	"a poison dart trap",
-	"a rust trap",
-        "a mysterious trap"
+const RogueText tr_name[] = {			/* Names of the traps */
+	TXT_TRAP_DOOR_NAME,
+	TXT_TRAP_ARROW_NAME,
+	TXT_TRAP_GAS_NAME,
+	TXT_TRAP_BEAR_NAME,
+	TXT_TRAP_TELEPORT_NAME,
+	TXT_TRAP_DART_NAME,
+	TXT_TRAP_RUST_NAME,
+        TXT_TRAP_MYSTERIOUS_NAME
 };
 
 
@@ -401,3 +403,85 @@ const struct localized_help helpstr[] = {
     {'v',	TXT_HELP_VERSION,			TRUE},
     {0,		TXT_NONE }
 };
+
+#define GAME_TABLES(X) \
+    X(a_class) X(e_levels) X(passages) X(monsters) X(things) X(arm_info) \
+    X(pot_info) X(ring_info) X(scr_info) X(weap_info) X(ws_info)
+
+static struct {
+#define TABLE_BYTES(table) unsigned char table[sizeof table];
+    GAME_TABLES(TABLE_BYTES)
+#undef TABLE_BYTES
+} game_defaults;
+
+static void clear_item_guesses(struct obj_info *items, size_t count)
+{
+    for (size_t i = 0; i < count; ++i)
+        free(items[i].oi_guess);
+}
+
+void reset_game_state(void)
+{
+    static bool defaults_captured;
+    static int default_group;
+    if (!defaults_captured) {
+#define CAPTURE_TABLE(table) memcpy(game_defaults.table, table, sizeof table);
+        GAME_TABLES(CAPTURE_TABLE)
+#undef CAPTURE_TABLE
+        default_group = group;
+        defaults_captured = TRUE;
+    }
+
+    reset_game_items();
+    clear_terrain();
+    for (size_t i = 0; i < sizeof s_names / sizeof *s_names; ++i)
+        free(s_names[i]);
+#define CLEAR_GUESSES(table) clear_item_guesses(table, sizeof table / sizeof *table)
+    CLEAR_GUESSES(things);
+    CLEAR_GUESSES(arm_info);
+    CLEAR_GUESSES(pot_info);
+    CLEAR_GUESSES(ring_info);
+    CLEAR_GUESSES(scr_info);
+    CLEAR_GUESSES(weap_info);
+    CLEAR_GUESSES(ws_info);
+#undef CLEAR_GUESSES
+#define RESTORE_TABLE(table) memcpy(table, game_defaults.table, sizeof table);
+    GAME_TABLES(RESTORE_TABLE)
+#undef RESTORE_TABLE
+
+    after = again = seenstairs = amulet = door_stop = fight_flush = firstmove = FALSE;
+    got_ltc = has_hit = in_shell = jump = kamikaze = lower_msg = move_on = passgo = FALSE;
+    q_comm = running = stat_msg = terse = to_death = FALSE;
+    inv_describe = playing = save_msg = see_floor = tombstone = TRUE;
+    noscore = n_objs = ntraps = hungry_state = inpack = inv_type = 0;
+    max_hit = max_level = mpos = no_food = count = food_left = no_command = 0;
+    no_move = purse = quiet = vf_hit = between = orig_dsusp = 0;
+    level = 1;
+    lastscore = -1;
+    group = default_group;
+    dir_ch = runch = take = l_last_comm = l_last_dir = last_comm = last_dir = '\0';
+    memset(file_name, 0, sizeof file_name);
+    memset(whoami, 0, sizeof whoami);
+    memset(huh, 0, sizeof huh);
+    memset(prbuf, 0, sizeof prbuf);
+    memset(fruit, 0, sizeof fruit);
+    strcpy(fruit, DEFAULT_FRUIT);
+    memset(pack_used, 0, sizeof pack_used);
+    memset(p_colors, 0, sizeof p_colors);
+    memset(r_stones, 0, sizeof r_stones);
+    memset(s_names, 0, sizeof s_names);
+    memset(ws_made, 0, sizeof ws_made);
+    memset(ws_type, 0, sizeof ws_type);
+    memset(d_list, 0, sizeof d_list);
+    memset(rooms, 0, sizeof rooms);
+    delta = oldpos = stairs = nh = (coord){0};
+    cur_armor = cur_ring[0] = cur_ring[1] = cur_weapon = NULL;
+    l_last_pick = last_pick = lvl_obj = mlist = NULL;
+    player = (THING){0};
+    max_stats = (struct stats)INIT_STATS;
+    oldrp = NULL;
+    reset_game_command();
+    reset_game_direction();
+}
+
+#undef GAME_TABLES
