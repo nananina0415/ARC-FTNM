@@ -5,6 +5,7 @@
 #include "sys.h"
 
 _Static_assert(FRAME_WIDTH == HDMI_WIDTH && FRAME_HEIGHT == HDMI_HEIGHT, "HDMI frame size");
+_Static_assert(FRAME_ALIGN % HDMI_FRAME_ALIGN == 0, "HDMI frame alignment");
 _Static_assert(PCM_RATE == AUDIO_SAMPLE_RATE && PCM_CHANNELS == AUDIO_CHANNELS, "PCM format");
 
 int main(void)
@@ -32,6 +33,11 @@ uint32_t platform_poll(void)
     if (stick.axis_y < -STICK_THRESHOLD) controls |= STICK_UP;
     if (stick.axis_y > STICK_THRESHOLD) controls |= STICK_DOWN;
     return controls;
+}
+
+bool platform_frame_ready(void)
+{
+    return !hdmi_frame_pending();
 }
 
 void platform_present(const uint8_t* pixels)

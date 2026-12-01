@@ -27,6 +27,16 @@ static const tune_t tunes[] = {
                   {98, 131, 165, 147}}
 };
 
+static const tune_t title_tune = {
+    108, {523, 659, 784, 659, 587, 698, 880, 0, 784, 659, 587, 523, 440, 494, 523, 0},
+    {131, 147, 165, 196}
+};
+
+static const tune_t game_over_tune = {
+    144, {0, 659, 587, 523, 494, 440, 0, 392, 330, 349, 0, 330, 262, 0, 0, 0},
+    {0, 110, 87, 131}
+};
+
 typedef struct {
     uint16_t phase, increment;
     int gain;
@@ -67,8 +77,9 @@ static int voice_sample(voice_t* voice, int target)
     return triangle(&voice->phase, voice->increment) * voice->gain / ENVELOPE_DIVISOR;
 }
 
-static int music_sample(const tune_t* tune, unsigned tempo, bool playing)
+static int music_sample(const tune_t* tune, unsigned tempo, bool playing, bool loop)
 {
+    playing = playing && music.step < MELODY_STEPS;
     const int lead = playing && music.lead.increment &&
         music.step_phase < 3 * STEP_UNITS / 4 ? LEAD_GAIN : 0;
     const int bass = playing && music.bass.increment &&
@@ -78,8 +89,9 @@ static int music_sample(const tune_t* tune, unsigned tempo, bool playing)
         music.step_phase += tempo;
         if (music.step_phase >= STEP_UNITS) {
             music.step_phase -= STEP_UNITS;
-            music.step = (music.step + 1) % MELODY_STEPS;
-            load_notes(tune);
+            ++music.step;
+            if (loop && music.step == MELODY_STEPS) music.step = 0;
+            if (music.step < MELODY_STEPS) load_notes(tune);
         }
     }
     return sample;
@@ -119,9 +131,13 @@ void audio_update(const game_t* game, screen_t screen, uint64_t now)
 {
     static uint64_t next_block;
     static unsigned index;
+    static screen_t previous_screen;
     // FPGA의 DMA가 읽고 있는 버퍼와 다음에 채울 버퍼를 분리한다.
     static int16_t buffers[2][PCM_BLOCK_FRAMES * PCM_CHANNELS] __attribute__((aligned(32)));
-    const bool playing = screen == RUNNING;
+    if (screen != previous_screen && (screen == TITLE || screen == FINISHED)) audio_restart();
+    previous_screen = screen;
+
+    const bool playing = screen != PAUSED && music.step < MELODY_STEPS;
     if (!playing && effect == SOUND_NONE && music.lead.gain == 0 && music.bass.gain == 0) return;
     if (now < next_block) return;
 
@@ -131,14 +147,18 @@ void audio_update(const game_t* game, screen_t screen, uint64_t now)
 
     const sky_phase_t phase = game->sky;
     const tune_t* tune = &tunes[phase == NIGHT_CRESCENT ? NIGHT_FULL : phase];
-    const unsigned tempo = (tune->bpm + (game->speed - INITIAL_SPEED) * TEMPO_BOOST /
-                            (MAX_SPEED - INITIAL_SPEED)) * STEPS_PER_BEAT;
+    if (screen == TITLE) tune = &title_tune;
+    if (screen == FINISHED) tune = &game_over_tune;
+    const int tempo_boost = screen == RUNNING ?
+        (game->speed - INITIAL_SPEED) * TEMPO_BOOST / (MAX_SPEED - INITIAL_SPEED) : 0;
+    const unsigned tempo = (tune->bpm + tempo_boost) * STEPS_PER_BEAT;
+    const bool loop = screen != FINISHED;
     if (playing && !music.started) {
         load_notes(tune);
         music.started = true;
     }
     for (int frame = 0; frame < PCM_BLOCK_FRAMES; ++frame) {
-        const int16_t sample = music_sample(tune, tempo, playing) + effect_sample();
+        const int16_t sample = music_sample(tune, tempo, playing, loop) + effect_sample();
         for (int channel = 0; channel < PCM_CHANNELS; ++channel) {
             buffers[index][frame * PCM_CHANNELS + channel] = sample;
         }

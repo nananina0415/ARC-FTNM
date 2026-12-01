@@ -17,7 +17,8 @@ void game_run(void)
     uint64_t crashed_at = 0, frame_time = 0, high_score = 0;
     uint32_t held = platform_poll();
     bool blink = false;
-    draw_game(&game, screen, blink, high_score);
+    bool redraw_pending = !platform_frame_ready();
+    if (!redraw_pending) draw_game(&game, screen, blink, high_score);
     for (;;) {
         const uint32_t current = platform_poll();
         if (current & WINDOW_CLOSE) return;
@@ -85,8 +86,11 @@ void game_run(void)
         const bool next_blink = screen == TITLE &&
             (now - title_since) % BLINK_INTERVAL_US >= BLINK_INTERVAL_US - BLINK_DURATION_US;
         audio_update(&game, screen, now);
-        if (advanced || screen != previous || next_blink != blink)
+        redraw_pending = redraw_pending || advanced || screen != previous || next_blink != blink;
+        if (redraw_pending && platform_frame_ready()) {
             draw_game(&game, screen, next_blink, high_score);
+            redraw_pending = false;
+        }
         blink = next_blink;
     }
 }

@@ -7,7 +7,9 @@
 #include "game.h"
 
 enum {
+    // FRAME_ALIGN: 프레임버퍼 주소 정렬(바이트). nnix HDMI는 HDMI_FRAME_ALIGN 정렬 버퍼만 받는다(platform_nnix.c에서 확인)
     FRAME_SCALE = 2, FRAME_WIDTH = FRAME_SCALE * VIEW_WIDTH, FRAME_HEIGHT = FRAME_SCALE * VIEW_HEIGHT, PIXEL_BYTES = 3,
+    FRAME_ALIGN = 32,
     PCM_RATE = 11025, PCM_CHANNELS = 2, PCM_BLOCK_FRAMES = 512, MICROSECONDS_PER_SECOND = 1000000
 };
 
@@ -23,6 +25,7 @@ enum {
 void game_run(void);
 uint64_t platform_clock_us(void);
 uint32_t platform_poll(void);
+bool platform_frame_ready(void);
 void platform_present(const uint8_t* pixels);
 unsigned platform_audio_period_us(void);
 void platform_play_audio(const int16_t* samples, size_t bytes);

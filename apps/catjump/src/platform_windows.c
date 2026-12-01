@@ -132,6 +132,11 @@ uint32_t platform_poll(void)
     return buttons;
 }
 
+bool platform_frame_ready(void)
+{
+    return true;
+}
+
 void platform_present(const uint8_t* pixels)
 {
     if (close_requested) return;

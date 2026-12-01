@@ -3,11 +3,10 @@
 #include "assets.h"
 #include "platform.h"
 #include "unifont.h"
+// 레터박스 좌표 변환(nnix). 다른 헤더에 기대지 않아 Windows 빌드에서도 쓴다
+#include "../../../nnix-os/kernel/device/letterbox.h"
 
-#ifndef MONITOR_LETTERBOX_TOP
-enum { MONITOR_LETTERBOX_LEFT = 0, MONITOR_LETTERBOX_RIGHT = 0,
-       MONITOR_LETTERBOX_TOP = 0, MONITOR_LETTERBOX_BOTTOM = 0 };
-#endif
+_Static_assert(FRAME_WIDTH == LETTERBOX_SCREEN_WIDTH && FRAME_HEIGHT == LETTERBOX_SCREEN_HEIGHT, "letterbox screen size");
 
 enum {
     PANEL = 0x211a32, INK = 0xffeed0, MUTED = 0xe2bccc, ACCENT = 0x96dfa8,
@@ -15,8 +14,9 @@ enum {
     GLYPH_W = 8, GLYPH_H = 16,
     TRAIL_Y = TRACK_Y + 9, TRAIL_SPACING = 37, TRAIL_WIDTH = 12, TRAIL_HEIGHT = 2,
     CELESTIAL_X = VIEW_WIDTH - 23, CELESTIAL_RADIUS = 12,
-    CONTENT_WIDTH = FRAME_WIDTH - MONITOR_LETTERBOX_LEFT - MONITOR_LETTERBOX_RIGHT,
-    CONTENT_HEIGHT = FRAME_HEIGHT - MONITOR_LETTERBOX_TOP - MONITOR_LETTERBOX_BOTTOM
+    TRANSITION_ROWS_PER_FRAME = 4,
+    CONTENT_WIDTH = LETTERBOX_PICTURE_WIDTH,
+    CONTENT_HEIGHT = LETTERBOX_PICTURE_HEIGHT
 };
 
 enum { SKY_BAND, DISTANT_BAND, HORIZON_BAND, GROUND_BAND, BAND_COUNT };
@@ -57,8 +57,9 @@ static const scene_palette_t scene_palettes[] = {
 #ifdef CATJUMP_NNIX
 __attribute__((section(".bss")))
 #endif
-static uint8_t frames[2][FRAME_WIDTH * FRAME_HEIGHT * PIXEL_BYTES];
+static uint8_t frames[2][FRAME_WIDTH * FRAME_HEIGHT * PIXEL_BYTES] __attribute__((aligned(FRAME_ALIGN)));
 static uint8_t* pixels;
+static int clip_top, clip_bottom;
 
 enum { PARTICLE_COUNT = 52, MAX_PARTICLE_PIXELS = 7, RAIN_COLOR = 0x73aace, SNOW_COLOR = 0xfffafa };
 typedef struct {
@@ -71,6 +72,17 @@ typedef struct {
     unsigned count;
 } weather_layer_t;
 
+typedef struct {
+    const scene_palette_t* upper;
+    const scene_palette_t* lower;
+    int boundary_y;
+} weather_background_t;
+
+static int screen_y(int y)
+{
+    return letterbox_y(y);
+}
+
 static void clear_weather(weather_layer_t* layer)
 {
     while (layer->count) {
@@ -82,9 +94,10 @@ static void clear_weather(weather_layer_t* layer)
     }
 }
 
-static void weather_pixel(weather_layer_t* layer, const scene_palette_t* palette,
+static void weather_pixel(weather_layer_t* layer, const weather_background_t* background,
                           int x, int y, uint32_t color)
 {
+    const scene_palette_t* palette = y < background->boundary_y ? background->upper : background->lower;
     const unsigned offset = (y * FRAME_WIDTH + x) * PIXEL_BYTES;
     uint8_t* p = pixels + offset;
     const uint32_t behind = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
@@ -97,7 +110,7 @@ static void weather_pixel(weather_layer_t* layer, const scene_palette_t* palette
     p[2] = color;
 }
 
-static void draw_weather(const game_t* game, const scene_palette_t* palette, weather_layer_t* layer)
+static void draw_weather(const game_t* game, const weather_background_t* background, weather_layer_t* layer)
 {
     if (game->weather == WEATHER_CLEAR) return;
     const bool rain = game->weather == WEATHER_RAIN;
@@ -106,22 +119,22 @@ static void draw_weather(const game_t* game, const scene_palette_t* palette, wea
     for (unsigned i = 0; i < PARTICLE_COUNT; ++i) {
         seed = 1664525u * seed + 1013904223u;
         const unsigned speed = rain ? 5 + (seed & 3) : 1 + (seed & 1);
-        const unsigned y = MONITOR_LETTERBOX_TOP +
+        const unsigned y = LETTERBOX_TOP +
             ((seed >> 16) + game->ticks * speed) % (sky_height - MAX_PARTICLE_PIXELS);
         const int wave = (int)((game->ticks / 3 + i) % 32);
         const unsigned drift = rain ? game->ticks * 2 : game->ticks / 3 + (wave < 16 ? wave : 31 - wave);
         const unsigned span = CONTENT_WIDTH - MAX_PARTICLE_PIXELS;
-        const int x = MONITOR_LETTERBOX_LEFT + 1 + ((seed >> 3) % span + span - drift % span) % span;
+        const int x = LETTERBOX_LEFT + 1 + ((seed >> 3) % span + span - drift % span) % span;
         if (rain) {
             for (int j = 0; j < MAX_PARTICLE_PIXELS; ++j)
-                weather_pixel(layer, palette, x + 2 - j / 3, y + j, RAIN_COLOR);
+                weather_pixel(layer, background, x + 2 - j / 3, y + j, RAIN_COLOR);
         } else {
-            weather_pixel(layer, palette, x, y, SNOW_COLOR);
-            weather_pixel(layer, palette, x, y + 1, SNOW_COLOR);
+            weather_pixel(layer, background, x, y, SNOW_COLOR);
+            weather_pixel(layer, background, x, y + 1, SNOW_COLOR);
             if (i % 3 == 0) {
-                weather_pixel(layer, palette, x - 1, y + 1, SNOW_COLOR);
-                weather_pixel(layer, palette, x + 1, y + 1, SNOW_COLOR);
-                weather_pixel(layer, palette, x, y + 2, SNOW_COLOR);
+                weather_pixel(layer, background, x - 1, y + 1, SNOW_COLOR);
+                weather_pixel(layer, background, x + 1, y + 1, SNOW_COLOR);
+                weather_pixel(layer, background, x, y + 2, SNOW_COLOR);
             }
         }
     }
@@ -131,14 +144,13 @@ static void fill_pixels(int x, int y, int width, int height, uint32_t color)
 {
     int right = x + width, bottom = y + height;
     if (x < 0) x = 0;
-    if (y < 0) y = 0;
+    if (y < clip_top) y = clip_top;
     if (right > FRAME_WIDTH) right = FRAME_WIDTH;
-    if (bottom > FRAME_HEIGHT) bottom = FRAME_HEIGHT;
+    if (bottom > clip_bottom) bottom = clip_bottom;
     if (x >= right || y >= bottom) return;
-    const int first_x = MONITOR_LETTERBOX_LEFT + x * CONTENT_WIDTH / FRAME_WIDTH;
-    const int last_x = MONITOR_LETTERBOX_LEFT + right * CONTENT_WIDTH / FRAME_WIDTH;
-    const int first_y = MONITOR_LETTERBOX_TOP + y * CONTENT_HEIGHT / FRAME_HEIGHT;
-    const int last_y = MONITOR_LETTERBOX_TOP + bottom * CONTENT_HEIGHT / FRAME_HEIGHT;
+    int first_x, last_x, first_y, last_y;
+    letterbox_cols(x, right - x, LETTERBOX_MERGE, &first_x, &last_x);
+    letterbox_rows(y, bottom - y, LETTERBOX_MERGE, &first_y, &last_y);
     const uint8_t red = color >> 16, green = color >> 8, blue = color;
     for (int row = first_y; row < last_y; ++row) {
         uint8_t* p = pixels + (row * FRAME_WIDTH + first_x) * PIXEL_BYTES;
@@ -201,6 +213,7 @@ static void draw_sprite(int x, int y, const sprite_t* sprite)
     const int scale = FRAME_SCALE / sprite->density;
     const int origin_x = x * FRAME_SCALE;
     const int origin_y = y * FRAME_SCALE;
+    if (origin_y >= clip_bottom || (y + sprite->height) * FRAME_SCALE <= clip_top) return;
     for (size_t i = 0; i < sprite->count; ++i) {
         const sprite_block_t* part = &sprite->blocks[i];
         fill_pixels(origin_x + part->x * scale, origin_y + part->y * scale,
@@ -225,6 +238,8 @@ static void paint_background(const scene_palette_t* palette, int x, int y, int w
 static void draw_disk(int x, int y, int radius, uint32_t color)
 {
     for (int row = -radius; row <= radius; ++row) {
+        const int pixel_y = (y + row) * FRAME_SCALE;
+        if (pixel_y >= clip_bottom || pixel_y + FRAME_SCALE <= clip_top) continue;
         int half_width = radius;
         while (half_width * half_width + row * row > radius * radius) --half_width;
         fill(x - half_width, y + row, 2 * half_width + 1, 1, color);
@@ -277,6 +292,7 @@ static void draw_actor(int x, int y, int width, int height, const sprite_t* spri
                          (pixel_height + 2 * FRAME_SCALE - 2) / FRAME_SCALE);
         return;
     }
+    if (top >= clip_bottom || top + pixel_height <= clip_top) return;
     const int source_width = sprite->width * sprite->density;
     const int source_height = sprite->height * sprite->density;
     for (size_t i = 0; i < sprite->count; ++i) {
@@ -332,51 +348,95 @@ static void draw_menu(const game_t* game, screen_t screen)
     }
 }
 
+static void draw_scene_rows(const game_t* game, const game_t* previous_game, screen_t screen,
+                            bool blink, uint64_t high_score, sky_phase_t phase, int top, int bottom)
+{
+    if (top >= bottom) return;
+    clip_top = top * FRAME_SCALE;
+    clip_bottom = bottom * FRAME_SCALE;
+
+    const scene_palette_t* palette = &scene_palettes[phase];
+    const bool redraw = !previous_game;
+    if (redraw) {
+        draw_background(phase, palette);
+    } else {
+        draw_actors(previous_game, RUNNING, false, palette, true);
+        fill(0, TRACK_Y, VIEW_WIDTH, 1, palette->track);
+        draw_trail(previous_game, palette->bands[GROUND_BAND]);
+    }
+    draw_trail(game, palette->track);
+    draw_actors(game, screen, blink, palette, false);
+    if (screen != RUNNING) {
+        draw_menu(game, screen);
+        return;
+    }
+
+    enum { SCORE_TOP = 17, SCORE_HEIGHT = 22, SCORE_Y = 20, HIGH_SCORE_Y = 43, PAUSE_HINT_Y = 212 };
+    if (top < SCORE_TOP + SCORE_HEIGHT && bottom > SCORE_TOP) {
+        const uint64_t points = score(game);
+        if (redraw || score(previous_game) != points || game->flash_ticks || previous_game->flash_ticks) {
+            fill(19, SCORE_TOP, 208, SCORE_HEIGHT, palette->bands[SKY_BAND]);
+            const int x = write_text(19, SCORE_Y, u"점수  ", 1, palette->score_label);
+            if (!game->flash_ticks || (game->flash_ticks - 1) / (TICKS_PER_SECOND / 4) % 2 == 0)
+                write_score(x, SCORE_Y, game->flash_ticks ? game->milestone : points, palette->score_value);
+        }
+    }
+    if (redraw && high_score && top < HIGH_SCORE_Y + GLYPH_H && bottom > HIGH_SCORE_Y) {
+        const int x = write_text(19, HIGH_SCORE_Y, u"최고  ", 1, palette->score_label);
+        write_score(x, HIGH_SCORE_Y, high_score, palette->score_value);
+    }
+    if (redraw && top < PAUSE_HINT_Y + GLYPH_H && bottom > PAUSE_HINT_Y)
+        write_text(19, PAUSE_HINT_Y, u"P 일시정지", 1, MUTED);
+}
+
 void draw_game(const game_t* game, screen_t screen, bool blink, uint64_t high_score)
 {
     static unsigned index;
     static bool ready[2];
-    static screen_t screen_at_frame[2];
-    static sky_phase_t phase_at_frame[2];
+    static screen_t previous_screen;
+    static sky_phase_t background_phase, target_phase;
+    static int transition_rows[2];
     static game_t game_at_frame[2];
     static weather_layer_t weather_at_frame[2];
-    const uint64_t points = score(game);
-    const sky_phase_t phase = game->sky;
-    const scene_palette_t* palette = &scene_palettes[phase];
+
+    if (screen != previous_screen || (!ready[0] && !ready[1])) {
+        ready[0] = ready[1] = false;
+        previous_screen = screen;
+        background_phase = target_phase = game->sky;
+        transition_rows[0] = transition_rows[1] = VIEW_HEIGHT;
+    }
+
     pixels = frames[index];
     clear_weather(&weather_at_frame[index]);
-    const bool redraw = !ready[index] || screen_at_frame[index] != RUNNING ||
-                        screen != RUNNING || phase_at_frame[index] != phase;
-    if (redraw) {
-        draw_background(phase, palette);
+    if (screen != RUNNING || !ready[index]) {
+        draw_scene_rows(game, NULL, screen, blink, high_score, target_phase, 0, VIEW_HEIGHT);
     } else {
-        // 재사용하는 버퍼에서 움직였던 영역만 배경색으로 복원한다.
-        draw_actors(&game_at_frame[index], RUNNING, false, palette, true);
-        fill(0, TRACK_Y, VIEW_WIDTH, 1, palette->track);
-        draw_trail(&game_at_frame[index], palette->bands[GROUND_BAND]);
-    }
-    draw_trail(game, palette->track);
-    draw_actors(game, screen, blink, palette, false);
-    if (screen == RUNNING) {
-        if (redraw || score(&game_at_frame[index]) != points || game->flash_ticks || game_at_frame[index].flash_ticks) {
-            fill(19, 17, 208, 22, palette->bands[SKY_BAND]);
-            const int x = write_text(19, 20, u"점수  ", 1, palette->score_label);
-            if (!game->flash_ticks || (game->flash_ticks - 1) / (TICKS_PER_SECOND / 4) % 2 == 0)
-                write_score(x, 20, game->flash_ticks ? game->milestone : points, palette->score_value);
+        if (background_phase == target_phase && target_phase != game->sky) {
+            target_phase = game->sky;
+            transition_rows[0] = transition_rows[1] = 0;
         }
-        if (redraw && high_score) {
-            const int x = write_text(19, 43, u"최고  ", 1, palette->score_label);
-            write_score(x, 43, high_score, palette->score_value);
-        }
-        if (redraw) write_text(19, 212, u"P 일시정지", 1, MUTED);
-    } else {
-        draw_menu(game, screen);
+
+        const int previous_rows = transition_rows[index];
+        int next_rows = transition_rows[index ^ 1] + TRANSITION_ROWS_PER_FRAME;
+        if (next_rows > VIEW_HEIGHT) next_rows = VIEW_HEIGHT;
+
+        // 각 버퍼에서 전환 경계가 새로 지난 줄만 배경부터 그린다.
+        const game_t* previous_game = &game_at_frame[index];
+        draw_scene_rows(game, previous_game, screen, blink, high_score, target_phase, 0, previous_rows);
+        draw_scene_rows(game, NULL, screen, blink, high_score, target_phase, previous_rows, next_rows);
+        draw_scene_rows(game, previous_game, screen, blink, high_score, background_phase, next_rows, VIEW_HEIGHT);
+        transition_rows[index] = next_rows;
+        if (next_rows == VIEW_HEIGHT && transition_rows[index ^ 1] == VIEW_HEIGHT)
+            background_phase = target_phase;
     }
+
     game_at_frame[index] = *game;
-    screen_at_frame[index] = screen;
-    phase_at_frame[index] = phase;
     ready[index] = true;
-    draw_weather(game, palette, &weather_at_frame[index]);
+    const weather_background_t weather_background = {
+        .upper = &scene_palettes[target_phase], .lower = &scene_palettes[background_phase],
+        .boundary_y = screen_y(transition_rows[index] * FRAME_SCALE)
+    };
+    draw_weather(game, &weather_background, &weather_at_frame[index]);
     platform_present(pixels);
     index ^= 1;
 }
