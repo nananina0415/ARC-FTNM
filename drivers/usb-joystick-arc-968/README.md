@@ -12,6 +12,8 @@
 
 같은 VID:PID를 쓰는 다른 제품은 배선이 다를 수 있다. 아래 배치는 이 장치 하나의 측정값이다.
 
+VID·PID는 `joystick.conf`(키=값)에 둔다. FPGA의 `mmix-fpga/pseudo/usb/usb.pseudo`가 이 파일을 include해서, 열거한 장치가 이 VID·PID일 때만 리포트를 아래 배치로 해석한다.
+
 ## 리포트
 
 - Report ID 없음. 입력 리포트 데이터는 8바이트다(Windows는 앞에 Report ID 자리 0을 붙여 9바이트로 준다).

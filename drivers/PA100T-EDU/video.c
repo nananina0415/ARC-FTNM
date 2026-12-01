@@ -11,7 +11,7 @@ typedef volatile struct {
     uint64_t height;
     uint64_t dma_addr;
     uint64_t dma_stride;
-    uint64_t ctrl;      /* bit0: 프레임 전송 트리거 */
+    uint64_t ctrl;      /* bit0: 쓰기는 전송 요청, 읽기는 반영 대기 */
     uint64_t status;    /* bit0: vsync 완료 */
 } hdmi_regs_t;
 
@@ -35,11 +35,17 @@ int hdmi_present(const uint8_t* buf, int width, int height) {
     return 0;
 }
 
+bool hdmi_frame_pending(void) {
+    return _hdmi && (_hdmi->ctrl & 1);
+}
+
 #else /* MMIX_SIM: 시뮬레이터에서 PPM 파일로 출력 */
 
 #include <stdio.h>
 
 void hdmi_init(void) {}
+
+bool hdmi_frame_pending(void) { return false; }
 
 int hdmi_present(const uint8_t* buf, int width, int height) {
     FILE* f = fopen("frame.ppm", "w");
