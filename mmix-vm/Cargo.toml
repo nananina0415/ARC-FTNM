@@ -4,3 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+minifb = { version = "0.29", optional = true }
+
+# 호스트 연결(mmix-vm/HOST_PLAN.md). --no-default-features면 화면 없이(--headless)만 돈다
+[features]
+default = ["desktop"]
+# 창과 키보드(minifb)
+desktop = ["dep:minifb"]

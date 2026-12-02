@@ -1,5 +1,8 @@
 //! 기계와 호스트(화면·입력·소리) 사이의 연결 지점. 계획은 mmix-vm/HOST_PLAN.md.
 
+#[cfg(feature = "desktop")]
+pub mod desktop;
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
@@ -41,6 +44,8 @@ pub struct Shared {
     input: [AtomicU32; 2],
     /// 호스트가 끄기를 요청했다(창 닫기 등)
     pub quit: AtomicBool,
+    /// 기계가 멈췄다(화면·입력 루프가 끝난다)
+    pub done: AtomicBool,
 }
 
 impl Shared {
@@ -50,6 +55,7 @@ impl Shared {
             frame_serial: AtomicU64::new(0),
             input: [AtomicU32::new(0), AtomicU32::new(0)],
             quit: AtomicBool::new(false),
+            done: AtomicBool::new(false),
         }
     }
 

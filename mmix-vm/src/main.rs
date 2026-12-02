@@ -1,6 +1,8 @@
 //! mmix-vm: 흉내 내는 보드에서 BIOS ROM부터 실행한다.
-//! 사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>]
+//! 사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>] [--headless] [--scale 1|2|4]
 //!   --ppm: 끝날 때 화면(640×480)을 PPM 파일로 저장한다
+//!   --headless: 창·입력·소리 없이 돈다(화면 기능 없이 빌드하면 늘 이렇다)
+//!   --scale: 창 배율
 //! 종료 코드: 꺼짐·HALT·명령 수 한도는 0, 폴트는 오류 코드의 종류(1 CPU, 2 보드, 3 BIOS, 4 커널, 5 알 수 없음),
 //! 인자·파일 오류는 64. 폴트의 전체 코드와 설명은 표준 오류로 낸다.
 
@@ -9,15 +11,18 @@ use mmix_vm::cpu::Fault;
 use mmix_vm::cpu::bus::Bus;
 use mmix_vm::cpu::disasm::disasm;
 use mmix_vm::cpu::special::{RJ, RW, RX};
+use mmix_vm::host::Shared;
 use mmix_vm::machine::rom::BootRom;
 use mmix_vm::machine::{End, Machine, fault, hdmi};
 use std::process::exit;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// 인자·파일 오류의 종료 코드(폴트 종류 1~5와 겹치지 않게)
 const EXIT_USAGE: i32 = 64;
 
 fn usage() -> ! {
-    eprintln!("사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>]");
+    eprintln!("사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>] [--headless] [--scale 1|2|4]");
     exit(EXIT_USAGE);
 }
 
@@ -59,6 +64,8 @@ fn main() {
     let mut sd_path = None;
     let mut ppm_path = None;
     let mut limit = None;
+    let mut headless = !cfg!(feature = "desktop");
+    let mut scale = 1usize;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -66,6 +73,8 @@ fn main() {
             "--sd" => sd_path = Some(args.next().unwrap_or_else(|| usage())),
             "--ppm" => ppm_path = Some(args.next().unwrap_or_else(|| usage())),
             "--max" => limit = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage())),
+            "--headless" => headless = true,
+            "--scale" => scale = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage()),
             _ => usage(),
         }
     }
@@ -87,8 +96,8 @@ fn main() {
         })
     });
 
-    let mut m = Machine::new(rom, sd);
-    let end = m.run(limit);
+    let m = Machine::new(rom, sd);
+    let (mut m, end) = if headless { run_headless(m, limit) } else { run_with_host(m, limit, scale) };
     let pc = m.cpu.pc;
     let status = match end {
         End::Halt => {
@@ -123,4 +132,41 @@ fn main() {
         }
     }
     exit(status);
+}
+
+fn run_headless(mut m: Machine, limit: Option<u64>) -> (Machine, End) {
+    let end = m.run(limit);
+    (m, end)
+}
+
+/// 기계는 별도 스레드에서 돌리고, 주 스레드는 화면·입력을 맡는다
+fn run_with_host(mut m: Machine, limit: Option<u64>, scale: usize) -> (Machine, End) {
+    let shared = Arc::new(Shared::new());
+    m.connect_host(shared.clone());
+    let done = shared.clone();
+    let machine = std::thread::spawn(move || {
+        let end = m.run(limit);
+        done.done.store(true, Ordering::Relaxed);
+        (m, end)
+    });
+    if let Err(e) = frontend(shared.clone(), scale) {
+        eprintln!("mmix-vm: 화면을 열지 못했다: {e}");
+        shared.quit.store(true, Ordering::Relaxed);
+    }
+    machine.join().unwrap_or_else(|_| {
+        eprintln!("mmix-vm: 기계 스레드가 비정상 종료했다");
+        exit(fault::kind(0x5000));
+    })
+}
+
+#[cfg(feature = "desktop")]
+fn frontend(shared: Arc<Shared>, scale: usize) -> Result<(), String> {
+    use mmix_vm::host;
+    let s = host::desktop::scale(scale).ok_or_else(|| format!("--scale {scale}: 1, 2, 4 중 하나"))?;
+    host::desktop::run(shared, s)
+}
+
+#[cfg(not(feature = "desktop"))]
+fn frontend(_shared: Arc<Shared>, _scale: usize) -> Result<(), String> {
+    Err("화면 기능 없이 빌드했다(--headless로 실행한다)".to_string())
 }
