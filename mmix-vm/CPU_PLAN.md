@@ -4,8 +4,10 @@ mmix-vm의 CPU 해석기(`src/cpu/`)를 MMIX 전체 명령 집합으로 구현�
 
 ## 기준
 
+- FPGA용으로 빌드한 바이너리(BIOS ROM, nnix 커널, 앱)가 VM에서 그대로 돌아야 한다. 모든 선택은 이것을 먼저 따진다. 그래서 특권 모드와 가상 주소 변환은 두지 않고, 모든 주소는 물리 주소이며 모든 명령은 어느 주소에서나 실행된다.
+- VM은 FPGA보다 많은 명령과 동작을 지원해도 된다(VM용 앱이 FPGA에서 돌지 않는 것은 괜찮다). FPGA가 폴트로 멈추는 경우(미지원 명령, enable된 trip)는 VM이 MMIX 사양대로 실행한다.
 - 명령 의미, 레지스터 스택, SAVE/UNSAVE 형식은 Knuth의 MMIXware(`mmix-fpga/.tools/mmix`의 `mmix-sim.w`, `mmix-arith.w`)를 따른다.
-- TRAP, 동적 trap, RESUME 1, 특권 모드, 가상 주소 변환처럼 사용자 모드 시뮬레이터에 없는 동작은 MMIX 사양(`mmix-doc.w`)을 따른다.
+- TRAP, 동적 trap, RESUME 1처럼 사용자 모드 시뮬레이터에 없는 동작은 MMIX 사양(`mmix-doc.w`)을 따른다.
 - 빌드된 바이너리(BIOS ROM, nnix 커널, 앱)가 FPGA와 같이 돌아야 한다. FPGA 관례인 HALT(`#00000000`)는 설정으로 켠다(기본 켜짐).
 - 정수·논리·바이트 단위 연산은 Rust 정수 연산자(wrapping·overflowing, u128·i128, count_ones, saturating_sub)로 구현한다.
 - 부동소수점은 x86-64와 AArch64의 `asm!` 매크로로 구현한다. 연산마다 반올림 모드 설정, 연산, 예외 플래그 읽기를 하고, MMIX와 하드웨어가 다른 부분(NaN 전파, 언더플로 판정, FIX 오버플로 값, FREM·FCMPE·short float)은 Rust 코드로 맞춘다. 두 아키텍처 밖의 대상은 빌드 오류다.
@@ -21,5 +23,4 @@ mmix-vm의 CPU 해석기(`src/cpu/`)를 MMIX 전체 명령 집합으로 구현�
 - [x] 5. 레지스터 스택과 특수 레지스터: PUSHJ·PUSHGO·POP, SAVE·UNSAVE, GET, PUT(rA·rL·rG 제약, 읽기 전용 rN·rO·rS)
 - [x] 6. 부동소수점(asm 매크로): FADD·FSUB·FMUL·FDIV·FSQRT·FREM·FINT, FIX·FIXU, FLOT·FLOTU·SFLOT·SFLOTU, FCMP·FUN·FEQL·FCMPE·FUNE·FEQLE(rE), LDSF·STSF, 반올림 모드(rA·Y 필드)와 예외 이벤트
 - [x] 7. 인터럽트: trip(rA enable, TRIP, rW·rX·rY·rZ·rB), TRAP(rT, rWW·rXX·rYY·rZZ·rBB, rK), RESUME 0·1(ropcode), 동적 trap(rQ·rK·rTT), rC·rU·rI 카운터, rN
-- [ ] 8. 특권과 가상 메모리: 음수 주소 특권 모드, 특권 명령·특권 주소 위반, rV 페이지 표 변환과 보호 비트, LDVTS. 기본은 꺼짐(FPGA와 같이 물리 주소)
-- [ ] 9. 디스어셈블러·실행 추적, mmix.exe(MMIXware)와 결과를 맞춰 보는 도구
+- [ ] 8. 디스어셈블러·실행 추적, mmix.exe(MMIXware)와 결과를 맞춰 보는 도구
