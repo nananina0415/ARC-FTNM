@@ -9,6 +9,10 @@ gilrs = { version = "0.11", optional = true }
 minifb = { version = "0.29", optional = true }
 opal_nrp = { version = "0.3", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+drm = { version = "0.15", optional = true }
+evdev = { version = "0.13", optional = true }
+
 # 호스트 연결(mmix-vm/HOST_PLAN.md). --no-default-features면 화면 없이(--headless)만 돈다
 [features]
 default = ["desktop", "audio"]
@@ -16,3 +20,5 @@ default = ["desktop", "audio"]
 desktop = ["dep:minifb", "dep:gilrs"]
 # 소리 출력(cpal)과 OPL3 합성(opal_nrp)
 audio = ["dep:cpal", "dep:opal_nrp"]
+# Linux 키오스크: DRM/KMS 화면(drm), 키보드·게임패드(evdev)
+kiosk = ["dep:drm", "dep:evdev"]

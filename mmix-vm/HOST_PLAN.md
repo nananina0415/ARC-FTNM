@@ -29,4 +29,11 @@
 - [x] 2. 기계 스레드와 데스크톱 창(minifb, 640×480과 정수 배율), 키보드, `--headless`
 - [x] 3. 게임패드(gilrs)
 - [x] 4. 소리(cpal, opal_nrp, 효과음 버퍼, 비프)
-- [ ] 5. 키오스크(Linux): DRM/KMS 덤 버퍼 화면, evdev 키보드·게임패드
+- [x] 5. 키오스크(Linux): DRM/KMS 덤 버퍼 화면, evdev 키보드·게임패드
+
+## 빌드
+
+- 데스크톱(기본): `cargo build`. 창 배율 `--scale 1|2|4`.
+- 키오스크: `cargo build --no-default-features --features kiosk,audio`, 실행은 `--kiosk`가 없어도 키오스크다(데스크톱 기능이 없으므로). DRM 장치는 `MMIX_DRM`(기본 `/dev/dri/card0`).
+- `audio`는 Linux에서 ALSA(cpal)라 그 Linux에서 직접 빌드한다(Alpine은 `alsa-lib-dev`, `pkgconf`). 다른 OS에서 Linux 대상으로 교차 빌드할 때는 `audio` 없이(`--features kiosk`) 빌드된다.
+- opal_nrp는 Rust 1.100 이상이 필요하다.
