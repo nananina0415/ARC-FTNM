@@ -1,6 +1,7 @@
 #include <curses.h>
 #include <string.h>
 #include "core/rogue.h"
+#include "core/save_slot.h"
 #include "game/ui/glyph_bitmap.h"
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
@@ -8,7 +9,7 @@
 enum {
     INVENTORY_TAB, JOURNAL_TAB, MESSAGES_TAB, CONTROLS_TAB, HELP_TAB, OPTIONS_TAB, GAME_TAB, TAB_COUNT
 };
-enum { NEW_GAME_ACTION = 256, LOAD_GAME_ACTION, EXIT_GAME_ACTION };
+enum { NEW_GAME_ACTION = 256, EXIT_GAME_ACTION };
 enum panel_focus {
     MAP_FOCUS, TAB_LIST_FOCUS, CONTENT_FOCUS
 };
@@ -16,7 +17,7 @@ enum {
     TAB_SEPARATOR = 10, STATUS_SEPARATOR = NUMCOLS - 25,
     CONTENT_START = TAB_SEPARATOR + 2, CONTENT_END = STATUS_SEPARATOR - 1,
     CONTENT_WIDTH = CONTENT_END - CONTENT_START,
-    MESSAGE_LINE_CAPACITY = 64,
+    MESSAGE_HISTORY_ROWS = PANEL_ROWS - 1,
     MARQUEE_START_MS = 600, MARQUEE_STEP_MS = 140, MARQUEE_END_MS = 850
 };
 
@@ -29,26 +30,26 @@ static const struct {
 } game_actions[] = {
     {TXT_GAME_CONTINUE, 0}, {TXT_GAME_NEW, NEW_GAME_ACTION},
     {TXT_GAME_REFRESH, CTRL('R')}, {TXT_GAME_SAVE, 'S'},
-    {TXT_FRONT_LOAD, LOAD_GAME_ACTION}, {TXT_GAME_TITLE, 'Q'}, {TXT_GAME_QUIT, EXIT_GAME_ACTION}
+    {TXT_GAME_TITLE, 'Q'}, {TXT_GAME_QUIT, EXIT_GAME_ACTION}
 };
-static const RogueText help_topics[] = {TXT_HELP_GOAL, TXT_HELP_FIRST, TXT_HELP_FOOD_RULE};
+static const RogueText help_topics[] = {
+    TXT_HELP_SEARCH_RULE, TXT_HELP_TRAP_RULE, TXT_HELP_STAIRS_RULE,
+    TXT_HELP_DISGUISE_RULE, TXT_HELP_REST_RULE,
+    TXT_HELP_IDENTIFICATION_RULE, TXT_HELP_CURSE_RULE
+};
 static const struct {
-    uint16_t glyph;
+    dungeon_tile tile;
     RogueText label;
 } help_symbols[] = {
-    {0x00b7, TXT_HELP_SYMBOL_FLOOR}, {0x2501, TXT_HELP_SYMBOL_PASSAGE},
-    {0x25a3, TXT_HELP_SYMBOL_DOOR}, {0x2500, TXT_HELP_SYMBOL_WALL},
-    {0x265f, TXT_HELP_SYMBOL_PLAYER}, {0x9f8d, TXT_HELP_SYMBOL_MONSTER},
-    {0x2697, TXT_HELP_SYMBOL_POTION}, {0x25a7, TXT_HELP_SYMBOL_SCROLL},
-    {0x2668, TXT_HELP_SYMBOL_FOOD}, {0x25cf, TXT_HELP_SYMBOL_GOLD},
-    {0x2694, TXT_HELP_SYMBOL_WEAPON}, {0x26e8, TXT_HELP_SYMBOL_ARMOR},
-    {0x26ac, TXT_HELP_SYMBOL_RING}, {0x2695, TXT_HELP_SYMBOL_STICK},
-    {0x25c6, TXT_HELP_SYMBOL_AMULET},
-#ifdef ROGUE_NNIX
-    {0x25a4, TXT_HELP_SYMBOL_STAIRS_NNIX}, {0x26a0, TXT_HELP_SYMBOL_TRAP_NNIX}
-#else
-    {0x25a4, TXT_HELP_SYMBOL_STAIRS}, {0x26a0, TXT_HELP_SYMBOL_TRAP}
-#endif
+    {DUNGEON_TILE_FLOOR, TXT_HELP_SYMBOL_FLOOR}, {DUNGEON_TILE_PASSAGE_EW, TXT_HELP_SYMBOL_PASSAGE},
+    {DUNGEON_TILE_DOOR, TXT_HELP_SYMBOL_DOOR}, {DUNGEON_TILE_WALL_H, TXT_HELP_SYMBOL_WALL},
+    {DUNGEON_TILE_PLAYER, TXT_HELP_SYMBOL_PLAYER}, {DUNGEON_TILE_DRAGON, TXT_HELP_SYMBOL_MONSTER},
+    {DUNGEON_TILE_POTION, TXT_HELP_SYMBOL_POTION}, {DUNGEON_TILE_SCROLL, TXT_HELP_SYMBOL_SCROLL},
+    {DUNGEON_TILE_FOOD, TXT_HELP_SYMBOL_FOOD}, {DUNGEON_TILE_GOLD, TXT_HELP_SYMBOL_GOLD},
+    {DUNGEON_TILE_WEAPON, TXT_HELP_SYMBOL_WEAPON}, {DUNGEON_TILE_ARMOR, TXT_HELP_SYMBOL_ARMOR},
+    {DUNGEON_TILE_RING, TXT_HELP_SYMBOL_RING}, {DUNGEON_TILE_STICK, TXT_HELP_SYMBOL_STICK},
+    {DUNGEON_TILE_AMULET, TXT_HELP_SYMBOL_AMULET},
+    {DUNGEON_TILE_STAIRS, TXT_HELP_SYMBOL_STAIRS}, {DUNGEON_TILE_TRAP, TXT_HELP_SYMBOL_TRAP}
 };
 #ifdef ROGUE_NNIX
 static const RogueText controller_help[] = {
@@ -59,17 +60,15 @@ static const RogueText controller_help[] = {
 };
 #endif
 static const RogueText hunger_names[] = {TXT_HUNGER_NORMAL, TXT_HUNGER_HUNGRY, TXT_HUNGER_WEAK, TXT_HUNGER_FAINT};
-struct message_log {
-    uint16_t lines[MESSAGE_LINE_CAPACITY][CONTENT_WIDTH + 1];
-    int next, count;
-};
-
-static struct message_log current_messages, message_history;
+static struct {
+    uint16_t lines[MESSAGE_HISTORY_ROWS][CONTENT_WIDTH + 1];
+    int count;
+} message_history;
 static int active_tab = MESSAGES_TAB;
 static enum panel_focus focus = MAP_FOCUS;
 static struct panel_position {
     int selected_row, first_visible_row;
-} tab_positions[TAB_COUNT] = {[MESSAGES_TAB] = {-1, 0}};
+} tab_positions[TAB_COUNT];
 static int content_row_count;
 static uint64_t selection_started;
 static int next_redraw_ms;
@@ -85,10 +84,8 @@ void reset_status_panel(void)
     active_tab = MESSAGES_TAB;
     focus = MAP_FOCUS;
     memset(tab_positions, 0, sizeof tab_positions);
-    tab_positions[MESSAGES_TAB].selected_row = -1;
     content_row_count = 0;
-    current_messages.next = current_messages.count = 0;
-    message_history.next = message_history.count = 0;
+    message_history.count = 0;
     next_redraw_ms = -1;
     panel_notice = 0;
     reset_selection_timer();
@@ -108,11 +105,6 @@ static void keep_selection_visible(struct panel_position *position, int count)
 static void adjust_content_position(int tab, int count)
 {
     struct panel_position *position = &tab_positions[tab];
-    if (tab == MESSAGES_TAB && (!count || position->selected_row < 0)) {
-        position->selected_row = count && focus == CONTENT_FOCUS ? count - 1 : -1;
-        position->first_visible_row = max(0, count - PANEL_ROWS);
-        return;
-    }
     if (position->selected_row >= count)
         position->selected_row = max(0, count - 1);
     keep_selection_visible(position, count);
@@ -153,48 +145,28 @@ static const uint16_t *wrap_panel_line(const uint16_t *text, uint16_t *line, int
     return text;
 }
 
-void clear_panel_messages(void)
+void select_message_tab(void)
 {
-    current_messages.next = current_messages.count = 0;
-}
-
-static void push_message(struct message_log *log, const uint16_t *line)
-{
-    uint16_t *destination = log->lines[log->next];
-    for (; *line; ++line)
-        *destination++ = *line;
-    *destination = 0;
-    log->next = (log->next + 1) % MESSAGE_LINE_CAPACITY;
-    if (log->count < MESSAGE_LINE_CAPACITY)
-        ++log->count;
-}
-
-static const uint16_t *message_line(const struct message_log *log, int index)
-{
-    int first = log->next - log->count + MESSAGE_LINE_CAPACITY;
-    return log->lines[(first + index) % MESSAGE_LINE_CAPACITY];
-}
-
-static void add_message_text(struct message_log *log, const uint16_t *text)
-{
-    uint16_t line[CONTENT_WIDTH + 1];
-    while (*text) {
-        text = wrap_panel_line(text, line, CONTENT_WIDTH);
-        push_message(log, line);
-    }
+    if (focus == MAP_FOCUS)
+        active_tab = MESSAGES_TAB;
 }
 
 void append_panel_message(const uint16_t *text)
 {
-    add_message_text(&current_messages, text);
-}
+    if (!*text)
+        return;
 
-void archive_panel_messages(const uint16_t *text)
-{
-    for (int i = 0; i < current_messages.count; ++i)
-        push_message(&message_history, message_line(&current_messages, i));
-    add_message_text(&message_history, text);
-    clear_panel_messages();
+    uint16_t lines[MESSAGE_HISTORY_ROWS][CONTENT_WIDTH + 1] = {0};
+    int added = 0;
+    while (*text && added < MESSAGE_HISTORY_ROWS) {
+        text = wrap_panel_line(text, lines[added], CONTENT_WIDTH);
+        ++added;
+    }
+    int available = MESSAGE_HISTORY_ROWS - added;
+    int retained = message_history.count < available ? message_history.count : available;
+    memmove(message_history.lines + added, message_history.lines, retained * sizeof *lines);
+    memcpy(message_history.lines, lines, added * sizeof *lines);
+    message_history.count = added + retained;
 }
 
 static void draw_glyph(int row, int column, uint16_t glyph, int width, int invert)
@@ -203,19 +175,25 @@ static void draw_glyph(int row, int column, uint16_t glyph, int width, int inver
                 glyph, width * ASCII_GLYPH_WIDTH, invert);
 }
 
-static void draw_text(int row, int start, int end, const uint16_t *text, int invert)
+static void draw_text_with_color(int row, int start, int end, const uint16_t *text, int invert, uint32_t color)
 {
     int column = start;
     while (*text) {
         int width = text_glyph_columns(*text);
         if (column + width > end)
             break;
-        draw_glyph(row, column, *text++, width, invert);
+        pixel_colored_glyph(column * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE,
+                            *text++, width * ASCII_GLYPH_WIDTH, invert, color);
         column += width;
     }
     if (invert)
         while (column < end)
             draw_glyph(row, column++, ' ', 1, TRUE);
+}
+
+static void draw_text(int row, int start, int end, const uint16_t *text, int invert)
+{
+    draw_text_with_color(row, start, end, text, invert, 0);
 }
 
 static void draw_label(int row, int start, int end, const char *text, int invert)
@@ -277,7 +255,8 @@ void status(void)
 
 static void draw_stats(void)
 {
-    enum { STAT_TEXT_BYTES = 3 * (NUMCOLS - STATUS_SEPARATOR) };
+    enum { STAT_TEXT_BYTES = 3 * (NUMCOLS - STATUS_SEPARATOR),
+           STAT_COLUMN = STATUS_SEPARATOR + 2, HEALTH_ROW = 3 };
     char stats[PANEL_ROWS][STAT_TEXT_BYTES];
     char weapon[STAT_TEXT_BYTES];
     if (cur_weapon)
@@ -285,74 +264,50 @@ static void draw_stats(void)
     snprintf(stats[0], sizeof stats[0], lang_text(TXT_STATS_FLOOR), level);
     snprintf(stats[1], sizeof stats[1], lang_text(TXT_STATS_GOLD), purse);
     snprintf(stats[2], sizeof stats[2], lang_text(TXT_STATS_XP_LEVEL), pstats.s_exp, pstats.s_lvl);
-    if (hungry_state)
-        snprintf(stats[3], sizeof stats[3], lang_text(TXT_STATS_HEALTH_WITH_HUNGER),
-                 pstats.s_hpt, max_hp, lang_text(hunger_names[hungry_state]));
-    else
-        snprintf(stats[3], sizeof stats[3], lang_text(TXT_STATS_HEALTH), pstats.s_hpt, max_hp);
+    snprintf(stats[HEALTH_ROW], sizeof stats[HEALTH_ROW], lang_text(TXT_STATS_HEALTH), pstats.s_hpt, max_hp);
     snprintf(stats[4], sizeof stats[4], lang_text(TXT_STATS_STRENGTH), pstats.s_str, max_stats.s_str);
     snprintf(stats[5], sizeof stats[5], lang_text(TXT_STATS_DEFENSE), player_defense());
     snprintf(stats[6], sizeof stats[6], lang_text(TXT_STATS_WEAPON),
              cur_weapon ? weapon : lang_text(TXT_LABEL_NONE));
 
     for (int i = 0; i < PANEL_ROWS; ++i)
-        draw_label(DUNGEON_ROWS + i, STATUS_SEPARATOR + 2, NUMCOLS, stats[i], FALSE);
-}
+        draw_label(DUNGEON_ROWS + i, STAT_COLUMN, NUMCOLS, stats[i], FALSE);
 
-static int message_count(const uint16_t *message)
-{
-    uint16_t line[CONTENT_WIDTH + 1];
-    int count = current_messages.count;
-    for (; *message; ++count)
-        message = wrap_panel_line(message, line, CONTENT_WIDTH);
-    return count;
-}
-
-static void draw_message_line(int index, int start, const uint16_t *line, int invert)
-{
-    if (index >= start && index < start + PANEL_ROWS)
-        draw_text(DUNGEON_ROWS + index - start, CONTENT_START, CONTENT_END, line, invert);
-}
-
-static void draw_message_label(int index, int start, RogueText label, int invert)
-{
-    if (index < start || index >= start + PANEL_ROWS)
-        return;
-    const char *text = lang_text(label);
-    int column = CONTENT_START;
-    if (label == TXT_MESSAGES_HISTORY)
-        column += max(0, CONTENT_WIDTH - (int)text_width(text)) / 2;
-    draw_label(DUNGEON_ROWS + index - start, column, CONTENT_END, text, invert);
-}
-
-static int current_message_heading(void)
-{
-    return message_history.count + 1;
-}
-
-static void draw_messages(const uint16_t *message, int start, int current_count, int invert, bool browse)
-{
-    int offset = 0;
-    if (browse) {
-        draw_message_label(0, start, TXT_MESSAGES_HISTORY, invert);
-        for (int i = 0; i < message_history.count; ++i)
-            draw_message_line(i + 1, start, message_line(&message_history, i), invert);
-        offset = current_message_heading();
-        draw_message_label(offset++, start, TXT_MESSAGES_CURRENT, invert);
-        if (!current_count)
-            draw_message_label(offset, start, TXT_MESSAGES_EMPTY, invert);
-    }
-    for (int i = 0; i < current_messages.count; ++i)
-        draw_message_line(offset + i, start, message_line(&current_messages, i), invert);
-
-    uint16_t line[CONTENT_WIDTH + 1];
-    for (int i = offset + current_messages.count; *message && i < start + PANEL_ROWS; ++i) {
-        message = wrap_panel_line(message, line, CONTENT_WIDTH);
-        draw_message_line(i, start, line, invert);
+    if (hungry_state) {
+        char hunger[STAT_TEXT_BYTES];
+        snprintf(hunger, sizeof hunger, lang_text(TXT_STATS_HUNGER), lang_text(hunger_names[hungry_state]));
+        int column = STAT_COLUMN + (int)text_width(stats[HEALTH_ROW]);
+        uint16_t line[NUMCOLS + 1];
+        decode_text_line(line, hunger, NUMCOLS - column);
+        uint32_t color = 0;
+#if ROGUE_COLOR
+        static const uint32_t hunger_colors[] = {0, 0xffdf57, 0xff9d4d, 0xff657b};
+        if (dungeon_colors)
+            color = hunger_colors[hungry_state];
+#endif
+        draw_text_with_color(DUNGEON_ROWS + HEALTH_ROW, column, NUMCOLS, line, FALSE, color);
     }
 }
 
-static int help_rows(int index, int start, int end, RogueText label, uint16_t glyph)
+static void draw_current_message(const uint16_t *message)
+{
+    uint16_t line[CONTENT_WIDTH + 1];
+    for (int row = DUNGEON_ROWS; *message && row < HINT_ROW; ++row) {
+        message = wrap_panel_line(message, line, CONTENT_WIDTH);
+        draw_text(row, CONTENT_START, CONTENT_END, line, FALSE);
+    }
+}
+
+static void draw_message_history(void)
+{
+    const char *heading = lang_text(TXT_MESSAGES_HISTORY);
+    int column = CONTENT_START + max(0, CONTENT_WIDTH - (int)text_width(heading)) / 2;
+    draw_label(DUNGEON_ROWS, column, CONTENT_END, heading, FALSE);
+    for (int i = 0; i < message_history.count; ++i)
+        draw_text(DUNGEON_ROWS + 1 + i, CONTENT_START, CONTENT_END, message_history.lines[i], FALSE);
+}
+
+static int help_rows(int index, int start, int end, RogueText label, const dungeon_visual *visual, bool bullet)
 {
     uint16_t text[MAXSTR], line[CONTENT_WIDTH + 1];
     const char *source = lang_text(label);
@@ -361,7 +316,7 @@ static int help_rows(int index, int start, int end, RogueText label, uint16_t gl
         text[length++] = decode_utf8(&source);
     text[length] = 0;
 
-    int column = CONTENT_START + (glyph ? 3 : 0);
+    int column = CONTENT_START + (visual ? GLYPH_SIZE / ASCII_GLYPH_WIDTH + 1 : bullet ? 2 : 0);
     int invert = focus == CONTENT_FOCUS;
     const uint16_t *remaining = text;
     bool first = true;
@@ -369,8 +324,10 @@ static int help_rows(int index, int start, int end, RogueText label, uint16_t gl
         remaining = wrap_panel_line(remaining, line, CONTENT_END - column);
         if (index >= start && index < end) {
             int row = DUNGEON_ROWS + index - start;
-            if (first && glyph)
-                draw_glyph(row, CONTENT_START, glyph, 2, invert);
+            if (first && visual)
+                pixel_tile(CONTENT_START * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE, visual, invert, 0);
+            else if (first && bullet)
+                draw_glyph(row, CONTENT_START, '-', 1, invert);
             draw_text(row, column, CONTENT_END, line, invert);
         }
         first = false;
@@ -381,12 +338,14 @@ static int help_rows(int index, int start, int end, RogueText label, uint16_t gl
 
 static int layout_help(int start, int end)
 {
-    int index = 0;
+    int index = help_rows(0, start, end, TXT_HELP_GOAL, NULL, FALSE);
     for (size_t i = 0; i < sizeof help_topics / sizeof *help_topics; ++i)
-        index = help_rows(index, start, end, help_topics[i], 0);
-    index = help_rows(index, start, end, TXT_HELP_SYMBOLS, 0);
-    for (size_t i = 0; i < sizeof help_symbols / sizeof *help_symbols; ++i)
-        index = help_rows(index, start, end, help_symbols[i].label, help_symbols[i].glyph);
+        index = help_rows(index, start, end, help_topics[i], NULL, TRUE);
+    index = help_rows(index + 1, start, end, TXT_HELP_SYMBOLS, NULL, FALSE);
+    for (size_t i = 0; i < sizeof help_symbols / sizeof *help_symbols; ++i) {
+        dungeon_visual visual = dungeon_tile_visual(help_symbols[i].tile);
+        index = help_rows(index, start, end, help_symbols[i].label, &visual, FALSE);
+    }
     return index;
 }
 
@@ -399,7 +358,7 @@ static int tab_entry_count(int tab)
             ++count;
         return count;
     case JOURNAL_TAB:
-        return 1 + max(1, discovery_entry(-1, NULL, 0));
+        return 1 + (current_save_slot() != SAVE_SLOT_NONE) + max(1, discovery_entry(-1, NULL, 0));
     case HELP_TAB:
         return layout_help(0, 0);
     case CONTROLS_TAB:
@@ -439,11 +398,14 @@ static void draw_tab_entries(int start, int end)
         break;
     case JOURNAL_TAB: {
         int discoveries = discovery_entry(-1, NULL, 0);
+        int slot = current_save_slot();
         for (index = start; index < end; ++index) {
             if (index == 0)
                 format_adventure_time(text, sizeof text, adventure_turns, TRUE);
+            else if (index == 1 && slot != SAVE_SLOT_NONE)
+                snprintf(text, sizeof text, lang_text(TXT_SLOT_SAVED), slot + 1);
             else if (discoveries)
-                discovery_entry(index - 1, text, sizeof text);
+                discovery_entry(index - 1 - (slot != SAVE_SLOT_NONE), text, sizeof text);
             else
                 snprintf(text, sizeof text, "%s", lang_text(TXT_DISCOVERY_NONE));
             draw_content_entry(index, text);
@@ -580,7 +542,7 @@ void draw_panel_hint(const char *hint)
 
 void draw_status_panel(const uint16_t *message, const char *hint)
 {
-    int tab = focus == MAP_FOCUS && (*message || current_messages.count || hint) ? MESSAGES_TAB : active_tab;
+    int tab = focus == MAP_FOCUS && hint ? MESSAGES_TAB : active_tab;
     int tab_focused = focus == TAB_LIST_FOCUS;
     int content_focused = focus == CONTENT_FOCUS;
     for (int i = 0; i < PANEL_ROWS; ++i) {
@@ -594,30 +556,26 @@ void draw_status_panel(const uint16_t *message, const char *hint)
     }
     for (int i = 0; i < TAB_COUNT; ++i) {
         int selected = i == tab;
-        int invert = tab_focused || (selected && focus == MAP_FOCUS);
-        draw_glyph(DUNGEON_ROWS + i, 0, selected ? '>' : ' ', 1, invert);
-        draw_label(DUNGEON_ROWS + i, 1, TAB_SEPARATOR, lang_text(tabs[i]), invert);
+        draw_glyph(DUNGEON_ROWS + i, 0, selected ? '>' : ' ', 1, tab_focused);
+        draw_label(DUNGEON_ROWS + i, 1, TAB_SEPARATOR, lang_text(tabs[i]), tab_focused);
     }
 
     next_redraw_ms = -1;
-    bool browsing_messages = tab == MESSAGES_TAB && focus != MAP_FOCUS;
-    int current_count = tab == MESSAGES_TAB ? message_count(message) : 0;
-    content_row_count = tab == MESSAGES_TAB ? current_count : tab_entry_count(tab);
-    if (browsing_messages)
-        content_row_count = current_message_heading() + 1 + max(1, current_count);
-    if (tab != MESSAGES_TAB || browsing_messages)
-        adjust_content_position(tab, content_row_count);
-    const struct panel_position *position = &tab_positions[tab];
-    int start = position->first_visible_row;
+    content_row_count = tab_entry_count(tab);
     if (tab == MESSAGES_TAB) {
-        int message_start = browsing_messages ? start : max(0, current_count - PANEL_ROWS);
-        draw_messages(message, message_start, current_count, content_focused, browsing_messages);
+        if (tab_focused)
+            draw_message_history();
+        else
+            draw_current_message(message);
     } else {
+        adjust_content_position(tab, content_row_count);
+        const struct panel_position *position = &tab_positions[tab];
+        int start = position->first_visible_row;
         int end = start + PANEL_ROWS;
         draw_tab_entries(start, end < content_row_count ? end : content_row_count);
+        if (content_focused && content_row_count)
+            draw_glyph(DUNGEON_ROWS + position->selected_row - start, CONTENT_START - 1, '>', 1, TRUE);
     }
-    if (content_focused && content_row_count)
-        draw_glyph(DUNGEON_ROWS + position->selected_row - start, CONTENT_START - 1, '>', 1, TRUE);
     draw_stats();
 
     char shortcuts[MAXSTR];
@@ -634,22 +592,14 @@ void draw_status_panel(const uint16_t *message, const char *hint)
 #endif
         } else if (tab_focused) {
 #ifdef ROGUE_NNIX
-            hint = lang_text(TXT_NNIX_TAB_HINT);
+            hint = lang_text(tab == MESSAGES_TAB ? TXT_NNIX_MSG_TABS : TXT_NNIX_TAB_HINT);
 #else
-            hint = lang_text(TXT_HINT_TAB_LIST);
+            hint = lang_text(tab == MESSAGES_TAB ? TXT_HINT_MESSAGES_TABS : TXT_HINT_TAB_LIST);
 #endif
         }
         else if (tab == INVENTORY_TAB) {
             inventory_hint(shortcuts, sizeof shortcuts);
             hint = shortcuts;
-        } else if (browsing_messages) {
-#ifdef ROGUE_NNIX
-            hint = lang_text(position->selected_row < current_message_heading()
-                             ? TXT_NNIX_MSG_HISTORY : TXT_NNIX_MSG_CURRENT);
-#else
-            hint = lang_text(position->selected_row < current_message_heading()
-                             ? TXT_HINT_MESSAGES_HISTORY : TXT_HINT_MESSAGES_CURRENT);
-#endif
         }
 #ifdef ROGUE_NNIX
         else
@@ -700,7 +650,7 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
         if (key == '\t' || key == ESCAPE)
             break;
         if (focus == TAB_LIST_FOCUS) {
-            if (key == 'l') {
+            if (key == 'l' && active_tab != MESSAGES_TAB) {
                 focus = CONTENT_FOCUS;
                 reset_selection_timer();
             } else if (key == 'k' || key == 'j') {
@@ -738,9 +688,6 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
     switch (action) {
     case NEW_GAME_ACTION:
         restart_game();
-        break;
-    case LOAD_GAME_ACTION:
-        load_game();
         break;
     case EXIT_GAME_ACTION:
         exit_game();

@@ -11,14 +11,7 @@ typedef struct {
 } terrain_cell;
 
 static const terrain_cell rock = {TERRAIN_ROCK, F_REAL};
-typedef terrain_cell *terrain_row[BLOCK_COLS];
-static terrain_row terrain_storage[2][MAXLINES];
-static terrain_row *blocks = terrain_storage[0];
-
-void swap_terrain_storage(void)
-{
-    blocks = blocks == terrain_storage[0] ? terrain_storage[1] : terrain_storage[0];
-}
+static terrain_cell *blocks[MAXLINES][BLOCK_COLS];
 
 static terrain_cell *cell_at(int y, int x, bool allocate, bool required)
 {

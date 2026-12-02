@@ -16,7 +16,7 @@ static const unsigned char *replay_keys;
 static const char *replay_directory;
 static unsigned replay_step;
 static bool replay_images;
-static uint16_t *replay_screen;
+static uint32_t *replay_screen;
 static const char *pending_text;
 static char *text_buffer;
 
@@ -114,11 +114,11 @@ void pixel_begin(int width, int height)
     pixel_clear();
 }
 
-static void record_glyph(int x, int y, uint16_t glyph, int width)
+static void record_glyph(int x, int y, uint32_t glyph, int width)
 {
     int columns = frame->w / ASCII_GLYPH_WIDTH;
     int column = x / ASCII_GLYPH_WIDTH;
-    uint16_t *row = replay_screen + (y / GLYPH_SIZE) * columns;
+    uint32_t *row = replay_screen + (y / GLYPH_SIZE) * columns;
     int end = column + width / ASCII_GLYPH_WIDTH;
 
     /* 넓은 글리프의 두 번째 칸에는 문자를 반복해 기록하지 않는다. */
@@ -131,29 +131,30 @@ static void record_glyph(int x, int y, uint16_t glyph, int width)
         row[i] = 0;
 }
 
-void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
+void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, int invert, uint32_t color)
 {
     if (x < 0 || y < 0 || x + width > frame->w || y + GLYPH_SIZE > frame->h)
         return;
     int stride = frame->pitch / sizeof(uint32_t);
-    raster_glyph((uint32_t *)frame->pixels + y * stride + x, stride, glyph, width, invert);
+    raster_colored_glyph((uint32_t *)frame->pixels + y * stride + x, stride, glyph, width, invert, color);
     if (replay_screen)
         record_glyph(x, y, glyph, width);
 }
 
-void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, uint32_t color)
+void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
 {
-    if (x < 0 || y < 0 || x + width > frame->w || y + GLYPH_SIZE > frame->h)
+    pixel_colored_glyph(x, y, glyph, width, invert, 0);
+}
+
+void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t color)
+{
+    if (x < 0 || y < 0 || x + GLYPH_SIZE > frame->w || y + GLYPH_SIZE > frame->h)
         return;
     int stride = frame->pitch / sizeof(uint32_t);
     uint32_t *pixels = (uint32_t *)frame->pixels + y * stride + x;
-    raster_glyph(pixels, stride, glyph, width, false);
-    for (int row = 0; row < GLYPH_SIZE; ++row)
-        for (int column = 0; column < width; ++column)
-            if (pixels[row * stride + column])
-                pixels[row * stride + column] = color;
+    raster_tile(pixels, stride, visual, invert, color);
     if (replay_screen)
-        record_glyph(x, y, glyph, width);
+        record_glyph(x, y, visual->codepoint, GLYPH_SIZE);
 }
 
 void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale)
@@ -269,12 +270,12 @@ static void write_replay_text(const char *path)
     int columns = frame->w / ASCII_GLYPH_WIDTH;
     int rows = frame->h / GLYPH_SIZE;
     for (int y = 0; y < rows; ++y) {
-        const uint16_t *row = replay_screen + y * columns;
+        const uint32_t *row = replay_screen + y * columns;
         for (int x = 0; x < columns; ++x) {
             if (row[x] == 0)
                 continue;
             char utf8[4];
-            size_t count = (size_t)(SDL_UCS4ToUTF8(row[x], utf8) - utf8);
+            size_t count = encode_codepoint_utf8(row[x], utf8);
             if (SDL_WriteIO(file, utf8, count) != count)
                 display_error();
         }

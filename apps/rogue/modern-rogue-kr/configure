@@ -1283,9 +1283,9 @@ Optional Features:
   --enable-checktime      enable checktime [default=no]
   --enable-maxload        enable maxload [default=no]
   --enable-maxusers       enable maxuser [default=no]
-  --enable-numscores      number of scores to store in scoreboard [default=10]
+  --enable-numscores      number of scores to store in scoreboard [default=16]
   --enable-numname        word for number of scores to store in scoreboard
-                          [default=Ten]
+                          [default=Sixteen]
   --enable-loadav=NAMELIST
                           use program's load average function (unlikely to
                           work) [default=no]
@@ -6222,30 +6222,30 @@ fi
 
 { echo "$as_me:$LINENO: checking what the number of scores to store in scoreboard is" >&5
 echo $ECHO_N "checking what the number of scores to store in scoreboard is... $ECHO_C" >&6; }
-if test "x$numscores" = "xyes" ; then
+if test "x$enable_numscores" = "xyes" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMSCORES 10
+#define NUMSCORES SCORE_DISPLAY_LIMIT
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: 10" >&5
-echo "${ECHO_T}10" >&6; }
+{ echo "$as_me:$LINENO: result: 16" >&5
+echo "${ECHO_T}16" >&6; }
 elif test "x$enable_numscores" = "x" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMSCORES 10
+#define NUMSCORES SCORE_DISPLAY_LIMIT
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: 10" >&5
-echo "${ECHO_T}10" >&6; }
+{ echo "$as_me:$LINENO: result: 16" >&5
+echo "${ECHO_T}16" >&6; }
 elif test "x$enable_numscores" = "xno" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMSCORES 10
+#define NUMSCORES SCORE_DISPLAY_LIMIT
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: 10" >&5
-echo "${ECHO_T}10" >&6; }
+{ echo "$as_me:$LINENO: result: 16" >&5
+echo "${ECHO_T}16" >&6; }
 else
 
 cat >>confdefs.h <<_ACEOF
@@ -6266,27 +6266,27 @@ echo $ECHO_N "checking word for the number of scores to store in scoreboard is..
 if test "x$enable_numname" = "xyes" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMNAME "Ten"
+#define NUMNAME "Sixteen"
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: Ten" >&5
-echo "${ECHO_T}Ten" >&6; }
+{ echo "$as_me:$LINENO: result: Sixteen" >&5
+echo "${ECHO_T}Sixteen" >&6; }
 elif test "x$enable_numname" = "x" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMNAME "Ten"
+#define NUMNAME "Sixteen"
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: Ten" >&5
-echo "${ECHO_T}Ten" >&6; }
+{ echo "$as_me:$LINENO: result: Sixteen" >&5
+echo "${ECHO_T}Sixteen" >&6; }
 elif test "x$enable_numname" = "xno" ; then
 
 cat >>confdefs.h <<\_ACEOF
-#define NUMNAME "Ten"
+#define NUMNAME "Sixteen"
 _ACEOF
 
-{ echo "$as_me:$LINENO: result: Ten" >&5
-echo "${ECHO_T}Ten" >&6; }
+{ echo "$as_me:$LINENO: result: Sixteen" >&5
+echo "${ECHO_T}Sixteen" >&6; }
 else
 
 cat >>confdefs.h <<_ACEOF

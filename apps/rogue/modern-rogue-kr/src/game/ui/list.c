@@ -30,18 +30,6 @@ struct item_label {
 static struct game_item *game_items;
 static struct item_label *item_labels;
 
-void swap_game_item_storage(void)
-{
-    static struct game_item *saved_items;
-    static struct item_label *saved_labels;
-    struct game_item *items = game_items;
-    struct item_label *labels = item_labels;
-    game_items = saved_items;
-    item_labels = saved_labels;
-    saved_items = items;
-    saved_labels = labels;
-}
-
 char *keep_item_label(char *label)
 {
     if (!label)

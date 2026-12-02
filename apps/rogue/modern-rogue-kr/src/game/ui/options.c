@@ -17,6 +17,7 @@
 #include <ctype.h>
 #include <string.h>
 #include "core/rogue.h"
+#include "core/save_slot.h"
 #include "game/ui/glyph_bitmap.h"
 #include "game/ui/status_panel.h"
 #ifdef ROGUE_NNIX
@@ -110,8 +111,10 @@ static enum panel_option_result edit_string_option(int index, char *value)
     snprintf(draft, sizeof draft, "%s", value);
     enum text_panel_result result = front_edit_panel_text(draft, sizeof draft, lang_text(optlist[index].o_prompt));
     editing_option = -1;
-    if (result == TEXT_PANEL_ACCEPTED)
+    if (result == TEXT_PANEL_ACCEPTED && strcmp(value, draft) != 0) {
         strcpy(value, draft);
+        mark_save_changed();
+    }
     return result == TEXT_PANEL_LEAVE ? PANEL_OPTION_LEAVE : PANEL_OPTION_DONE;
 #else
     pixel_text_input(TRUE);
@@ -123,8 +126,10 @@ static enum panel_option_result edit_string_option(int index, char *value)
         if (key == PIXEL_CLOSE)
             leave(0);
         if (key == '\n' || key == '\r') {
-            if (*option_draft)
+            if (*option_draft && strcmp(value, option_draft) != 0) {
                 strcpy(value, option_draft);
+                mark_save_changed();
+            }
             break;
         }
         if (key == ESCAPE || key == '\t')
@@ -153,6 +158,7 @@ enum panel_option_result edit_panel_option(int index)
         if (enabled == &see_floor && see_floor)
             erase_lamp(&hero, proom);
         *enabled = !*enabled;
+        mark_save_changed();
         if (enabled == &see_floor && see_floor)
             look(FALSE);
         break;
@@ -160,6 +166,7 @@ enum panel_option_result edit_panel_option(int index)
     case OPTION_INVENTORY: {
         int *layout = op->o_opt;
         *layout = (*layout + 1) % (sizeof inventory_labels / sizeof *inventory_labels);
+        mark_save_changed();
         break;
     }
     case OPTION_STRING:

@@ -20,7 +20,7 @@
 #include "rogue.h"
 #include "game/ui/front_screen.h"
 
-enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_RESUME, GAME_EXIT };
+enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_EXIT };
 #ifdef ROGUE_NNIX
 static void *game_return[5];
 static int jump_result;
@@ -30,6 +30,7 @@ static int jump_result;
 static jmp_buf game_return;
 #endif
 static bool game_active;
+static char previous_player_name[SAVE_SLOT_NAME_BYTES];
 #ifdef MASTER
 static bool wizard_enabled;
 #endif
@@ -98,6 +99,22 @@ static void start_new_game(void)
     start_daemon(doctor, 0, AFTER);
     fuse(swander, 0, WANDERTIME, AFTER);
     start_daemon(stomach, 0, AFTER);
+    mark_save_changed();
+}
+
+static bool enter_new_game_identity(void)
+{
+    if (getenv("ROGUE_REPLAY_DIRECTORY"))
+        return TRUE;
+    char name[SAVE_SLOT_NAME_BYTES] = "";
+    char password[SAVE_PASSWORD_BYTES] = "";
+    const char *default_name = previous_player_name[0] ? previous_player_name : whoami;
+    if (!front_new_game_name(name, default_name) || !front_new_game_password(password))
+        return FALSE;
+    snprintf(whoami, MAXSTR, "%s", name);
+    snprintf(previous_player_name, sizeof previous_player_name, "%s", name);
+    set_save_password(password);
+    return TRUE;
 }
 
 static void show_demo_death(void)
@@ -120,11 +137,6 @@ static enum game_result run_game(int load_slot, const char *load_file, bool demo
     case GAME_RESTART:
         result = GAME_RESTART;
         break;
-    case GAME_RESUME:
-        while (playing)
-            command();
-        result = GAME_FINISHED;
-        break;
     case GAME_EXIT:
         result = GAME_EXIT;
         break;
@@ -141,8 +153,12 @@ static enum game_result run_game(int load_slot, const char *load_file, bool demo
             ready = restore(load_file);
         else if (load_slot != SAVE_SLOT_NONE)
             ready = restore_save_slot(load_slot);
-        else
+        else if (enter_new_game_identity())
             start_new_game();
+        else {
+            result = GAME_FINISHED;
+            break;
+        }
         if (ready)
             playit();
         result = ready ? GAME_FINISHED : GAME_LOAD_FAILED;
@@ -248,27 +264,15 @@ void restart_game(void)
 {
     bool confirmed = confirm_game_action(TXT_GAME_NEW_CONFIRM, TXT_NNIX_GAME_NEW_CONFIRM);
     msg("");
-    if (confirmed)
+    if (confirmed && save_before_leaving())
         longjmp(game_return, GAME_RESTART);
-}
-
-void load_game(void)
-{
-    int slot = front_load_slot(TRUE);
-    if (slot == SAVE_SLOT_NONE) {
-        refresh_game_window(game_screen);
-    } else if (restore_save_slot(slot)) {
-        longjmp(game_return, GAME_RESUME);
-    } else {
-        msg(lang_text(TXT_FRONT_LOAD_ERROR));
-    }
 }
 
 void exit_game(void)
 {
     bool confirmed = confirm_game_action(TXT_GAME_QUIT_CONFIRM, TXT_NNIX_GAME_QUIT_CONFIRM);
     msg("");
-    if (confirmed)
+    if (confirmed && save_before_leaving())
         longjmp(game_return, GAME_EXIT);
 }
 
@@ -427,9 +431,15 @@ quit(int sig)
     getyx(game_screen, oy, ox);
     if (confirm_game_action(TXT_GAME_TITLE_CONFIRM, TXT_NNIX_GAME_TITLE_CONFIRM))
     {
+        if (!save_before_leaving()) {
+            wmove(game_screen, oy, ox);
+            refresh_game_window(game_screen);
+            return;
+        }
 	signal(SIGINT, leave);
 	set_dungeon_visible(FALSE);
 	wclear(game_screen);
+	write_result_text(2, lang_text(TXT_SCORE_QUIT));
 	snprintf(prbuf, MAXSTR, lang_text(TXT_END_QUIT_GOLD), purse);
 	write_result_text(NUMLINES - 2, prbuf);
 	wmove(game_screen, NUMLINES - 1, 0);
@@ -462,6 +472,9 @@ leave(int sig)
     static char buf[BUFSIZ];
 
     NOOP(sig);
+
+    if (game_active && !save_before_leaving())
+        return;
 
     setbuf(stdout, buf);	/* throw away pending output */
 

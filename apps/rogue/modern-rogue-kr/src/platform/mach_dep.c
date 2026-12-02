@@ -14,13 +14,9 @@
  * The various tuneable defines are:
  *
  *	SCOREFILE	Where/if the score file should live.
- *	ALLSCORES	Score file is top ten scores, not top ten
- *			players.  This is only useful when only a few
- *			people will be playing; otherwise the score file
- *			gets hogged by just a few people.
- *	NUMSCORES	Number of scores in the score file (default 10).
- *	NUMNAME		String version of NUMSCORES (first character
- *			should be capitalized) (default "Ten").
+ *	ALLSCORES	한 플레이어의 기록을 여러 개 저장할 수 있다.
+ *	NUMSCORES	점수 파일에 저장할 최대 기록 수.
+ *	NUMNAME		기록 수를 나타내는 영문 이름.
  *	MAXLOAD		What (if any) the maximum load average should be
  *			when people are playing.  Since it is divided
  *			by 10, to specify a load limit of 4.0, MAXLOAD
@@ -50,12 +46,15 @@
 #include <curses.h>
 #include "core/extern.h"
 #include "platform/pixel_display.h"
+#include "core/score.h"
 
 #define NOOP(x) (x += 0)
 
 # ifndef NUMSCORES
-#	define	NUMSCORES	10
-#	define	NUMNAME		"Ten"
+#	define	NUMSCORES	SCORE_DISPLAY_LIMIT
+# endif
+# ifndef NUMNAME
+#	define	NUMNAME		"Sixteen"
 # endif
 
 unsigned int numscores = NUMSCORES;

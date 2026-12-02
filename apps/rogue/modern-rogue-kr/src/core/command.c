@@ -15,6 +15,7 @@
 #include <curses.h>
 #include <ctype.h>
 #include "rogue.h"
+#include "core/save_slot.h"
 #include "game/ui/status_panel.h"
 #ifdef ROGUE_NNIX
 #include "game/ui/front_screen.h"
@@ -358,7 +359,10 @@ over:
 			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[rnd(NTRAPS)]));
 			else {
 			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[flags & F_TMASK]));
-			    mark_terrain(delta.y, delta.x, F_SEEN);
+			    if (!(terrain_flags(delta.y, delta.x) & F_SEEN)) {
+				mark_terrain(delta.y, delta.x, F_SEEN);
+				mark_save_changed();
+			    }
 			}
 		    }
 #ifdef MASTER
@@ -497,6 +501,7 @@ over:
 	search();
     else if (ISRING(RIGHT, R_TELEPORT) && rnd(50) == 0)
 	teleport();
+    maybe_auto_save();
 }
 
 /*
@@ -733,6 +738,8 @@ d_level()
 	level++;
 	seenstairs = FALSE;
 	new_level();
+	mark_save_changed();
+	maybe_auto_save();
     }
 }
 
@@ -753,6 +760,8 @@ u_level()
 		total_winner();
 	    new_level();
 	    msg(lang_text(TXT_STAIRS_SICK));
+	    mark_save_changed();
+	    maybe_auto_save();
 	}
 	else
 	    msg(lang_text(TXT_WAY_MAGIC_BLOCKED));
@@ -837,7 +846,7 @@ call(THING *selected_item)
 #else
     bool accepted = get_str(prbuf, game_screen) == NORM;
 #endif
-    if (accepted)
+    if (accepted && (!*guess || strcmp(*guess, prbuf) != 0))
     {
         char *label = malloc(strlen(prbuf) + 1);
         if (label == NULL)
@@ -851,6 +860,7 @@ call(THING *selected_item)
             free(*guess);
         }
         *guess = label;
+        mark_save_changed();
     }
 }
 

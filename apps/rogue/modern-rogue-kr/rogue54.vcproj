@@ -24,7 +24,7 @@
 			>
 			<Tool
 				Name="VCPreBuildEventTool"
-				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf src/game/ui/map_display.c &quot;$(IntDir)/rogue_font.inc&quot;"
+				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf res/unifont_upper-17.0.05.hex src/game/ui/dungeon_tiles.def &quot;$(IntDir)/rogue_font.inc&quot;"
 			/>
 			<Tool
 				Name="VCCustomBuildTool"
@@ -117,7 +117,7 @@
 			>
 			<Tool
 				Name="VCPreBuildEventTool"
-				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf src/game/ui/map_display.c &quot;$(IntDir)/rogue_font.inc&quot;"
+				CommandLine="python tools/font_subset.py ../../../nnix-os/res/unifont-17.0.05.bdf res/unifont_upper-17.0.05.hex src/game/ui/dungeon_tiles.def &quot;$(IntDir)/rogue_font.inc&quot;"
 			/>
 			<Tool
 				Name="VCCustomBuildTool"

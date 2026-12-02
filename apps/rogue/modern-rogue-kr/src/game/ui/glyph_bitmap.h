@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "dungeon_tiles.h"
 
 enum { GLYPH_SIZE = 16, ASCII_GLYPH_WIDTH = GLYPH_SIZE / 2 };
 
@@ -12,6 +13,9 @@ void remove_text_character(char *text);
 uint16_t decode_utf8(const char **text);
 int text_glyph_columns(uint16_t glyph);
 int decode_text_line(uint16_t *line, const char *text, int column_limit);
+size_t encode_codepoint_utf8(uint32_t codepoint, char bytes[4]);
+void raster_tile(uint32_t *pixels, int stride, const dungeon_visual *visual, int invert, uint32_t color);
+void raster_colored_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert, uint32_t color);
 void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert);
 
 #endif

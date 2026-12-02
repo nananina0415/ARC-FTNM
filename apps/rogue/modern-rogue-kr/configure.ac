@@ -168,33 +168,33 @@ AC_DEFINE_UNQUOTED([MAXLOAD], [$enable_maxusers], [Define if maxusers feature sh
 AC_MSG_RESULT([$enable_maxusers])
 fi
 
-AC_ARG_ENABLE([numscores],[AC_HELP_STRING([--enable-numscores], [number of scores to store in scoreboard @<:@default=10@:>@])],[],[])
+AC_ARG_ENABLE([numscores],[AC_HELP_STRING([--enable-numscores], [number of scores to store in scoreboard @<:@default=16@:>@])],[],[])
 AC_MSG_CHECKING([what the number of scores to store in scoreboard is])
-if test "x$numscores" = "xyes" ; then
-AC_DEFINE([NUMSCORES], [10], [number of scores to store in scoreboard])
-AC_MSG_RESULT([10])
+if test "x$enable_numscores" = "xyes" ; then
+AC_DEFINE([NUMSCORES], [SCORE_DISPLAY_LIMIT], [number of scores to store in scoreboard])
+AC_MSG_RESULT([16])
 elif test "x$enable_numscores" = "x" ; then
-AC_DEFINE([NUMSCORES], [10], [number of scores to store in scoreboard])
-AC_MSG_RESULT([10])
+AC_DEFINE([NUMSCORES], [SCORE_DISPLAY_LIMIT], [number of scores to store in scoreboard])
+AC_MSG_RESULT([16])
 elif test "x$enable_numscores" = "xno" ; then 
-AC_DEFINE([NUMSCORES], [10], [number of scores to store in scoreboard])
-AC_MSG_RESULT([10])
+AC_DEFINE([NUMSCORES], [SCORE_DISPLAY_LIMIT], [number of scores to store in scoreboard])
+AC_MSG_RESULT([16])
 else
 AC_DEFINE_UNQUOTED([NUMSCORES], [$enable_numscores], [number of scores to store in scoreboard])
 AC_MSG_RESULT([$enable_numscores])
 fi
 
-AC_ARG_ENABLE([numname],[AC_HELP_STRING([--enable-numname], [word for number of scores to store in scoreboard @<:@default=Ten@:>@])],[],[])
+AC_ARG_ENABLE([numname],[AC_HELP_STRING([--enable-numname], [word for number of scores to store in scoreboard @<:@default=Sixteen@:>@])],[],[])
 AC_MSG_CHECKING([word for the number of scores to store in scoreboard is])
 if test "x$enable_numname" = "xyes" ; then
-AC_DEFINE([NUMNAME], ["Ten"], [word for the number of scores to store in scoreboard])
-AC_MSG_RESULT([Ten])
+AC_DEFINE([NUMNAME], ["Sixteen"], [word for the number of scores to store in scoreboard])
+AC_MSG_RESULT([Sixteen])
 elif test "x$enable_numname" = "x" ; then
-AC_DEFINE([NUMNAME], ["Ten"], [word for the number of scores to store in scoreboard])
-AC_MSG_RESULT([Ten])
+AC_DEFINE([NUMNAME], ["Sixteen"], [word for the number of scores to store in scoreboard])
+AC_MSG_RESULT([Sixteen])
 elif test "x$enable_numname" = "xno" ; then 
-AC_DEFINE([NUMNAME], ["Ten"], [word for the number of scores to store in scoreboard])
-AC_MSG_RESULT([Ten])
+AC_DEFINE([NUMNAME], ["Sixteen"], [word for the number of scores to store in scoreboard])
+AC_MSG_RESULT([Sixteen])
 else
 AC_DEFINE_UNQUOTED([NUMNAME], ["$enable_numname"], [word for the number of scores to store in scoreboard])
 AC_MSG_RESULT([$enable_numname])

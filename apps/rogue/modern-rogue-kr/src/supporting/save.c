@@ -12,37 +12,75 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <curses.h>
 #include "core/rogue.h"
 #include "core/save_slot.h"
 #include "core/score.h"
 #include "game/ui/front_screen.h"
-#include "game/ui/status_panel.h"
 #include "platform/storage.h"
 
-enum { SAVE_HEADER_BYTES = 80 };
+enum { SAVE_HEADER_BYTES = 80, AUTO_SAVE_SECONDS = 60 };
 static const char slot_name_marker[] = "slot:";
+static const char run_name_marker[] = "run:";
+static const char password_marker[] = "PASS";
 
 extern char version[], encstr[];
+
 static int active_slot = SAVE_SLOT_NONE;
+/* 같은 슬롯의 모험을 동시에 이어서 진행할 수 없도록 실행 중 잠금을 보유한다. */
+static FILE *active_slot_lock;
 static char active_slot_name[SAVE_SLOT_NAME_BYTES];
+static char active_password[SAVE_PASSWORD_BYTES];
+static char legacy_save[MAXSTR];
+static bool save_changed, adventure_finished;
+static time_t last_auto_save;
 
 void reset_save_slot(void)
 {
+    if (active_slot_lock)
+        fclose(active_slot_lock);
+    active_slot_lock = NULL;
     active_slot = SAVE_SLOT_NONE;
     active_slot_name[0] = '\0';
+    memset(active_password, 0, sizeof active_password);
+    legacy_save[0] = '\0';
+    save_changed = adventure_finished = FALSE;
+    last_auto_save = time(NULL);
+}
+
+void set_save_password(const char *password)
+{
+    memset(active_password, 0, sizeof active_password);
+    snprintf(active_password, sizeof active_password, "%s", password);
+}
+
+int current_save_slot(void)
+{
+    return active_slot;
+}
+
+void mark_save_changed(void)
+{
+    save_changed = TRUE;
+}
+
+static bool save_data_path(const char *name, char path[MAXSTR])
+{
+    char directory[MAXSTR] = "";
+    if (!getenv("ROGUE_REPLAY_DIRECTORY") && !rogue_user_data_path(directory, sizeof directory))
+        return FALSE;
+    int length = snprintf(path, MAXSTR, "%s%s", directory, name);
+    return length >= 0 && length < MAXSTR;
 }
 
 static bool save_slot_path(int slot, char path[MAXSTR])
 {
     if (slot < 0 || slot >= SAVE_SLOT_COUNT)
         return FALSE;
-    bool replay = getenv("ROGUE_REPLAY_DIRECTORY") != NULL;
-    char directory[MAXSTR] = "";
-    if (!replay && !rogue_user_data_path(directory, sizeof directory))
-        return FALSE;
-    int length = snprintf(path, MAXSTR, "%srogue-slot-%d.save", directory, slot + 1);
-    return length >= 0 && length < MAXSTR;
+    char name[32];
+    snprintf(name, sizeof name, "rogue-slot-%d.save", slot + 1);
+    return save_data_path(name, path);
 }
 
 static FILE *lock_save_slot(const char *path)
@@ -57,6 +95,68 @@ static FILE *lock_save_slot(const char *path)
     return lock;
 }
 
+static bool order_path(char path[MAXSTR])
+{
+    return save_data_path("rogue-slot-order.save", path);
+}
+
+void read_save_slot_order(int order[SAVE_SLOT_COUNT])
+{
+    char path[MAXSTR];
+    unsigned char stored[SAVE_SLOT_COUNT];
+    bool seen[SAVE_SLOT_COUNT] = {0};
+    int count = 0;
+    FILE *input = order_path(path) ? md_open_utf8_file(path, "rb") : NULL;
+    if (input) {
+        size_t size = fread(stored, 1, sizeof stored, input);
+        fclose(input);
+        for (size_t i = 0; i < size; ++i) {
+            unsigned int slot = stored[i];
+            if (slot < SAVE_SLOT_COUNT && !seen[slot]) {
+                order[count++] = (int)slot;
+                seen[slot] = TRUE;
+            }
+        }
+    }
+    for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
+        if (!seen[slot])
+            order[count++] = slot;
+}
+
+static FILE *open_temporary_save(const char *path, char temporary[MAXSTR + sizeof ".tmp"])
+{
+    snprintf(temporary, MAXSTR + sizeof ".tmp", "%s.tmp", path);
+    rogue_remove_file(temporary);
+    return md_open_utf8_file(temporary, "wbx");
+}
+
+static bool finish_save_write(FILE *output, const char *temporary, const char *path, bool saved)
+{
+    if (fclose(output) != 0)
+        saved = FALSE;
+    if (saved)
+        saved = rogue_replace_file(temporary, path);
+    if (!saved)
+        rogue_remove_file(temporary);
+    return saved;
+}
+
+static bool record_slot_access(const char *path, const int order[SAVE_SLOT_COUNT], int slot)
+{
+    if (order[0] == slot && rogue_path_exists(path))
+        return TRUE;
+    unsigned char stored[SAVE_SLOT_COUNT];
+    stored[0] = (unsigned char)slot;
+    int next = 1;
+    for (int i = 0; i < SAVE_SLOT_COUNT; ++i)
+        if (order[i] != slot)
+            stored[next++] = (unsigned char)order[i];
+    char temporary[MAXSTR + sizeof ".tmp"];
+    FILE *output = open_temporary_save(path, temporary);
+    return output && finish_save_write(output, temporary, path,
+                                       fwrite(stored, 1, sizeof stored, output) == sizeof stored);
+}
+
 static bool read_save_header(FILE *input, char header[SAVE_HEADER_BYTES + 1])
 {
     char saved_version[MAXSTR];
@@ -68,8 +168,18 @@ static bool read_save_header(FILE *input, char header[SAVE_HEADER_BYTES + 1])
            encread(header, SAVE_HEADER_BYTES, input) == SAVE_HEADER_BYTES;
 }
 
+static const char *run_name(const char *header)
+{
+    const char *line = strchr(header, '\n');
+    return line && strncmp(line + 1, run_name_marker, sizeof run_name_marker - 1) == 0
+           ? line + sizeof run_name_marker : NULL;
+}
+
 static const char *name_in_header(const char *header)
 {
+    const char *name = run_name(header);
+    if (name)
+        return name;
     const char *line = strchr(header, '\n');
     if (line && strncmp(line + 1, slot_name_marker, sizeof slot_name_marker - 1) == 0)
         return line + sizeof slot_name_marker;
@@ -93,92 +203,145 @@ void read_save_slot(int slot, struct save_slot_info *info)
     }
     info->occupied = TRUE;
     char header[SAVE_HEADER_BYTES + 1];
-    if (rogue_save_file_info(input, path, &info->saved_at, FALSE) && read_save_header(input, header)) {
+    if (rogue_save_file_info(input, path, NULL, FALSE) && read_save_header(input, header)) {
         snprintf(info->name, sizeof info->name, "%s", name_in_header(header));
         info->readable = legacy || info->name[0];
     }
     fclose(input);
 }
 
+static bool read_save_password(FILE *input, char password[SAVE_PASSWORD_BYTES])
+{
+    /* SD의 저장 파일에서 비밀번호를 복구할 수 있도록 본문 뒤에 평문으로 둔다. */
+    char marker[sizeof password_marker - 1];
+    long body = ftell(input);
+    return body >= 0 && fseek(input, -(long)(sizeof marker + SAVE_PASSWORD_BYTES), SEEK_END) == 0 &&
+           ftell(input) > body &&
+           fread(marker, 1, sizeof marker, input) == sizeof marker &&
+           memcmp(marker, password_marker, sizeof marker) == 0 &&
+           fread(password, 1, SAVE_PASSWORD_BYTES, input) == SAVE_PASSWORD_BYTES &&
+           password[SAVE_PASSWORD_BYTES - 1] == '\0' && fseek(input, body, SEEK_SET) == 0;
+}
+
 static bool serialize_save(FILE *output, const char *name)
 {
-    /* 기존 저장 형식의 화면 크기 행 뒤에 슬롯 이름을 저장한다. */
     char header[SAVE_HEADER_BYTES] = {0};
     int length = snprintf(header, sizeof header, "%d x %d\n%s%s", NUMLINES, NUMCOLS,
-                          name ? slot_name_marker : "", name ? name : "");
+                          run_name_marker, name);
     size_t version_size = strlen(version) + 1;
     return length >= 0 && (size_t)length < sizeof header &&
            encwrite(version, version_size, output) == version_size &&
            encwrite(header, sizeof header, output) == sizeof header &&
-           rs_save_file(output) == 0 && fflush(output) == 0;
+           rs_save_file(output) == 0 &&
+           fwrite(password_marker, 1, sizeof password_marker - 1, output) == sizeof password_marker - 1 &&
+           fwrite(active_password, 1, sizeof active_password, output) == sizeof active_password &&
+           fflush(output) == 0;
 }
 
-static bool write_save_slot(int slot, const char *name, bool replace)
+static bool write_save_slot(const char *path, const char *name)
 {
-    char path[MAXSTR];
-    if (!save_slot_path(slot, path))
-        return FALSE;
-    FILE *lock = lock_save_slot(path);
-    if (!lock)
-        return FALSE;
-    if (!replace && rogue_path_exists(path)) {
-        fclose(lock);
-        return FALSE;
-    }
-
     char temporary[MAXSTR + sizeof ".tmp"];
-    snprintf(temporary, sizeof temporary, "%s.tmp", path);
-    rogue_remove_file(temporary);
-    FILE *output = md_open_utf8_file(temporary, "wbx");
-    bool saved = FALSE;
-    if (output) {
-        saved = serialize_save(output, name);
-        if (fclose(output) != 0)
-            saved = FALSE;
-        if (saved)
-            saved = rogue_replace_file(temporary, path);
-        if (!saved)
-            rogue_remove_file(temporary);
+    FILE *output = open_temporary_save(path, temporary);
+    return output && finish_save_write(output, temporary, path, serialize_save(output, name));
+}
+
+static int choose_save_slot(const int order[SAVE_SLOT_COUNT])
+{
+    for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot) {
+        char path[MAXSTR];
+        if (save_slot_path(slot, path) && !rogue_path_exists(path))
+            return slot;
     }
-    fclose(lock);
+    return order[SAVE_SLOT_COUNT - 1];
+}
+
+static bool save_current_game(void)
+{
+    char index_path[MAXSTR];
+    FILE *index_lock = order_path(index_path) ? lock_save_slot(index_path) : NULL;
+    if (!index_lock)
+        return FALSE;
+
+    int order[SAVE_SLOT_COUNT];
+    read_save_slot_order(order);
+    int slot = active_slot == SAVE_SLOT_NONE ? choose_save_slot(order) : active_slot;
+    char path[MAXSTR];
+    FILE *slot_lock = NULL;
+    bool saved = FALSE;
+    if (save_slot_path(slot, path)) {
+        slot_lock = active_slot_lock ? active_slot_lock : lock_save_slot(path);
+        if (slot_lock) {
+            if (!active_slot_name[0])
+                snprintf(active_slot_name, sizeof active_slot_name, "%s", whoami);
+            saved = write_save_slot(path, active_slot_name);
+        }
+    }
+    if (saved) {
+        active_slot = slot;
+        active_slot_lock = slot_lock;
+        save_changed = TRUE;
+        saved = record_slot_access(index_path, order, slot);
+        if (saved && legacy_save[0]) {
+            saved = rogue_remove_file(legacy_save) || !rogue_path_exists(legacy_save);
+            if (saved)
+                legacy_save[0] = '\0';
+        }
+    } else if (slot_lock && slot_lock != active_slot_lock) {
+        fclose(slot_lock);
+    }
+    fclose(index_lock);
+    if (saved) {
+        save_changed = FALSE;
+        mpos = 0;
+        msg(lang_text(TXT_SLOT_SAVED), slot + 1);
+    }
     return saved;
+}
+
+static bool save_and_report(void)
+{
+    last_auto_save = time(NULL);
+    if (save_current_game())
+        return TRUE;
+    mpos = 0;
+    msg(lang_text(TXT_SLOT_SAVE_ERROR));
+    return FALSE;
 }
 
 void save_game(void)
 {
-    int slot = active_slot;
-    char name[SAVE_SLOT_NAME_BYTES];
-    bool replace;
-    if (!front_save_slot(&slot, name, &replace)) {
-        refresh_game_window(game_screen);
-        return;
-    }
-    if (!write_save_slot(slot, name, replace)) {
-        mpos = 0;
-        msg(lang_text(TXT_SLOT_SAVE_ERROR));
-        return;
-    }
-    active_slot = slot;
-    snprintf(active_slot_name, sizeof active_slot_name, "%s", name);
-    msg(lang_text(TXT_SLOT_SAVED), name);
+    save_and_report();
+}
+
+void maybe_auto_save(void)
+{
+    if (save_changed && time(NULL) - last_auto_save >= AUTO_SAVE_SECONDS)
+        save_and_report();
+}
+
+bool save_before_leaving(void)
+{
+    return adventure_finished || !save_changed || save_and_report();
+}
+
+bool complete_save_slot(void)
+{
+    adventure_finished = TRUE;
+    char path[MAXSTR];
+    bool removed = TRUE;
+    if (active_slot != SAVE_SLOT_NONE && save_slot_path(active_slot, path))
+        removed = rogue_remove_file(path) || !rogue_path_exists(path);
+    if (legacy_save[0] && !rogue_remove_file(legacy_save) && rogue_path_exists(legacy_save))
+        removed = FALSE;
+    return removed;
 }
 
 void auto_save(int sig)
 {
     NOOP(sig);
     md_ignoreallsignals();
-    if (active_slot != SAVE_SLOT_NONE) {
-        write_save_slot(active_slot, active_slot_name, FALSE);
-    } else if (file_name[0]) {
-        FILE *output = fopen(file_name, "wb");
-        if (!output && md_chmod(file_name, 0600) == 0)
-            output = fopen(file_name, "wb");
-        if (output) {
-            serialize_save(output, NULL);
-            fclose(output);
-            md_chmod(file_name, 0400);
-        }
-    }
+    if (!adventure_finished && save_changed)
+        save_current_game();
     endwin();
     my_exit(0);
 }
@@ -190,6 +353,9 @@ void auto_save(int sig)
  */
 static bool restore_file(char *path, int slot)
 {
+    if (game_screen)
+        return FALSE;
+
     bool from_slot = slot != SAVE_SLOT_NONE;
     FILE *lock = from_slot ? lock_save_slot(path) : NULL;
     FILE *input = from_slot ? (lock ? md_open_utf8_file(path, "rb") : NULL) : fopen(path, "rb");
@@ -202,8 +368,6 @@ static bool restore_file(char *path, int slot)
     }
 
     const char *error = NULL;
-    struct restore_state *previous_state = NULL;
-    WINDOW *previous_screen = game_screen;
     bool check_links = TRUE;
 #ifdef MASTER
     check_links = !wizard;
@@ -219,22 +383,17 @@ static bool restore_file(char *path, int slot)
         goto failed;
     }
 
-    char legacy_path[MAXSTR];
-    snprintf(legacy_path, sizeof legacy_path, "%s", file_name);
-    if (previous_screen) {
-        WINDOW *loaded_screen = newpad(NUMLINES, NUMCOLS);
-        previous_state = loaded_screen ? begin_game_restore() : NULL;
-        if (!previous_state) {
-            if (loaded_screen)
-                delwin(loaded_screen);
-            error = lang_text(TXT_DUNGEON_ALLOCATION_ERROR);
+    char password[SAVE_PASSWORD_BYTES] = "";
+    if (run_name(header)) {
+        if (!read_save_password(input, password)) {
+            error = lang_text(TXT_RESTORE_BAD_HEADER);
             goto failed;
         }
-        game_screen = loaded_screen;
-    } else {
-        init_game_screen();
-        setup();
+        if (*password && !front_check_save_password(password))
+            goto failed;
     }
+    init_game_screen();
+    setup();
 
     if (rs_restore_file(input) != 0 || !playing || pstats.s_hpt <= 0 ||
         hero.y < 1 || hero.y >= STATLINE || hero.x < 0 || hero.x >= NUMCOLS ||
@@ -243,44 +402,36 @@ static bool restore_file(char *path, int slot)
         goto failed;
     }
 
-    bool consumed = TRUE;
-#ifdef MASTER
-    if (wizard) {
-        fclose(input);
-    } else
-#endif
+    fclose(input);
     if (from_slot) {
-        fclose(input);
-        consumed = rogue_remove_file(path);
+        char index_path[MAXSTR];
+        FILE *index_lock = order_path(index_path) ? lock_save_slot(index_path) : NULL;
+        bool updated = FALSE;
+        if (index_lock) {
+            int order[SAVE_SLOT_COUNT];
+            read_save_slot_order(order);
+            updated = record_slot_access(index_path, order, slot);
+            fclose(index_lock);
+        }
+        if (!updated) {
+            fclose(lock);
+            error = lang_text(TXT_SLOT_SAVE_ERROR);
+            goto report_failure;
+        }
+        active_slot = slot;
+        active_slot_lock = lock;
+        snprintf(active_slot_name, sizeof active_slot_name, "%s", name_in_header(header));
     } else {
-        consumed = md_unlink_open_file(path, input) == 0;
-#if !defined(_WIN32) && !defined(ROGUE_NNIX)
-        fclose(input);
-#endif
+        snprintf(legacy_save, sizeof legacy_save, "%s", path);
     }
-    if (lock)
-        fclose(lock);
-    if (!consumed) {
-        error = lang_text(TXT_RESTORE_DELETE);
-        goto report_failure;
-    }
-    if (previous_state) {
-        finish_game_restore(previous_state, TRUE);
-        delwin(previous_screen);
-        reset_game_messages();
-        reset_status_panel();
-        clear_game_text();
-    }
+    set_save_password(password);
+    last_auto_save = time(NULL);
     reset_game_command();
     reset_game_direction();
     reset_player_facing();
     last_dir = l_last_dir = '\0';
     running = again = to_death = FALSE;
     count = max_hit = mpos = 0;
-    snprintf(file_name, MAXSTR, "%s", from_slot ? legacy_path : path);
-    active_slot = slot;
-    if (from_slot)
-        snprintf(active_slot_name, sizeof active_slot_name, "%s", name_in_header(header));
     clearok(game_screen, TRUE);
     clearok(curscr, TRUE);
     set_dungeon_visible(TRUE);
@@ -292,13 +443,10 @@ failed:
     if (lock)
         fclose(lock);
 report_failure:
-    if (previous_state) {
-        finish_game_restore(previous_state, FALSE);
-        delwin(game_screen);
-        game_screen = previous_screen;
+    if (error) {
+        fputs(error, stderr);
+        fputc('\n', stderr);
     }
-    fputs(error, stderr);
-    fputc('\n', stderr);
     return FALSE;
 }
 
@@ -306,7 +454,14 @@ bool restore(const char *file)
 {
     char path[MAXSTR];
     int length = snprintf(path, sizeof path, "%s", strcmp(file, "-r") == 0 ? file_name : file);
-    return length > 0 && (size_t)length < sizeof path && restore_file(path, SAVE_SLOT_NONE);
+    if (length <= 0 || (size_t)length >= sizeof path)
+        return FALSE;
+    for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot) {
+        char numbered[MAXSTR];
+        if (save_slot_path(slot, numbered) && strcmp(path, numbered) == 0)
+            return restore_file(path, slot);
+    }
+    return restore_file(path, SAVE_SLOT_NONE);
 }
 
 bool restore_save_slot(int slot)

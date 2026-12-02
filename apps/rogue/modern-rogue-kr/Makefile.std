@@ -13,7 +13,7 @@ DISTNAME = rogue5.4.4
 PROGRAM  = rogue54
 O        = o
 srcdir   = .
-HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/platform/storage.h src/game/ui/glyph_bitmap.h
+HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/platform/storage.h src/game/ui/glyph_bitmap.h src/game/ui/dungeon_tiles.h src/game/ui/dungeon_tiles.def
 HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
 CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
@@ -46,7 +46,7 @@ DOCS     = $(PROGRAM).doc $(PROGRAM).html $(PROGRAM).cat $(PROGRAM).me \
            $(PROGRAM).6
 AFILES   = configure Makefile.in configure.ac config.h.in config.sub config.guess \
            install-sh $(DOCSRC)
-MISC     = res/Unifont-OFL.txt tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
+MISC     = res/Unifont-OFL.txt res/unifont_upper-17.0.05.hex tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
            docs/ROGUE_README.md docs/MODERNIZATION_LOG.md docs/BUILD_ISSUES.md \
            packaging/linux/rogue.spec packaging/linux/rogue.png packaging/linux/rogue.desktop
 CC       = gcc
@@ -71,8 +71,11 @@ EXE      =
 .DEFAULT_GOAL := $(PROGRAM)
 UNIFONT_BDF ?= $(srcdir)/../../../nnix-os/res/unifont-17.0.05.bdf
 
-rogue_font.inc: $(srcdir)/tools/font_subset.py $(srcdir)/src/game/ui/map_display.c $(UNIFONT_BDF)
-	"$(PYTHON)" "$<" "$(UNIFONT_BDF)" "$(srcdir)/src/game/ui/map_display.c" "$@"
+UNIFONT_UPPER = $(srcdir)/res/unifont_upper-17.0.05.hex
+DUNGEON_TILE_MAPPING = $(srcdir)/src/game/ui/dungeon_tiles.def
+
+rogue_font.inc: $(srcdir)/tools/font_subset.py $(DUNGEON_TILE_MAPPING) $(UNIFONT_BDF) $(UNIFONT_UPPER)
+	"$(PYTHON)" "$<" "$(UNIFONT_BDF)" "$(UNIFONT_UPPER)" "$(DUNGEON_TILE_MAPPING)" "$@"
 
 src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap.h
 

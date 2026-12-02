@@ -9,9 +9,14 @@
 static int failures;
 static int map_seed;
 
-static void expect_tile(int y, int x, int symbol, uint16_t expected)
+static uint32_t map_codepoint(int y, int x, int symbol)
 {
-    uint16_t actual = dungeon_glyph(y, x, symbol);
+    return dungeon_tile_visual(dungeon_tile_at(y, x, symbol)).codepoint;
+}
+
+static void expect_tile(int y, int x, int symbol, uint32_t expected)
+{
+    uint32_t actual = map_codepoint(y, x, symbol);
     if (actual == expected)
         return;
     fprintf(stderr, "seed=%d level=%d (x=%d,y=%d) id=%c expected U+%04X got U+%04X\n",
@@ -66,7 +71,7 @@ static void check_generated_passages(void)
             if (ground_symbol_at(y, x) != PASSAGE)
                 continue;
             ++count;
-            uint16_t glyph = dungeon_glyph(y, x, PASSAGE);
+            uint32_t glyph = map_codepoint(y, x, PASSAGE);
             for (i = 0; i < 4; ++i) {
                 int ny = y + directions[i].dy, nx = x + directions[i].dx;
                 int connects = 0;
@@ -254,23 +259,24 @@ static void check_entity_glyphs(void)
 {
     const char symbols[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ@!*?$:)=]/,";
     for (const char *p = symbols; *p; ++p) {
-        uint16_t glyph = dungeon_glyph(1, 0, *p);
-        if (glyph <= 127 || (glyph >= 0xd800 && glyph <= 0xdfff)) {
+        uint32_t glyph = map_codepoint(1, 0, *p);
+        if (glyph <= 127 || glyph > 0x10ffff || (glyph >= 0xd800 && glyph <= 0xdfff)) {
             fprintf(stderr, "id=%c invalid map glyph U+%04X\n", *p, glyph);
             ++failures;
         }
         for (const char *q = symbols; q < p; ++q)
-            if (glyph == dungeon_glyph(1, 0, *q)) {
+            if (glyph == map_codepoint(1, 0, *q)) {
                 fprintf(stderr, "ids %c and %c share U+%04X\n", *p, *q, glyph);
                 ++failures;
             }
     }
 }
 
-static void write_unit(FILE *file, uint16_t unit)
+static void write_codepoint(FILE *file, uint32_t codepoint)
 {
-    fputc(unit & 255, file);
-    fputc(unit >> 8, file);
+    char bytes[4];
+    size_t count = encode_codepoint_utf8(codepoint, bytes);
+    fwrite(bytes, 1, count, file);
 }
 
 static int dump_map(const char *path)
@@ -280,13 +286,12 @@ static int dump_map(const char *path)
         perror(path);
         return 1;
     }
-    write_unit(file, 0xfeff);
     for (int y = 1; y < STATLINE; ++y) {
         for (int x = 0; x < NUMCOLS; ++x) {
             int symbol = (x == hero.x && y == hero.y) ? PLAYER : dungeon_symbol_at(y, x);
-            write_unit(file, dungeon_glyph(y, x, symbol));
+            write_codepoint(file, map_codepoint(y, x, symbol));
         }
-        write_unit(file, '\n');
+        write_codepoint(file, '\n');
     }
     int failed = ferror(file);
     return fclose(file) != 0 || failed;

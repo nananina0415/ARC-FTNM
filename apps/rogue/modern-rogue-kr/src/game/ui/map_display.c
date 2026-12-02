@@ -2,15 +2,18 @@
 #include <string.h>
 #include "core/rogue.h"
 #include "game/ui/glyph_bitmap.h"
+#include "game/ui/dungeon_tiles.h"
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
 enum { NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8 };
 enum { VIEW_COLS = NUMCOLS / 2 };
 
-static const uint16_t corridor[16] = {
-    u'▪', u'╹', u'╺', u'┗', u'╻', u'┃', u'┏', u'┣',
-    u'╸', u'┛', u'━', u'┻', u'┓', u'┫', u'┳', u'╋'
+static const dungeon_tile corridor[] = {
+    DUNGEON_TILE_PASSAGE_ISOLATED, DUNGEON_TILE_PASSAGE_N, DUNGEON_TILE_PASSAGE_E, DUNGEON_TILE_PASSAGE_NE,
+    DUNGEON_TILE_PASSAGE_S, DUNGEON_TILE_PASSAGE_NS, DUNGEON_TILE_PASSAGE_ES, DUNGEON_TILE_PASSAGE_NES,
+    DUNGEON_TILE_PASSAGE_W, DUNGEON_TILE_PASSAGE_NW, DUNGEON_TILE_PASSAGE_EW, DUNGEON_TILE_PASSAGE_NEW,
+    DUNGEON_TILE_PASSAGE_SW, DUNGEON_TILE_PASSAGE_NSW, DUNGEON_TILE_PASSAGE_ESW, DUNGEON_TILE_PASSAGE_NESW
 };
 
 static int passage_neighbor(int y, int x)
@@ -21,7 +24,7 @@ static int passage_neighbor(int y, int x)
            ((terrain_flags(y, x) & F_PASS) && (terrain_flags(y, x) & F_REAL));
 }
 
-static uint16_t wall_glyph(int y, int x, int symbol)
+static dungeon_tile wall_tile(int y, int x, int symbol)
 {
     int i;
     for (i = 0; i < MAXROOMS; ++i) {
@@ -32,48 +35,29 @@ static uint16_t wall_glyph(int y, int x, int symbol)
             continue;
         if (y == top || y == bottom) {
             if (x == left)
-                return y == top ? u'┌' : u'└';
+                return y == top ? DUNGEON_TILE_WALL_NW : DUNGEON_TILE_WALL_SW;
             if (x == right)
-                return y == top ? u'┐' : u'┘';
-            return u'─';
+                return y == top ? DUNGEON_TILE_WALL_NE : DUNGEON_TILE_WALL_SE;
+            return DUNGEON_TILE_WALL_H;
         }
     }
     if (symbol == '-')
-        return u'─';
-    return u'│';
+        return DUNGEON_TILE_WALL_H;
+    return DUNGEON_TILE_WALL_V;
 }
 
-uint16_t dungeon_glyph(int y, int x, int symbol)
+dungeon_tile dungeon_tile_at(int y, int x, int symbol)
 {
-    uint16_t glyph;
     switch (symbol) {
-    case MONSTER_AQUATOR: return u'♒';
-    case MONSTER_BAT: return u'蝠';
-    case MONSTER_CENTAUR: return u'♞';
-    case MONSTER_DRAGON: return u'龍';
-    case MONSTER_EMU: return u'鳥';
-    case MONSTER_VENUS_FLYTRAP: return u'❀';
-    case MONSTER_GRIFFIN: return u'鷲';
-    case MONSTER_HOBGOBLIN: return u'鬼';
-    case MONSTER_ICE_MONSTER: return u'❄';
-    case MONSTER_JABBERWOCK: return u'怪';
-    case MONSTER_KESTREL: return u'隼';
-    case MONSTER_LEPRECHAUN: return u'☘';
-    case MONSTER_MEDUSA: return u'蛇';
-    case MONSTER_NYMPH: return u'✿';
-    case MONSTER_ORC: return u'豕';
-    case MONSTER_PHANTOM: return u'影';
-    case MONSTER_QUAGGA: return u'馬';
-    case MONSTER_RATTLESNAKE: return u'⚡';
-    case MONSTER_SNAKE: return u'∿';
-    case MONSTER_TROLL: return u'巨';
-    case MONSTER_BLACK_UNICORN: return u'♘';
-    case MONSTER_VAMPIRE: return u'牙';
-    case MONSTER_WRAITH: return u'魂';
-    case MONSTER_XEROC: return u'◇';
-    case MONSTER_YETI: return u'雪';
-    case MONSTER_ZOMBIE: return u'☠';
-    case '-': case '|': return wall_glyph(y, x, symbol);
+#define TILE_GLYPH(id, codepoint, color)
+#define TILE_BITMAP(id, codepoint, color, ...)
+#define TILE_SYMBOL(id, symbol, codepoint, color) case symbol: return DUNGEON_TILE_##id;
+#include "dungeon_tiles.def"
+#undef TILE_GLYPH
+#undef TILE_BITMAP
+#undef TILE_SYMBOL
+    case '-': case '|':
+        return wall_tile(y, x, symbol);
     case PASSAGE: {
         unsigned mask = 0;
         if (passage_neighbor(y - 1, x)) mask |= NORTH;
@@ -82,26 +66,30 @@ uint16_t dungeon_glyph(int y, int x, int symbol)
         if (passage_neighbor(y, x - 1)) mask |= WEST;
         return corridor[mask];
     }
-    case '~':    glyph = u'╱'; break;
-    case '\\':   glyph = u'╲'; break;
-    case DOOR:   glyph = u'▣'; break;
-    case FLOOR:  glyph = u'·'; break;
-    case PLAYER: glyph = u'♟'; break;
-    case TRAP:   glyph = u'⚠'; break;
-    case STAIRS: glyph = u'▤'; break;
-    case GOLD:   glyph = u'●'; break;
-    case POTION: glyph = u'⚗'; break;
-    case SCROLL: glyph = u'▧'; break;
-    case FOOD:   glyph = u'♨'; break;
-    case WEAPON: glyph = u'⚔'; break;
-    case ARMOR:  glyph = u'⛨'; break;
-    case AMULET: glyph = u'◆'; break;
-    case RING:   glyph = u'⚬'; break;
-    case STICK:  glyph = u'⚕'; break;
-    case MAGIC:  glyph = u'✦'; break;
-    default:     glyph = (uint16_t)(unsigned char)symbol; break;
+    default:
+        if (symbol < ' ' || symbol > '~')
+            symbol = '?';
+        return (dungeon_tile)(DUNGEON_TILE_ASCII_FIRST + symbol - ' ');
     }
-    return glyph;
+}
+
+static const dungeon_visual dungeon_visuals[] = {
+#define TILE_GLYPH(id, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL},
+#define TILE_BITMAP(id, codepoint, color, ...) [DUNGEON_TILE_##id] = {codepoint, color, (const uint16_t[GLYPH_SIZE]){__VA_ARGS__}},
+#define TILE_SYMBOL(id, symbol, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL},
+#include "dungeon_tiles.def"
+#undef TILE_GLYPH
+#undef TILE_BITMAP
+#undef TILE_SYMBOL
+};
+
+dungeon_visual dungeon_tile_visual(dungeon_tile tile)
+{
+    if ((unsigned)tile < DUNGEON_TILE_ASCII_FIRST)
+        return dungeon_visuals[tile];
+    if (tile >= DUNGEON_TILE_ASCII_FIRST && tile <= DUNGEON_TILE_ASCII_LAST)
+        return (dungeon_visual){.codepoint = ' ' + tile - DUNGEON_TILE_ASCII_FIRST};
+    return (dungeon_visual){.codepoint = '?'};
 }
 
 WINDOW *game_screen;
@@ -160,7 +148,6 @@ void write_result_text_at(int row, int start, int end, const char *text)
 
 void clear_game_text(void)
 {
-    clear_panel_messages();
     game_message[0] = 0;
     message_input_column = 0;
     dungeon_hint = NULL;
@@ -178,14 +165,13 @@ void dismiss_game_prompt(void)
 
 void archive_game_messages(void)
 {
-    archive_panel_messages(game_message);
+    append_panel_message(game_message);
     dismiss_game_prompt();
 }
 
 int set_game_message(const char *text)
 {
     if (!*text) {
-        clear_panel_messages();
         if (game_message[0] || mpos)
             dismiss_game_prompt();
         return 0;
@@ -203,6 +189,8 @@ int set_game_message(const char *text)
     while (length && game_message[length - 1] == '\n')
         --length;
     game_message[length] = 0;
+    if (dungeon_visible && length)
+        select_message_tab();
 
     int columns = 0;
     while (length && game_message[length - 1] != '\n')
@@ -301,24 +289,6 @@ void set_dungeon_visible(int visible)
 #if ROGUE_COLOR
 bool dungeon_colors = TRUE;
 
-static uint32_t dungeon_color(int y, int x, int symbol)
-{
-    if (symbol == PLAYER && y == hero.y && x == hero.x)
-        return 0x65b3ff;
-    if (symbol >= 'A' && symbol <= 'Z')
-        return 0xff5555;
-    if (symbol == TRAP)
-        return 0xd5a6ff;
-    if (symbol == GOLD)
-        return 0xffdd55;
-    switch (symbol) {
-    case POTION: case SCROLL: case FOOD: case WEAPON:
-    case ARMOR: case AMULET: case RING: case STICK:
-        return 0x68df80;
-    default:
-        return 0;
-    }
-}
 #endif
 
 static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int row_limit)
@@ -356,20 +326,23 @@ static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int
             }
             chtype cell = mvwinch(source, y, x);
             int symbol = cell & A_CHARTEXT;
-            int width = dungeon ? GLYPH_SIZE : ASCII_GLYPH_WIDTH;
-            uint16_t glyph = dungeon ? dungeon_glyph(y, x, symbol) : symbol;
             int invert = (cell & (A_STANDOUT | A_REVERSE)) != 0;
-            if (dungeon && symbol == PLAYER && y == hero.y && x == hero.x)
-                invert = FALSE;
-            int screen_x = dungeon ? (x - left) * width : (start + x) * width;
+            if (dungeon) {
+                dungeon_tile tile = dungeon_tile_at(y, x, symbol);
+                dungeon_visual visual = dungeon_tile_visual(tile);
+                bool is_player = tile == DUNGEON_TILE_PLAYER && y == hero.y && x == hero.x;
+                if (is_player)
+                    invert = FALSE;
+                uint32_t color = 0;
 #if ROGUE_COLOR
-            uint32_t color = dungeon && dungeon_colors ? dungeon_color(y, x, symbol) : 0;
-            if (color) {
-                pixel_colored_glyph(screen_x, display_row * GLYPH_SIZE, glyph, width, color);
-                continue;
-            }
+                if (dungeon_colors && (tile != DUNGEON_TILE_PLAYER || is_player))
+                    color = visual.color;
 #endif
-            pixel_glyph(screen_x, display_row * GLYPH_SIZE, glyph, width, invert);
+                pixel_tile((x - left) * GLYPH_SIZE, display_row * GLYPH_SIZE, &visual, invert, color);
+            } else {
+                pixel_glyph((start + x) * ASCII_GLYPH_WIDTH, display_row * GLYPH_SIZE,
+                            (uint16_t)symbol, ASCII_GLYPH_WIDTH, invert);
+            }
         }
     }
     if (dungeon)

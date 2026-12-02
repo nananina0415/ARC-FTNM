@@ -152,13 +152,7 @@ static bool manage_scores(bool edit)
 void score(int amount, int flags, char monster)
 {
     start_score();
-    bool died = flags == 0 || flags == 3;
-    bool enter_name = flags >= 0 && flags != 1 && !noscore;
-    bool wait_for_summary = !died || !enter_name;
-#ifdef MASTER
-    wait_for_summary = wait_for_summary || wizard;
-#endif
-    if (flags >= 0 && wait_for_summary) {
+    if (flags >= 0) {
         write_result_text(STATLINE, lang_text(TXT_END_CONTINUE_ENTER));
         refresh_game_window(game_screen);
 #ifdef MASTER
@@ -172,9 +166,6 @@ void score(int amount, int flags, char monster)
 #endif
             wait_for('\n');
     }
-    if (enter_name)
-        front_enter_score_name(died && tombstone ? GRAVE_NAME_ROW : -1, GRAVE_NAME_LEFT);
-
     SCORE *scores = calloc(numscores, sizeof *scores);
     int rank = -1;
     if (scores) {
@@ -190,14 +181,14 @@ void score(int amount, int flags, char monster)
     }
 
     if (flags >= 0) {
-        front_scoreboard(scores, rank);
-    } else {
-        puts(lang_text(TXT_FRONT_SCORES));
-        puts(lang_text(TXT_FRONT_SCORE_COLUMNS));
-        for (unsigned int i = 0; scores && i < numscores && score_entry_present(&scores[i]); ++i) {
-            print_score_entry(&scores[i], (int)i + 1);
-            putchar('\n');
-        }
+        front_set_score_result(scores, rank);
+        return;
+    }
+    puts(lang_text(TXT_FRONT_SCORES));
+    puts(lang_text(TXT_FRONT_SCORE_COLUMNS));
+    for (unsigned int i = 0; scores && i < numscores && score_entry_present(&scores[i]); ++i) {
+        print_score_entry(&scores[i], (int)i + 1);
+        putchar('\n');
     }
     free(scores);
 }
@@ -211,11 +202,14 @@ void
 death(char monst)
 {
     finish_player_action();
+    bool removed = complete_save_slot();
     signal(SIGINT, leave);
     purse -= purse / 10;
     set_dungeon_visible(FALSE);
     wclear(game_screen);
 
+    if (!removed)
+        write_result_text(1, lang_text(TXT_SLOT_DELETE_ERROR));
     write_result_text(2, lang_text(TXT_END_DEATH_TITLE));
     if (tombstone) {
         for (size_t i = 0; i < sizeof rip / sizeof *rip; ++i) {
@@ -251,8 +245,11 @@ total_winner()
     int worth = 0;
     int oldpurse;
 
+    bool removed = complete_save_slot();
     set_dungeon_visible(FALSE);
     wclear(game_screen);
+    if (!removed)
+        write_result_text(1, lang_text(TXT_SLOT_DELETE_ERROR));
     write_result_text(6, lang_text(TXT_END_VICTORY_TITLE));
     write_result_text(8, lang_text(TXT_END_VICTORY_LOOT));
     write_result_text(STATLINE, lang_text(TXT_HINT_CONTINUE_SPACE));

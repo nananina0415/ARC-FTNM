@@ -27,6 +27,8 @@ struct sc_ent {
 
 typedef struct sc_ent SCORE;
 
+enum { SCORE_DISPLAY_LIMIT = 16 };
+
 static inline bool score_entry_present(const SCORE *entry)
 {
     return entry->sc_name[0] != '\0' || entry->sc_score > 0;

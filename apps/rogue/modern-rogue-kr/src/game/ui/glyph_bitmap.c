@@ -2,14 +2,14 @@
 #include "glyph_bitmap.h"
 
 struct bitmap {
-    uint16_t code;
+    uint32_t code;
     uint16_t rows[GLYPH_SIZE];
 };
 #include "rogue_font.inc"
 
 enum { TEXT_FIRST = ' ', TEXT_LAST = '~', HANGUL_FIRST = 0xac00, HANGUL_LAST = 0xd7a3 };
 
-static const struct bitmap *lookup(uint16_t code)
+static const struct bitmap *lookup(uint32_t code)
 {
     size_t lo = 0, hi = sizeof font / sizeof *font;
     while (lo < hi) {
@@ -127,7 +127,42 @@ void remove_text_character(char *text)
     }
 }
 
-void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert)
+size_t encode_codepoint_utf8(uint32_t codepoint, char bytes[4])
+{
+    if (codepoint > 0x10ffff || (codepoint >= 0xd800 && codepoint <= 0xdfff))
+        codepoint = 0xfffd;
+    if (codepoint < 0x80) {
+        bytes[0] = (char)codepoint;
+        return 1;
+    }
+    size_t size = codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
+    const unsigned char prefix[] = {0, 0, 0xc0, 0xe0, 0xf0};
+    for (size_t index = size; index > 1; --index) {
+        bytes[index - 1] = (char)(0x80 | (codepoint & 0x3f));
+        codepoint >>= 6;
+    }
+    bytes[0] = (char)(prefix[size] | codepoint);
+    return size;
+}
+
+static void raster_pattern(uint32_t *pixels, int stride, const uint16_t *rows,
+                           int width, int invert, uint32_t color)
+{
+    for (int row = 0; row < GLYPH_SIZE; ++row) {
+        unsigned bits = rows[row];
+        if (invert) bits = ~bits;
+        for (int col = 0; col < width; ++col)
+            pixels[row * stride + col] = bits & (1u << (width - col - 1)) ? color : 0;
+    }
+}
+
+void raster_tile(uint32_t *pixels, int stride, const dungeon_visual *visual, int invert, uint32_t color)
+{
+    const uint16_t *rows = visual->bitmap ? visual->bitmap : lookup(visual->codepoint)->rows;
+    raster_pattern(pixels, stride, rows, GLYPH_SIZE, color ? 0 : invert, color ? color : 0xffffff);
+}
+
+void raster_colored_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert, uint32_t color)
 {
     int text_code = glyph >= TEXT_FIRST && glyph <= TEXT_LAST ? glyph : '?';
     const uint16_t *rows;
@@ -137,10 +172,10 @@ void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int i
         rows = hangul_font[glyph - HANGUL_FIRST];
     else
         rows = lookup(glyph)->rows;
-    for (int row = 0; row < GLYPH_SIZE; ++row) {
-        unsigned bits = rows[row];
-        if (invert) bits = ~bits;
-        for (int col = 0; col < width; ++col)
-            pixels[row * stride + col] = bits & (1u << (width - col - 1)) ? 0xffffff : 0;
-    }
+    raster_pattern(pixels, stride, rows, width, invert, color ? color : 0xffffff);
+}
+
+void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert)
+{
+    raster_colored_glyph(pixels, stride, glyph, width, invert, 0);
 }

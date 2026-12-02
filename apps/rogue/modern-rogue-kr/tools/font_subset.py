@@ -1,5 +1,4 @@
 """Rogue에서 쓰는 유니폰트 글리프의 비트맵을 생성한다."""
-import re
 import sys
 from pathlib import Path
 
@@ -58,15 +57,35 @@ def format_rows(rows):
     return "{" + ", ".join(f"0x{row:04x}" for row in rows) + "}"
 
 
-def generate(bdf, source, output):
+def tile_codepoints(mapping):
+    for line in mapping.read_text(encoding="utf-8").splitlines():
+        if line.startswith("TILE_GLYPH("):
+            yield int(line.split(",")[1], 16)
+        elif line.startswith("TILE_SYMBOL("):
+            yield int(line.split(",")[2], 16)
+
+
+def generate(bdf, upper, mapping, output):
     needed = set(TEXT_CODES)
     needed.update({0x2014, 0x265b})
     needed.update(range(0x2190, 0x219A))
     needed.update(range(0x3131, 0x3164))
-    needed.update(ord(ch) for ch in re.findall(r"u'(.)'", source.read_text(encoding="utf-8")))
+    needed.update(tile_codepoints(mapping))
     glyphs = {}
     text_glyphs = {}
     hangul_glyphs = {}
+    upper_needed = {code for code in needed if code > 0xffff}
+    with upper.open(encoding="ascii") as stream:
+        for line in stream:
+            code_text, pixels = line.strip().split(":", 1)
+            code = int(code_text, 16)
+            if code not in upper_needed:
+                continue
+            row_digits = len(pixels) // TILE_SIZE
+            if row_digits not in (2, 4) or len(pixels) != row_digits * TILE_SIZE:
+                raise ValueError(f"Unsupported Unifont Upper bitmap for U+{code:X}")
+            rows = [int(pixels[i:i + row_digits], 16) for i in range(0, len(pixels), row_digits)]
+            glyphs[code] = fit_square(rows, row_digits * 4)
     with bdf.open(encoding="ascii", errors="replace") as stream:
         for line in stream:
             if line.startswith("ENCODING "):
