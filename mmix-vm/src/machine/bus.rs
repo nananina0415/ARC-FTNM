@@ -14,6 +14,8 @@ use super::sys::SysControl;
 use super::timer::Timer;
 use super::usb::UsbHid;
 use crate::cpu::bus::{Bus, BusError, Size};
+use crate::host::AudioEvent;
+use std::sync::mpsc::Sender;
 
 const MMIO_BASE: u64 = 1 << 48;
 const BOOT_WINDOW: u64 = 1 << 16;
@@ -38,6 +40,8 @@ pub struct SystemBus {
     pub opl: Opl,
     pub mixer: Mixer,
     pub usb: UsbHid,
+    /// 소리 스레드로 보내는 채널(효과음 버퍼, 비프). OPL은 opl.audio로 따로 보낸다
+    pub audio: Option<Sender<AudioEvent>>,
 }
 
 impl SystemBus {
@@ -53,8 +57,22 @@ impl SystemBus {
             hdmi: Hdmi::new(),
             opl: Opl::new(),
             mixer: Mixer::new(),
-            usb: UsbHid,
+            usb: UsbHid::new(None),
+            audio: None,
         }
+    }
+
+    /// 소리 연결: OPL 쓰기, 효과음 버퍼, 비프를 `tx`로 보낸다
+    pub fn connect_audio(&mut self, tx: Sender<AudioEvent>) {
+        self.opl.audio = Some(tx.clone());
+        self.audio = Some(tx);
+    }
+
+    /// 효과음 버퍼(16비트 스테레오, 빅엔디언)를 RAM에서 읽는다
+    fn read_sfx(&self, address: u64, length: u64) -> Vec<(i16, i16)> {
+        let mut bytes = vec![0u8; (length & !3) as usize];
+        self.ram.copy_out(address, &mut bytes);
+        bytes.chunks_exact(4).map(|c| (i16::from_be_bytes([c[0], c[1]]), i16::from_be_bytes([c[2], c[3]]))).collect()
     }
 
     /// 주소가 MMIO면 그 오프셋
@@ -98,6 +116,22 @@ impl SystemBus {
         if target == Target::Frame && self.frame.take_start() {
             let address = self.frame.convert(&mut self.ram);
             self.hdmi.present(address);
+        }
+        // 효과음 재생 요청과 비프는 소리 스레드로
+        if let Some(tx) = &self.audio {
+            if target == Target::Mixer {
+                if let Some(b) = self.mixer.take_started() {
+                    let _ = tx.send(AudioEvent::Sfx(self.read_sfx(b.address, b.length), b.rate as u32));
+                }
+            }
+            if target == Target::Sys {
+                if let Some((count, heartbeat)) = self.sys.take_beep() {
+                    let _ = tx.send(AudioEvent::Heartbeat(heartbeat));
+                    if count != 0 {
+                        let _ = tx.send(AudioEvent::Beep(count));
+                    }
+                }
+            }
         }
         Ok(())
     }

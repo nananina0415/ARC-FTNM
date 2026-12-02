@@ -1,4 +1,4 @@
-//! 흉내 내는 보드: CPU, 시스템 버스(RAM과 MMIO 장치). 계획은 mmix-vm/DEVICE_PLAN.md.
+//! 흉내 내는 보드: CPU, 시스템 버스(RAM과 MMIO 장치). 계획은 mmix-vm/DEVICE_PLAN.md, 호스트 연결은 HOST_PLAN.md.
 
 pub mod audio;
 pub mod bus;
@@ -16,10 +16,14 @@ pub mod usb;
 
 use crate::board;
 use crate::cpu::{Config, Cpu, Fault, Stop};
+use crate::host::{self, Shared};
 use bus::SystemBus;
 use rom::BootRom;
 use sd::{SdCard, SdSpi};
 use std::fs::File;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use sys::SysEvent;
 
 /// 실행이 끝난 이유
@@ -31,22 +35,52 @@ pub enum End {
     CpuFault(Fault),
     /// 시스템 제어 FAULT에 쓴 오류 코드
     Fault(u16),
-    /// 시스템 제어 OFF
+    /// 꺼짐: 시스템 제어 OFF, P 버튼 3초, 호스트의 끄기 요청
     Off,
     /// 정한 명령 수를 다 실행했다
     Limit,
 }
 
+/// 호스트 쪽 일을 확인하는 명령 간격
+const HOST_CHECK: u64 = 4096;
+/// HDMI 화면 갱신 간격(60 Hz)
+const VSYNC: Duration = Duration::from_nanos(16_666_667);
+/// P 버튼을 이만큼 누르면 꺼진다
+const P_HOLD: Duration = Duration::from_secs(3);
+
+/// 호스트 연결 상태(화면 갱신, P 버튼)
+struct HostState {
+    shared: Arc<Shared>,
+    next_vsync: Instant,
+    frame: Vec<u32>,
+    p_since: Option<Instant>,
+    /// 꺼짐에 쓴 누름이라 뗄 때 뗌 표시를 내지 않는다
+    p_consumed: bool,
+}
+
 pub struct Machine {
     pub cpu: Cpu,
     pub bus: SystemBus,
+    host: Option<HostState>,
 }
 
 impl Machine {
     /// 리셋 상태의 보드. RAM 크기는 보드의 MEM_SIZE. `sd`는 SD 카드 디스크 이미지(없으면 카드 없음)
     pub fn new(rom: BootRom, sd: Option<File>) -> Machine {
         let sd = SdSpi::new(sd.map(SdCard::new));
-        Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom, sd) }
+        Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom, sd), host: None }
+    }
+
+    /// 화면·입력 연결: 60 Hz마다 화면을 `shared`에 쓰고, USB 조이스틱 입력을 `shared`에서 읽는다
+    pub fn connect_host(&mut self, shared: Arc<Shared>) {
+        self.bus.usb = usb::UsbHid::new(Some(shared.clone()));
+        self.host = Some(HostState {
+            shared,
+            next_vsync: Instant::now(),
+            frame: vec![0; host::WIDTH * host::HEIGHT],
+            p_since: None,
+            p_consumed: false,
+        });
     }
 
     /// 명령을 `limit`개(없으면 끝날 때까지) 실행한다. 끝나면 콘솔에 남은 글자를 내보낸다
@@ -74,6 +108,36 @@ impl Machine {
                     SysEvent::Off => End::Off,
                 };
             }
+            if n % HOST_CHECK == 0 && self.host_tick() {
+                return End::Off;
+            }
         }
+    }
+
+    /// 호스트 쪽 일: 화면 갱신, P 버튼, 끄기 요청. 꺼져야 하면 참
+    fn host_tick(&mut self) -> bool {
+        let Some(h) = &mut self.host else { return false };
+        if h.shared.quit.load(Ordering::Relaxed) {
+            return true;
+        }
+        let now = Instant::now();
+        if now >= h.next_vsync {
+            self.bus.hdmi.scanout(&self.bus.ram, &mut h.frame);
+            h.shared.publish_frame(&h.frame);
+            h.next_vsync = (h.next_vsync + VSYNC).max(now);
+        }
+        // P 버튼(mmix-fpga/pseudo/power/power.pseudo PowerControl): 3초 누르면 꺼짐, 짧게 눌렀다 떼면 뗌 표시
+        if h.shared.input() & host::input::P != 0 {
+            let since = *h.p_since.get_or_insert(now);
+            if !h.p_consumed && now - since >= P_HOLD {
+                h.p_consumed = true;
+                return true;
+            }
+        } else if h.p_since.take().is_some() {
+            if !std::mem::take(&mut h.p_consumed) {
+                self.bus.usb.p_released = true;
+            }
+        }
+        false
     }
 }

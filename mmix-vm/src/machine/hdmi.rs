@@ -37,18 +37,50 @@ impl Hdmi {
         self.status = true;
     }
 
-    /// 지금 화면(640×480 RGB, 줄마다 stride 바이트 간격으로 읽는다). 첫 요청 전이면 `None`
+    /// 지금 화면(640×480 RGB 바이트, 줄마다 stride 간격으로 읽는다). 첫 요청 전이면 `None`
     pub fn snapshot(&self, ram: &Ram) -> Option<Vec<u8>> {
         let base = self.shown?;
         let stride = if self.stride == 0 { (WIDTH * 3) as u64 } else { self.stride };
-        let mut rgb = Vec::with_capacity(WIDTH * HEIGHT * 3);
-        for y in 0..HEIGHT as u64 {
-            for x in 0..(WIDTH * 3) as u64 {
-                let a = base + y * stride + x;
-                rgb.push(if ram.contains(a, 1) { ram.byte(a) } else { 0 });
-            }
+        let mut rgb = vec![0u8; WIDTH * HEIGHT * 3];
+        for (y, row) in rgb.chunks_exact_mut(WIDTH * 3).enumerate() {
+            ram.copy_out(base + y as u64 * stride, row);
         }
         Some(rgb)
+    }
+
+    /// 화면에 나가는 픽셀(0x00RRGGBB). 첫 요청 전에는 FPGA와 같은 시험 패턴
+    pub fn scanout(&self, ram: &Ram, out: &mut [u32]) {
+        match self.snapshot(ram) {
+            Some(rgb) => {
+                for (p, c) in out.iter_mut().zip(rgb.chunks_exact(3)) {
+                    *p = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+                }
+            }
+            None => test_pattern(out),
+        }
+    }
+}
+
+/// 시험 패턴(mmix-fpga/pseudo/hdmi/hdmi.pseudo): 32화소 바둑판(밝은 칸 0x80, 어두운 칸 0x40),
+/// 가장자리 1화소 선(위 빨강, 아래 초록, 왼쪽 파랑, 오른쪽 노랑), 가운데 십자선(x=320, y=240 흰색)
+pub fn test_pattern(out: &mut [u32]) {
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let (top, bottom, left, right) = (y == 0, y == HEIGHT - 1, x == 0, x == WIDTH - 1);
+            let center = x == 320 || y == 240;
+            let line = top || bottom || left || right || center;
+            let c = if line {
+                let r = (top || right || center) as u32 * 0xff;
+                let g = (bottom || right || center) as u32 * 0xff;
+                let b = (left || center) as u32 * 0xff;
+                r << 16 | g << 8 | b
+            } else if (x >> 5 ^ y >> 5) & 1 != 0 {
+                0x80_8080
+            } else {
+                0x40_4040
+            };
+            out[y * WIDTH + x] = c;
+        }
     }
 }
 

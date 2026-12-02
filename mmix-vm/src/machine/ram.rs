@@ -41,6 +41,25 @@ impl Ram {
         }
     }
 
+    /// `addr`부터 `out.len()`바이트를 복사한다. RAM 밖은 0
+    pub fn copy_out(&self, addr: u64, out: &mut [u8]) {
+        let mut done = 0;
+        while done < out.len() {
+            let a = addr + done as u64;
+            if a >= self.size {
+                out[done..].fill(0);
+                return;
+            }
+            let (c, o) = ((a >> CHUNK_BITS) as usize, (a as usize) & (CHUNK - 1));
+            let n = (CHUNK - o).min(out.len() - done).min((self.size - a) as usize);
+            match &self.chunks[c] {
+                Some(chunk) => out[done..done + n].copy_from_slice(&chunk[o..o + n]),
+                None => out[done..done + n].fill(0),
+            }
+            done += n;
+        }
+    }
+
     pub fn byte(&self, addr: u64) -> u8 {
         let c = (addr >> CHUNK_BITS) as usize;
         self.chunks[c].as_ref().map_or(0, |chunk| chunk[(addr as usize) & (CHUNK - 1)])
