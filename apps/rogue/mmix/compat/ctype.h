@@ -8,4 +8,5 @@ static inline int isprint(int ch) { return ch >= ' ' && ch <= '~'; }
 static inline int isspace(int ch) { return ch == ' ' || (ch >= '\t' && ch <= '\r'); }
 static inline int tolower(int ch) { return isupper(ch) ? ch + ('a' - 'A') : ch; }
 static inline int toupper(int ch) { return islower(ch) ? ch - ('a' - 'A') : ch; }
+static inline int toascii(int ch) { return ch & 0x7f; }
 #endif

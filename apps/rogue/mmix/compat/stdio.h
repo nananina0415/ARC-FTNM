@@ -1,6 +1,7 @@
 #ifndef ROGUE_NNIX_STDIO_H
 #define ROGUE_NNIX_STDIO_H
 #include_next <stdio.h>
+#define BUFSIZ 512
 int fflush(FILE *file);
 int ferror(FILE *file);
 int fputc(int value, FILE *file);
