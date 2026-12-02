@@ -99,7 +99,7 @@ def build_windows_sdl(directory, env):
 def desktop_build_signature(directory):
     inputs = [Path(__file__), *(SOURCE_DIR / name for name in (
         "Makefile.in", "configure", "config.h.in", "config.guess", "config.sub",
-        "res/Unifont-OFL.txt",
+        "res/Unifont-OFL.txt", "res/unifont_upper-17.0.05.hex",
     ))]
     for subdirectory in ("src", "tests", "tools"):
         inputs.extend(path for path in (SOURCE_DIR / subdirectory).rglob("*")

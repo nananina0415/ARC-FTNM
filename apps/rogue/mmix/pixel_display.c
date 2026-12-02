@@ -29,17 +29,21 @@ void pixel_clear(void)
     memset(hdmi_buffers[draw_buffer], 0, sizeof hdmi_buffers[draw_buffer]);
 }
 
-static void put_glyph(int x, int y, uint16_t glyph, int width, int scale, int invert, uint32_t ink)
+static void put_glyph(int x, int y, uint16_t glyph, int width, int scale, int invert,
+                      const dungeon_visual *visual, uint32_t color)
 {
     if (x < 0 || y < 0 || x + width * scale > frame_width || y + GLYPH_SIZE * scale > frame_height)
         return;
     uint32_t pixels[GLYPH_SIZE][GLYPH_SIZE];
-    raster_glyph(&pixels[0][0], GLYPH_SIZE, glyph, width, invert);
+    if (visual)
+        raster_tile(&pixels[0][0], GLYPH_SIZE, visual, invert, color);
+    else
+        raster_colored_glyph(&pixels[0][0], GLYPH_SIZE, glyph, width, invert, color);
     int left = (HDMI_WIDTH - frame_width) / 2;
     int top = (HDMI_HEIGHT - frame_height) / 2;
     for (int row = 0; row < GLYPH_SIZE; ++row) {
         for (int col = 0; col < width; ++col) {
-            uint32_t color = pixels[row][col] ? ink : 0;
+            uint32_t rgb_color = pixels[row][col];
             for (int dy = 0; dy < scale; ++dy) {
                 int screen_y = top + y + row * scale + dy;
                 if (screen_y < 0 || screen_y >= HDMI_HEIGHT)
@@ -49,9 +53,9 @@ static void put_glyph(int x, int y, uint16_t glyph, int width, int scale, int in
                     if (screen_x < 0 || screen_x >= HDMI_WIDTH)
                         continue;
                     uint8_t *rgb = hdmi_buffers[draw_buffer][screen_y][screen_x];
-                    rgb[0] = (uint8_t)(color >> 16);
-                    rgb[1] = (uint8_t)(color >> 8);
-                    rgb[2] = (uint8_t)color;
+                    rgb[0] = (uint8_t)(rgb_color >> 16);
+                    rgb[1] = (uint8_t)(rgb_color >> 8);
+                    rgb[2] = (uint8_t)rgb_color;
                 }
             }
         }
@@ -60,17 +64,22 @@ static void put_glyph(int x, int y, uint16_t glyph, int width, int scale, int in
 
 void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
 {
-    put_glyph(x, y, glyph, width, 1, invert, 0xffffff);
+    pixel_colored_glyph(x, y, glyph, width, invert, 0);
 }
 
-void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, uint32_t color)
+void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, int invert, uint32_t color)
 {
-    put_glyph(x, y, glyph, width, 1, 0, color);
+    put_glyph(x, y, glyph, width, 1, invert, NULL, color);
+}
+
+void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t color)
+{
+    put_glyph(x, y, 0, GLYPH_SIZE, 1, invert, visual, color);
 }
 
 void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale)
 {
-    put_glyph(x, y, glyph, width, scale, 0, 0xffffff);
+    put_glyph(x, y, glyph, width, scale, 0, NULL, 0);
 }
 
 void pixel_present(void)

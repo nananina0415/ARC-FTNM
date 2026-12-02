@@ -25,13 +25,14 @@ option(ROGUE_COLOR "Rogue dungeon colors" ON)
 set(ROGUE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/modern-rogue-kr")
 set(ROGUE_FONT "${CMAKE_CURRENT_BINARY_DIR}/rogue_font.inc")
 set(ROGUE_FONT_TOOL "${ROGUE_SOURCE}/tools/font_subset.py")
-set(ROGUE_MAP_DISPLAY "${ROGUE_SOURCE}/src/game/ui/map_display.c")
+set(DUNGEON_TILE_MAPPING "${ROGUE_SOURCE}/src/game/ui/dungeon_tiles.def")
+set(UNIFONT_UPPER "${ROGUE_SOURCE}/res/unifont_upper-17.0.05.hex")
 set(UNIFONT_BDF "${NNIX_DIR}/res/unifont-17.0.05.bdf")
 add_custom_command(
     OUTPUT "${ROGUE_FONT}"
     COMMAND Python3::Interpreter "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}"
-            "${ROGUE_MAP_DISPLAY}" "${ROGUE_FONT}"
-    DEPENDS "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}" "${ROGUE_MAP_DISPLAY}"
+            "${UNIFONT_UPPER}" "${DUNGEON_TILE_MAPPING}" "${ROGUE_FONT}"
+    DEPENDS "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}" "${UNIFONT_UPPER}" "${DUNGEON_TILE_MAPPING}"
     VERBATIM
 )
 file(GLOB_RECURSE ROGUE_CORE CONFIGURE_DEPENDS
