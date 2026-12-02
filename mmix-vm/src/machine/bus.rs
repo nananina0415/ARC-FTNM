@@ -4,6 +4,8 @@
 
 use super::map::{self, Target};
 use super::ram::Ram;
+use super::rom::BootRom;
+use super::sys::SysControl;
 use crate::cpu::bus::{Bus, BusError, Size};
 
 const MMIO_BASE: u64 = 1 << 48;
@@ -18,20 +20,21 @@ pub trait Device {
 
 pub struct SystemBus {
     pub ram: Ram,
-    /// 1이면 [0, 2^16)이 부트 ROM을 가리킨다(리셋 뒤 1, 시스템 제어가 바꾼다)
-    pub boot: bool,
+    pub rom: BootRom,
+    /// boot 겹침(sys.boot), FAULT·OFF·BEEP
+    pub sys: SysControl,
 }
 
 impl SystemBus {
-    pub fn new(mem_size: u64) -> SystemBus {
-        SystemBus { ram: Ram::new(mem_size), boot: true }
+    pub fn new(mem_size: u64, rom: BootRom) -> SystemBus {
+        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new() }
     }
 
     /// 주소가 MMIO면 그 오프셋
     fn mmio_offset(&self, addr: u64) -> Option<u64> {
         if addr >> 48 == 1 {
             Some(addr - MMIO_BASE)
-        } else if self.boot && addr < BOOT_WINDOW {
+        } else if self.sys.boot && addr < BOOT_WINDOW {
             Some(addr)
         } else {
             None
@@ -39,8 +42,11 @@ impl SystemBus {
     }
 
     fn device(&mut self, target: Target) -> Option<&mut dyn Device> {
-        let _ = target;
-        None
+        match target {
+            Target::Rom => Some(&mut self.rom),
+            Target::Sys => Some(&mut self.sys),
+            _ => None,
+        }
     }
 
     fn mmio_read(&mut self, offset: u64) -> Result<u64, BusError> {

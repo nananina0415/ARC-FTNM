@@ -1,5 +1,50 @@
+//! mmix-vm: 흉내 내는 보드에서 BIOS ROM부터 실행한다.
+//! 사용법: mmix-vm --rom <rom.bin> [--max 명령수]
+
 use mmix_vm::board;
+use mmix_vm::machine::rom::BootRom;
+use mmix_vm::machine::{End, Machine};
+use std::process::exit;
+
+fn usage() -> ! {
+    eprintln!("사용법: mmix-vm --rom <rom.bin> [--max 명령수]");
+    exit(2);
+}
 
 fn main() {
-    println!("mmix-vm: 보드 {}, RAM {:#x} bytes", board::NAME, board::MEM_SIZE);
+    let mut rom_path = None;
+    let mut limit = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--rom" => rom_path = Some(args.next().unwrap_or_else(|| usage())),
+            "--max" => limit = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage())),
+            _ => usage(),
+        }
+    }
+    let rom_path = rom_path.unwrap_or_else(|| usage());
+    let image = std::fs::read(&rom_path).unwrap_or_else(|e| {
+        eprintln!("{rom_path}: {e}");
+        exit(2);
+    });
+    let rom = BootRom::new(&image).unwrap_or_else(|e| {
+        eprintln!("{rom_path}: {e}");
+        exit(2);
+    });
+    eprintln!("mmix-vm: 보드 {}, RAM {:#x} bytes", board::NAME, board::MEM_SIZE);
+
+    let mut m = Machine::new(rom);
+    let end = m.run(limit);
+    let pc = m.cpu.pc;
+    match end {
+        End::Halt => eprintln!("mmix-vm: HALT (pc #{pc:x})"),
+        End::CpuFault(f) => eprintln!("mmix-vm: CPU 폴트 {f:?}"),
+        End::Fault(code) => eprintln!("mmix-vm: 폴트 코드 #{code:04x} (pc #{pc:x})"),
+        End::Off => eprintln!("mmix-vm: 꺼짐"),
+        End::Limit => eprintln!("mmix-vm: 명령 수 한도 (pc #{pc:x})"),
+    }
+    exit(match end {
+        End::Halt | End::Off | End::Limit => 0,
+        _ => 1,
+    });
 }
