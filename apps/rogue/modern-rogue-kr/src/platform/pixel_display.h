@@ -13,10 +13,6 @@ void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, int invert, ui
 void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale);
 void pixel_present(void);
 void pixel_movement_input(int enabled);
-#ifdef ROGUE_NNIX
-void pixel_panel_inventory(int enabled);
-void pixel_direction_input(int enabled);
-#endif
 void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t color);
 int pixel_read_key(int timeout_ms);
 int pixel_read_ui(int *column, int *row);

@@ -230,11 +230,7 @@ static int front_load_slot(void)
                     lang_text(slots[SAVE_SLOT_LEGACY].readable ? TXT_SLOT_LEGACY : TXT_SLOT_UNREADABLE),
                     selected == SAVE_SLOT_COUNT);
         }
-#ifdef ROGUE_NNIX
-        RogueText hint = TXT_NNIX_SLOT_LOAD_KEYS;
-#else
         RogueText hint = TXT_FRONT_LOAD_KEYS;
-#endif
         text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
         pixel_present();
         int column, row;
@@ -583,11 +579,7 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
         int first_row = grid_end - (count + columns - 1) / columns;
         for (int i = 0; i < count; ++i)
             draw_name_key(first_row, i, keys[i], i == selected, columns);
-#ifdef ROGUE_NNIX
-        RogueText hint = leave_panel ? TXT_NNIX_TEXT_HINT : TXT_NNIX_TEXT_DONE;
-#else
         RogueText hint = empty ? TXT_NAME_REQUIRED : TXT_NAME_KEYS;
-#endif
         text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
         pixel_present();
         int column, row;
@@ -649,25 +641,6 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
     return accepted;
 }
 
-#ifdef ROGUE_NNIX
-static void draw_panel_name(const char *preview, const void *context)
-{
-    refresh_game_window(game_screen);
-    for (int row = DUNGEON_ROWS; row < HINT_ROW; ++row)
-        text_at(row, 0, NUMCOLS, "", TRUE);
-    text_at(DUNGEON_ROWS, 2, NUMCOLS, context, TRUE);
-    text_at(DUNGEON_ROWS + 1, 2, NUMCOLS, preview, TRUE);
-}
-
-enum text_panel_result front_edit_panel_text(char *value, size_t capacity, const char *label)
-{
-    struct name_editor editor = {.name = value, .capacity = capacity, .columns = NUMCOLS - 4};
-    bool leave_panel = FALSE;
-    if (edit_name(&editor, NULL, draw_panel_name, label, &leave_panel))
-        return TEXT_PANEL_ACCEPTED;
-    return leave_panel ? TEXT_PANEL_LEAVE : TEXT_PANEL_CANCELLED;
-}
-#endif
 
 
 struct identity_prompt { RogueText title; bool warn; bool invalid; };

@@ -444,7 +444,6 @@ void format_adventure_time(char *text, size_t size, uint64_t turns, bool journal
     const unsigned values[] = {
         (unsigned)(years <= 9999 ? years : 9999), (unsigned)(days % DAYS_PER_YEAR), hours, minutes
     };
-    /* NNIX의 숫자 서식은 필드 너비를 무시하므로 각 단위 앞에 숫자를 직접 배치한다. */
     char elapsed[] = ADVENTURE_TIME_LAYOUT;
     char *unit = elapsed;
     for (size_t i = 0; i < sizeof values / sizeof *values; ++i) {

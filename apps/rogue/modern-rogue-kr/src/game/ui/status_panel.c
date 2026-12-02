@@ -51,14 +51,6 @@ static const struct {
     {DUNGEON_TILE_AMULET, TXT_HELP_SYMBOL_AMULET},
     {DUNGEON_TILE_STAIRS, TXT_HELP_SYMBOL_STAIRS}, {DUNGEON_TILE_TRAP, TXT_HELP_SYMBOL_TRAP}
 };
-#ifdef ROGUE_NNIX
-static const RogueText controller_help[] = {
-    TXT_NNIX_CONTROLS_MOVE, TXT_NNIX_CONTROLS_ATTACK, TXT_NNIX_CONTROLS_RUN,
-    TXT_NNIX_CONTROLS_STAIRS, TXT_NNIX_CONTROLS_REST, TXT_NNIX_CONTROLS_PICKUP,
-    TXT_NNIX_CONTROLS_SEARCH, TXT_NNIX_CONTROLS_INVENTORY, TXT_NNIX_CONTROLS_USE,
-    TXT_NNIX_CONTROLS_THROW, TXT_NNIX_CONTROLS_NAME, TXT_NNIX_CONTROLS_DROP, TXT_NNIX_CONTROLS_CANCEL
-};
-#endif
 static const RogueText hunger_names[] = {TXT_HUNGER_NORMAL, TXT_HUNGER_HUNGRY, TXT_HUNGER_WEAK, TXT_HUNGER_FAINT};
 static struct {
     uint16_t lines[MESSAGE_HISTORY_ROWS][CONTENT_WIDTH + 1];
@@ -362,13 +354,9 @@ static int tab_entry_count(int tab)
     case HELP_TAB:
         return layout_help(0, 0);
     case CONTROLS_TAB:
-#ifdef ROGUE_NNIX
-        return sizeof controller_help / sizeof *controller_help;
-#else
         for (const struct localized_help *help = helpstr; help->h_desc; ++help)
             count += help->h_print != 0;
         return count;
-#endif
     case OPTIONS_TAB:
         return panel_option_count();
     case GAME_TAB:
@@ -416,10 +404,6 @@ static void draw_tab_entries(int start, int end)
         layout_help(start, end);
         break;
     case CONTROLS_TAB:
-#ifdef ROGUE_NNIX
-        for (index = start; index < end; ++index)
-            draw_content_entry(index, lang_text(controller_help[index]));
-#else
         for (const struct localized_help *help = helpstr; help->h_desc && index < end; ++help) {
             if (!help->h_print)
                 continue;
@@ -434,7 +418,6 @@ static void draw_tab_entries(int start, int end)
             }
             ++index;
         }
-#endif
         break;
     case OPTIONS_TAB:
         for (index = start; index < end; ++index) {
@@ -508,12 +491,7 @@ static struct inventory_action inventory_action_at(const THING *item, int key)
 
 static void inventory_hint(char *text, size_t size)
 {
-#ifdef ROGUE_NNIX
-    snprintf(text, size, "%s", lang_text(TXT_NNIX_INVENTORY_HINT));
-    const char *const shortcuts[] = {"A", "B", "C", "D"};
-#else
     snprintf(text, size, "%s", lang_text(TXT_HINT_INVENTORY));
-#endif
     THING *item = selected_inventory_item();
     if (!item)
         return;
@@ -522,12 +500,8 @@ static void inventory_hint(char *text, size_t size)
         struct inventory_action action = inventory_action_at(item, keys[i]);
         if (!action.command)
             continue;
-#ifdef ROGUE_NNIX
-        const char *key_label = shortcuts[i];
-#else
         char key[] = {(char)keys[i], '\0'};
         const char *key_label = i ? key : "Space/Enter";
-#endif
         size_t used = strlen(text);
         snprintf(text + used, size - used, "  %s %s", key_label, lang_text(action.label));
     }
@@ -583,29 +557,14 @@ void draw_status_panel(const uint16_t *message, const char *hint)
         if (panel_notice)
             hint = lang_text(panel_notice);
         else if (focus == MAP_FOCUS) {
-#ifdef ROGUE_NNIX
-            bool stairs_here = ground_symbol_at(hero.y, hero.x) == STAIRS;
-            hint = lang_text(stairs_here ? (amulet ? TXT_NNIX_STAIRS_BOTH : TXT_NNIX_STAIRS_DOWN) :
-                             TXT_NNIX_MAP_HINT);
-#else
             hint = lang_text(TXT_HINT_MAP);
-#endif
         } else if (tab_focused) {
-#ifdef ROGUE_NNIX
-            hint = lang_text(tab == MESSAGES_TAB ? TXT_NNIX_MSG_TABS : TXT_NNIX_TAB_HINT);
-#else
             hint = lang_text(tab == MESSAGES_TAB ? TXT_HINT_MESSAGES_TABS : TXT_HINT_TAB_LIST);
-#endif
         }
         else if (tab == INVENTORY_TAB) {
             inventory_hint(shortcuts, sizeof shortcuts);
             hint = shortcuts;
         }
-#ifdef ROGUE_NNIX
-        else
-            hint = lang_text(tab == GAME_TAB || tab == OPTIONS_TAB ? TXT_NNIX_SELECT_HINT :
-                             TXT_NNIX_CONTENT_HINT);
-#else
         else if (tab == GAME_TAB)
             hint = lang_text(TXT_HINT_GAME);
         else if (tab == OPTIONS_TAB)
@@ -614,7 +573,6 @@ void draw_status_panel(const uint16_t *message, const char *hint)
             hint = lang_text(TXT_HINT_CONTENT);
         else
             hint = lang_text(TXT_HINT_SCROLL);
-#endif
     }
     draw_panel_hint(hint);
 }
@@ -637,13 +595,7 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
 
     for (;;) {
         refresh_game_window(game_screen);
-#ifdef ROGUE_NNIX
-        pixel_panel_inventory(focus == CONTENT_FOCUS && active_tab == INVENTORY_TAB);
-#endif
         int key = readchar_timeout(next_redraw_ms);
-#ifdef ROGUE_NNIX
-        pixel_panel_inventory(FALSE);
-#endif
         if (key == PIXEL_TIMEOUT)
             continue;
         panel_notice = 0;

@@ -69,7 +69,7 @@ OUTFLAG  = -o
 EXE      =
 
 .DEFAULT_GOAL := $(PROGRAM)
-UNIFONT_BDF ?= $(srcdir)/../../../nnix-os/res/unifont-17.0.05.bdf
+UNIFONT_BDF ?= $(srcdir)/res/unifont-17.0.05.bdf
 
 UNIFONT_UPPER = $(srcdir)/res/unifont_upper-17.0.05.hex
 DUNGEON_TILE_MAPPING = $(srcdir)/src/game/ui/dungeon_tiles.def
@@ -87,7 +87,7 @@ src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap
 .c.o:
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -DROGUE_COLOR=$(ROGUE_COLOR) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
     
-$(PROGRAM): $(HDRS) $(OBJS) fixdocs check
+$(PROGRAM): $(HDRS) $(OBJS) fixdocs
 	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) $(OUTFLAG)$@$(EXE)
  
 $(OBJS) tests/map_test.$(O): $(HDRS) $(srcdir)/Makefile.std

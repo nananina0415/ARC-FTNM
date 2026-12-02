@@ -20,9 +20,6 @@
 #include "core/save_slot.h"
 #include "game/ui/glyph_bitmap.h"
 #include "game/ui/status_panel.h"
-#ifdef ROGUE_NNIX
-#include "game/ui/front_screen.h"
-#endif
 #include "platform/pixel_display.h"
 
 #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
@@ -106,17 +103,6 @@ static enum panel_option_result edit_string_option(int index, char *value)
 {
     editing_option = index;
     snprintf(option_draft, sizeof option_draft, "%s", value);
-#ifdef ROGUE_NNIX
-    char draft[MAXINP + 1];
-    snprintf(draft, sizeof draft, "%s", value);
-    enum text_panel_result result = front_edit_panel_text(draft, sizeof draft, lang_text(optlist[index].o_prompt));
-    editing_option = -1;
-    if (result == TEXT_PANEL_ACCEPTED && strcmp(value, draft) != 0) {
-        strcpy(value, draft);
-        mark_save_changed();
-    }
-    return result == TEXT_PANEL_LEAVE ? PANEL_OPTION_LEAVE : PANEL_OPTION_DONE;
-#else
     pixel_text_input(TRUE);
     int key;
     for (;;) {
@@ -142,7 +128,6 @@ static enum panel_option_result edit_string_option(int index, char *value)
     pixel_text_input(FALSE);
     editing_option = -1;
     return key == '\t' ? PANEL_OPTION_LEAVE : PANEL_OPTION_DONE;
-#endif
 }
 
 enum panel_option_result edit_panel_option(int index)

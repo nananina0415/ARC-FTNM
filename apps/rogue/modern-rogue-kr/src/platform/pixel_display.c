@@ -22,7 +22,7 @@ static char *text_buffer;
 
 bool rogue_user_data_path(char *path, size_t size)
 {
-    char *directory = SDL_GetPrefPath("ARC-FTNM", "Rogue");
+    char *directory = SDL_GetPrefPath("Modern Rogue KR", "Rogue");
     if (!directory)
         return false;
     size_t length = SDL_strlcpy(path, directory, size);

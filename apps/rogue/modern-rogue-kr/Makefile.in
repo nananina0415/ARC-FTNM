@@ -125,12 +125,12 @@ DOCS     = $(PROGRAM).doc $(PROGRAM).html $(PROGRAM).cat $(PROGRAM).me \
            $(PROGRAM).6
 AFILES   = configure Makefile.in configure.ac config.h.in config.sub config.guess \
            install-sh $(DOCSRC)
-MISC     = res/Unifont-OFL.txt res/unifont_upper-17.0.05.hex tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
+MISC     = res/Unifont-OFL.txt res/unifont-17.0.05.bdf res/unifont_upper-17.0.05.hex build.py run.py tools/font_subset.py tests/map_test.c Makefile.std LICENSE.TXT README.md rogue54.vcproj \
            docs/ROGUE_README.md docs/MODERNIZATION_LOG.md docs/BUILD_ISSUES.md \
            packaging/linux/rogue.spec packaging/linux/rogue.png packaging/linux/rogue.desktop
 
 .DEFAULT_GOAL := $(PROGRAM)
-UNIFONT_BDF ?= $(srcdir)/../../../nnix-os/res/unifont-17.0.05.bdf
+UNIFONT_BDF ?= $(srcdir)/res/unifont-17.0.05.bdf
 
 UNIFONT_UPPER = $(srcdir)/res/unifont_upper-17.0.05.hex
 DUNGEON_TILE_MAPPING = $(srcdir)/src/game/ui/dungeon_tiles.def
@@ -149,7 +149,7 @@ src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap
 	@mkdir -p "$(@D)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -DROGUE_COLOR=$(ROGUE_COLOR) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
     
-$(PROGRAM): $(HDRS) $(OBJS) | check
+$(PROGRAM): $(HDRS) $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) -o $@
     
 $(OBJS): $(HDRS) config.h $(BUILD_INPUTS) $(srcdir)/Makefile.in

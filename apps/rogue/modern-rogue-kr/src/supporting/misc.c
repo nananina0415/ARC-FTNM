@@ -15,9 +15,6 @@
 #include <string.h>
 #include <ctype.h>
 #include "core/rogue.h"
-#ifdef ROGUE_NNIX
-#include "platform/pixel_display.h"
-#endif
 
 /*
  * look:
@@ -453,15 +450,9 @@ get_dir()
     }
     else
     {
-#ifdef ROGUE_NNIX
-	bool prompt_visible = TRUE;
-	pixel_direction_input(TRUE);
-	msg(lang_text(TXT_NNIX_DIRECTION_PROMPT));
-#else
 	bool prompt_visible = !terse;
 	if (prompt_visible)
 	    msg(lang_text(TXT_DIRECTION_PROMPT));
-#endif
 	do
 	{
 	    gotit = TRUE;
@@ -480,9 +471,6 @@ get_dir()
 			dismiss_game_prompt();
 		    last_dir = '\0';
 		    reset_last();
-#ifdef ROGUE_NNIX
-		    pixel_direction_input(FALSE);
-#endif
 		    return FALSE;
 		otherwise:
 		    if (!prompt_visible)
@@ -493,9 +481,6 @@ get_dir()
 		    gotit = FALSE;
 	    }
 	} until (gotit);
-#ifdef ROGUE_NNIX
-	pixel_direction_input(FALSE);
-#endif
 	if (prompt_visible)
 	    dismiss_game_prompt();
 	if (isupper(dir_ch))

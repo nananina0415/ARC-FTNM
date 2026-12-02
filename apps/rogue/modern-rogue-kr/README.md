@@ -24,14 +24,10 @@
     - [x] 던전에서는 새 메시지 한 건을 보여 주고, 메시지 탭을 선택하면 이전 기록을 확인할 수 있다.
     - [x] 게임 탭에서 계속하기, 새 게임, 저장하고 종료, 게임 종료를 실행한다.
     - [x] 우측에 층수, 금화, 경험치와 레벨, 체력과 허기, 힘, 방어, 무기를 표시한다.
-  - [x] 게임오버 화면에서 가상 키보드로 이름을 입력해 점수표에 기록한다.
+  - [x] 새 모험에서 이름을 입력하고, 게임오버 화면의 묘비와 점수표에 표시한다.
 - [x] 빌드와 재현 도구
-  - [x] `build.py`와 `run.py`에서 타깃을 선택하고, 데스크톱 실행 시 빌드 입력의 변경을 확인한다.
-  - [x] 빌드에서 맵 생성 테스트를 실행한다.
-  - [x] CLI 재현 도구에서 입력마다 화면 전체를 UTF-8 텍스트로 기록한다.
-- [ ] MMIX/NNIX 포팅
-  - [x] UART 진입 메시지를 출력하는 `rogue.app` 타깃을 제공한다.
-  - [ ] 공통 게임 로직을 연결하고 NNIX에서 화면 출력, 입력, 저장·복원을 지원한다.
+  - [x] `build.py`로 데스크톱판을 빌드하고 `run.py`로 실행한다.
+  - [x] `build.py --map-tests`로 맵 생성 테스트를 실행한다.
 
 몬스터가 있는 칸으로 이동하면 공격한다.
 
@@ -46,50 +42,37 @@
 
 ## 빌드 및 실행
 
-ARC-FTNM 저장소 루트에서 다음 명령을 사용합니다. 데스크톱 타깃은 해당 운영체제에서 빌드하며, `--target`을 생략하면 현재 운영체제를 선택합니다.
+모던로그 저장소 루트에서 다음 명령을 실행합니다.
 
 ```sh
-python apps/rogue/build.py --target windows
-python apps/rogue/run.py --target windows
-python apps/rogue/build.py --target mmix
-python apps/rogue/run.py --target mmix
+python build.py
+python run.py
 ```
 
 | 타깃 | 빌드 도구 | 산출물 |
 |---|---|---|
-| `windows` | MSYS2 UCRT64 GCC, MSYS2 make, UCRT64 PDCurses, CMake, Ninja | `rogue-windows/rogue.exe` |
-| `linux`, `macos` | C 컴파일러, make, pkg-config, curses 및 SDL3 개발 패키지 | `rogue-linux/rogue`, `rogue-macos/rogue` |
-| `mmix` | CMake, Ninja, 저장소의 MMIX 크로스 툴체인 | `rogue-mmix/rogue.app` |
+| Windows | MSYS2 UCRT64 GCC, MSYS2 make, pkg-config, PDCurses, SDL3 | `build/rogue-windows/rogue.exe` |
+| Linux, macOS | C 컴파일러, make, pkg-config, curses, SDL3 | `build/rogue-linux/rogue`, `build/rogue-macos/rogue` |
 
-산출물은 ARC-FTNM 저장소와 같은 상위 디렉터리의 `build/` 아래에 있습니다. 데스크톱에서 `run.py`는 소스나 빌드 입력이 바뀐 경우 다시 빌드하고 맵 테스트 통과 후 게임을 실행합니다. 변경 사항이 없으면 기존 실행 파일을 바로 사용합니다. MMIX 타깃은 산출물이 없을 때 빌드합니다.
+`run.py`는 소스나 빌드 입력이 바뀌면 다시 빌드합니다.
 
 `build.py`로 빌드한 데스크톱판의 기본 플레이어 이름은 `쿠러기`입니다. 배포에는 실행 파일과 필요한 런타임·라이선스 파일을 사용합니다. 점수 기록(`rogue.scr`)과 빌드 설정은 로컬 빌드 폴더에 남습니다.
 
-Windows에서는 UCRT64의 `bin`을 PATH에 두고 `pacman -S make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pdcurses`로 도구를 설치할 수 있습니다. 별도 설치본은 `PDCURSES_PREFIX`에 `include`와 `lib`를 담은 경로를 지정합니다.
-
-MMIX 산출물은 UART로 진입 메시지를 출력하고 nnix로 돌아오는 포팅용 시작점입니다. `run.py --target mmix`는 SD 카드로 옮길 파일 경로를 표시합니다. `.app` 경로를 인자로 받는 실행 도구가 있으면 `--runner <실행도구>`로 호출할 수 있습니다.
+Windows에서는 UCRT64의 `bin`을 PATH에 둡니다. 별도 PDCurses 설치 경로는 `PDCURSES_PREFIX`로 지정합니다. SDL3 소스를 직접 빌드하려면 `SDL3_SOURCE_DIR`을 지정하고 CMake와 Ninja를 설치합니다.
 
 데스크톱판의 configure 옵션과 수동 빌드 명령은 [빌드 안내](docs/ROGUE_README.md#building-from-source)에 있습니다.
 
 ## 글꼴 리소스
 
-기본 글리프는 [GNU Unifont 17.0.05 BDF](../../../nnix-os/res/unifont-17.0.05.bdf)에서 추출합니다. BMP 밖의 기호와 이모지용 원본은 [GNU Unifont Upper 17.0.05 HEX](res/unifont_upper-17.0.05.hex)입니다. 두 리소스에는 [SIL Open Font License 1.1](res/Unifont-OFL.txt)이 적용됩니다. [GNU Unifont 17.0.05 배포 목록](https://unifoundry.com/pub/unifont/unifont-17.0.05/font-builds/)
+기본 글리프는 [GNU Unifont 17.0.05 BDF](res/unifont-17.0.05.bdf)에서 추출합니다. BMP 밖의 기호와 이모지에는 [GNU Unifont Upper 17.0.05 HEX](res/unifont_upper-17.0.05.hex)를 사용합니다. 두 리소스에는 [SIL Open Font License 1.1](res/Unifont-OFL.txt)이 적용됩니다.
 
-`src/game/ui/dungeon_tiles.def`에서 사용하는 코드 포인트만 확장 글꼴에서 추출해 데스크톱과 NNIX 빌드에 포함합니다.
-
-## CLI로 게임 화면 확인
-
-ARC-FTNM 루트에서 다음 명령을 실행하면 실제 게임에 키를 보내고, 입력을 기다릴 때마다 화면 전체를 UTF-8로 기록합니다. 각 화면은 터미널과 세션 디렉터리의 번호별 텍스트 파일에 남습니다. 같은 시드로 키를 이어 붙이면 이전 플레이를 재현할 수 있습니다. 화면의 모양을 볼 때는 --image 옵션을 추가해 BMP도 저장합니다.
-
-```powershell
-python tools/rogue_play.py --seed 2026 --keys "<enter>ea"
-```
+`src/game/ui/dungeon_tiles.def`에서 사용하는 코드 포인트만 확장 글꼴에서 추출합니다.
 
 ## 던전 표시와 맵 생성 테스트
 
-`python apps/rogue/run.py --debug`로 실행하면 창 제목에 `Rogue [Debug] - g: Grid`가 표시됩니다. 던전에서 g를 누르면 게임 화면의 16×16픽셀 칸 경계를 켜거나 끌 수 있습니다.
+`python run.py --debug`로 실행하면 창 제목에 `Rogue [Debug] - g: Grid`가 표시됩니다. 던전에서 g를 누르면 게임 화면의 16×16픽셀 칸 경계를 켜거나 끌 수 있습니다.
 
-데스크톱판은 640×480픽셀 SDL3 창에 80×22칸 던전 중 플레이어 주변 40×22칸을 표시합니다. 던전 한 칸은 16×16픽셀입니다. 창 테두리를 드래그하면 4:3 비율에 맞춰 게임 화면 전체가 확대·축소됩니다. 상단 22줄에 던전, 아래 7줄에 상태창, 마지막 한 줄에 현재 조작법을 그립니다. 빌드 시 GNU Unifont와 Unifont Upper에서 사용하는 글리프를 추출하며, 던전 글리프는 칠해진 픽셀의 비율을 유지하며 칸에 맞춥니다. 원본의 빈 가장자리에는 최소 1픽셀을 남기고, 칸 끝으로 이어지는 획은 원본 칸 좌표에 맞춰 그립니다. 한글 한 글자는 16×16픽셀, ASCII 한 글자는 8×16픽셀을 사용합니다. 메뉴와 메시지는 BMP 문자를 사용합니다. 던전 타일에는 BMP 밖의 단일 코드 포인트와 직접 정의한 비트맵도 사용할 수 있습니다. Windows 빌드는 저장소에 포함된 SDL3로 실행 파일 옆에 SDL3.dll을 생성합니다.
+데스크톱판은 640×480픽셀 SDL3 창에 80×22칸 던전 중 플레이어 주변 40×22칸을 표시합니다. 던전 한 칸은 16×16픽셀입니다. 창 테두리를 드래그하면 4:3 비율에 맞춰 게임 화면 전체가 확대·축소됩니다. 상단 22줄에 던전, 아래 7줄에 상태창, 마지막 한 줄에 현재 조작법을 그립니다. 빌드 시 GNU Unifont와 Unifont Upper에서 사용하는 글리프를 추출하며, 던전 글리프는 칠해진 픽셀의 비율을 유지하며 칸에 맞춥니다. 원본의 빈 가장자리에는 최소 1픽셀을 남기고, 칸 끝으로 이어지는 획은 원본 칸 좌표에 맞춰 그립니다. 한글 한 글자는 16×16픽셀, ASCII 한 글자는 8×16픽셀을 사용합니다. 메뉴와 메시지는 BMP 문자를 사용합니다. 던전 타일에는 BMP 밖의 단일 코드 포인트와 직접 정의한 비트맵도 사용할 수 있습니다. Windows에서는 실행 파일 옆에 `SDL3.dll`을 둡니다.
 
 `Tab`으로 던전과 상태창 사이에서 포커스를 전환합니다. 탭 목록에서는 위아래로 탭을 고르고 오른쪽으로 내용을 엽니다. 내용에서는 위아래로 내용을 살피고 왼쪽으로 탭 목록에 돌아갑니다. 던전에서 `i`를 누르면 하단 인벤토리 내용으로 바로 들어갑니다. 던전에서는 새 메시지 한 건을 표시합니다. 왼쪽 목록에서 메시지 탭을 선택하면 ‘이전 기록’ 제목 아래에 화면에 들어가는 만큼 최신순으로 표시합니다.
 
@@ -99,9 +82,9 @@ python tools/rogue_play.py --seed 2026 --keys "<enter>ea"
 
 시작 화면의 오른쪽 위에 새 게임·불러오기·종료 메뉴가 있고, 타이틀 아래에 점수표가 있습니다. 방향키와 `Enter` 또는 마우스로 메뉴를 조작할 수 있습니다.
 
-게임 탭에서 저장을 선택하면 슬롯 여섯 개 중 하나를 골라 이름을 입력할 수 있습니다. 시작 화면의 불러오기에는 슬롯 번호, 이름, 현재 컴퓨터의 시간대로 표시한 저장 시각이 나옵니다. 이전 기본 저장 파일은 별도 항목에 표시됩니다. 불러오기에 성공하면 해당 저장이 슬롯에서 제거됩니다.
+첫 저장에는 가장 작은 빈 슬롯 번호를 사용합니다. 20개 슬롯이 모두 차 있으면 가장 오래 접근하지 않은 슬롯을 사용합니다. 불러오기에는 슬롯 번호와 이름이 나오며, 계속하는 동안 같은 슬롯에 저장합니다. 사망하거나 클리어하면 해당 슬롯이 비워집니다.
 
-게임오버 화면에서는 던전 자리에 묘비가, 상태창 자리에 가상 키보드가 표시됩니다. 한글 키보드에는 자음과 모음이 함께 있고, 입력 중인 이름은 묘비의 이름 칸에 표시됩니다. 방향키로 키를 이동하고 `Enter` 또는 마우스로 입력합니다. 키보드 끝에서 방향키를 누르면 반대쪽으로 이어지고 `Tab`을 누르면 완료 키로 이동합니다. `확정` 키로 조합 중인 글자를 확정할 수 있습니다. 결과 확인과 이름 입력을 마치면 시작 화면으로 돌아가며, 방금 남긴 기록이 순위에 들면 해당 행이 강조됩니다.
+새 모험에서 이름과 선택 비밀번호를 입력합니다. 입력 화면에서는 방향키로 키를 고르고 `Enter` 또는 마우스로 입력하며, `Tab`을 누르면 완료 키로 이동합니다. 사망하면 모험가 이름을 새긴 묘비가 표시됩니다. 타이틀로 돌아갈 때 새 기록이 순위에 들면 해당 행을 강조합니다.
 
 설정 탭에서 `Enter`를 누르면 선택한 항목에서 편집을 시작합니다. 첫 항목인 언어에서 `K`는 한국어, `E`는 영어입니다. `Esc`와 `Space`로 던전에 돌아오면 적용되며, 언어는 사용자별 설정에 저장됩니다. 실행할 때 `ROGUE_LANG=ko` 또는 `ROGUE_LANG=en`으로 지정할 수도 있습니다.
 
@@ -117,11 +100,11 @@ python tools/rogue_play.py --seed 2026 --keys "<enter>ea"
 | 몬스터 J–R | 怪 재버워크 · 隼 황조롱이 · ☘ 레프리콘 · 蛇 메두사 · ✿ 님프 · 豕 오크 · 影 팬텀 · 馬 콰가 · ⚡ 방울뱀 |
 | 몬스터 S–Z | ∿ 뱀 · 巨 트롤 · ♘ 검은 유니콘 · 牙 흡혈귀 · 魂 레이스 · ◇ 제록 · 雪 예티 · ☠ 좀비 |
 
-데스크톱과 MMIX의 일반 빌드는 호스트에서 맵 테스트를 실행하며, 실패하면 빌드를 중단합니다. 게임의 `new_level()`이 호출하는 `generate_level()`로 1층부터 12층까지 생성해 일반 방의 네 모서리와 벽, 통로의 연결 방향을 검사합니다. 고정 배치로 사거리와 비밀문 발견 전후의 분기도 검사합니다. 테스트는 터미널 화면이나 키 입력을 사용하지 않습니다. ARC-FTNM 루트에서 다음 명령으로 테스트만 다시 실행하거나 지도를 저장할 수 있습니다.
+맵 테스트는 1층부터 12층까지 생성해 방의 모서리와 벽, 통로의 연결 방향을 검사합니다. 고정 배치에서는 사거리와 비밀문 발견 전후의 분기를 검사합니다.
 
 ```powershell
-python apps/rogue/build.py --target windows --map-tests
-../build/rogue-windows/map-test.exe 2026 map.txt
+python build.py --map-tests
+build/rogue-windows/map-test.exe 2026 map.txt
 ```
 
 첫 인자는 난수 시드이며 기본값은 `2026`입니다. 선택적인 두 번째 인자는 마지막 층의 전체 80×22 지도를 저장할 UTF-8 텍스트 파일입니다. 실패하면 시드와 층, 타일 좌표를 표준 오류로 출력합니다. Linux와 macOS의 테스트 실행 파일 이름은 `map-test`입니다.
