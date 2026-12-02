@@ -21,17 +21,39 @@ add_custom_target(rogue_map_check
     VERBATIM
 )
 
+option(ROGUE_COLOR "Rogue dungeon colors" ON)
+set(ROGUE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/modern-rogue-kr")
+set(ROGUE_FONT "${CMAKE_CURRENT_BINARY_DIR}/rogue_font.inc")
+set(ROGUE_FONT_TOOL "${ROGUE_SOURCE}/tools/font_subset.py")
+set(ROGUE_MAP_DISPLAY "${ROGUE_SOURCE}/src/game/ui/map_display.c")
+set(UNIFONT_BDF "${NNIX_DIR}/res/unifont-17.0.05.bdf")
+add_custom_command(
+    OUTPUT "${ROGUE_FONT}"
+    COMMAND Python3::Interpreter "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}"
+            "${ROGUE_MAP_DISPLAY}" "${ROGUE_FONT}"
+    DEPENDS "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}" "${ROGUE_MAP_DISPLAY}"
+    VERBATIM
+)
+file(GLOB_RECURSE ROGUE_CORE CONFIGURE_DEPENDS
+    "${ROGUE_SOURCE}/src/core/*.c" "${ROGUE_SOURCE}/src/game/*.c"
+    "${ROGUE_SOURCE}/src/lang/*.c" "${ROGUE_SOURCE}/src/supporting/*.c"
+)
+
 add_executable(rogue
-    mmix/main.c
+    ${ROGUE_CORE} "${ROGUE_FONT}"
+    mmix/pixel_display.c mmix/platform.c mmix/terminal.c mmix/compat.c
     ${LIBC_DIR}/crt0.s ${REGISTER_STARTUP} ${LIBC_DIR}/args.c
     ${LIBC_DIR}/stdlib.c ${LIBC_DIR}/string.c ${LIBC_DIR}/stdio.c ${LIBC_DIR}/_print.c
 )
-add_dependencies(rogue rogue_map_check)
+target_compile_definitions(rogue PRIVATE ROGUE_NNIX ALLSCORES ROGUE_COLOR=$<BOOL:${ROGUE_COLOR}>)
 set_target_properties(rogue PROPERTIES SUFFIX .elf LINK_DEPENDS "${NNIX_DIR}/link.ld")
 target_compile_options(rogue PRIVATE -ffreestanding -fomit-frame-pointer -fno-jump-tables)
 target_link_options(rogue PRIVATE -nostdlib -T "${NNIX_DIR}/link.ld")
-target_include_directories(rogue PRIVATE "${LIBC_DIR}")
-target_link_libraries(rogue PRIVATE nnix_kernel)
+target_include_directories(rogue PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/mmix/compat" "${LIBC_DIR}"
+    "${ROGUE_SOURCE}/src" "${CMAKE_CURRENT_BINARY_DIR}"
+)
+target_link_libraries(rogue PRIVATE nnix_kernel gcc)
 
 set(APP_FILE "${CMAKE_CURRENT_BINARY_DIR}/rogue.app")
 add_custom_command(OUTPUT "${APP_FILE}"
