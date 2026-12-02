@@ -1,5 +1,6 @@
 //! 흉내 내는 보드: CPU, 시스템 버스(RAM과 MMIO 장치). 계획은 mmix-vm/DEVICE_PLAN.md.
 
+pub mod audio;
 pub mod bus;
 pub mod console;
 pub mod frame;
@@ -10,6 +11,7 @@ pub mod rom;
 pub mod sd;
 pub mod sys;
 pub mod timer;
+pub mod usb;
 
 use crate::board;
 use crate::cpu::{Config, Cpu, Fault, Stop};

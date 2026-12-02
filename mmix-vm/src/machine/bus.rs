@@ -2,15 +2,17 @@
 //!   [2^48, 2^49)는 MMIO, boot=1이면 [0, 2^16)도 MMIO(부트 ROM), 그 밖은 RAM [0, MEM_SIZE)이고 나머지는 오류다.
 //!   MMIO 읽기는 옥타를 읽어 필요한 바이트를 고르고, 쓰기는 옥타와 바이트 마스크로 장치에 넘긴다.
 
-use super::map::{self, Target};
-use super::ram::Ram;
+use super::audio::{Mixer, Opl};
 use super::console::Console;
 use super::frame::FrameConvert;
 use super::hdmi::Hdmi;
+use super::map::{self, Target};
+use super::ram::Ram;
 use super::rom::BootRom;
 use super::sd::SdSpi;
 use super::sys::SysControl;
 use super::timer::Timer;
+use super::usb::UsbHid;
 use crate::cpu::bus::{Bus, BusError, Size};
 
 const MMIO_BASE: u64 = 1 << 48;
@@ -33,6 +35,9 @@ pub struct SystemBus {
     pub sd: SdSpi,
     pub frame: FrameConvert,
     pub hdmi: Hdmi,
+    pub opl: Opl,
+    pub mixer: Mixer,
+    pub usb: UsbHid,
 }
 
 impl SystemBus {
@@ -46,6 +51,9 @@ impl SystemBus {
             sd,
             frame: FrameConvert::new(),
             hdmi: Hdmi::new(),
+            opl: Opl::new(),
+            mixer: Mixer::new(),
+            usb: UsbHid,
         }
     }
 
@@ -60,22 +68,24 @@ impl SystemBus {
         }
     }
 
-    fn device(&mut self, target: Target) -> Option<&mut dyn Device> {
+    fn device(&mut self, target: Target) -> &mut dyn Device {
         match target {
-            Target::Rom => Some(&mut self.rom),
-            Target::Sys => Some(&mut self.sys),
-            Target::Timer => Some(&mut self.timer),
-            Target::Console => Some(&mut self.console),
-            Target::Sd => Some(&mut self.sd),
-            Target::Frame => Some(&mut self.frame),
-            Target::Hdmi => Some(&mut self.hdmi),
-            _ => None,
+            Target::Rom => &mut self.rom,
+            Target::Sys => &mut self.sys,
+            Target::Timer => &mut self.timer,
+            Target::Console => &mut self.console,
+            Target::Sd => &mut self.sd,
+            Target::Frame => &mut self.frame,
+            Target::Hdmi => &mut self.hdmi,
+            Target::Opl => &mut self.opl,
+            Target::Mixer => &mut self.mixer,
+            Target::Usb => &mut self.usb,
         }
     }
 
     fn mmio_read(&mut self, offset: u64) -> Result<u64, BusError> {
         let (target, off) = map::decode(offset).ok_or(BusError)?;
-        self.device(target).ok_or(BusError)?.read(off)
+        self.device(target).read(off)
     }
 
     fn mmio_write(&mut self, offset: u64, data: u64, mask: u8) -> Result<(), BusError> {
@@ -83,7 +93,7 @@ impl SystemBus {
         if mask != 0xff && !map::accepts_partial(target) {
             return Err(BusError);
         }
-        self.device(target).ok_or(BusError)?.write(off, data, mask)?;
+        self.device(target).write(off, data, mask)?;
         // 프레임 변환 시작: 출력 버퍼(RAM)에 쓰고 HDMI에 그 프레임을 요청한다
         if target == Target::Frame && self.frame.take_start() {
             let address = self.frame.convert(&mut self.ram);
