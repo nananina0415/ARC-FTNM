@@ -1,6 +1,8 @@
 //! MMIX CPU 해석기. 명령 의미와 레지스터 스택은 MMIXware `mmix-sim.w`를 따른다(mmix-vm/CPU_PLAN.md).
 
 pub mod bus;
+mod float;
+mod fpu;
 mod int;
 pub mod opcode;
 pub mod special;
@@ -421,6 +423,85 @@ impl Cpu {
                 }
             }
 
+            // 부동소수점: 사칙연산·나머지는 rA의 반올림 모드
+            FADD | FSUB | FMUL | FDIV | FREM => {
+                let r = Round::from_ra(self.g[RA]);
+                let (x, e) = match c.op {
+                    FADD => float::fadd(y, z, r),
+                    FSUB => float::fsub(y, z, r),
+                    FMUL => float::fmul(y, z, r),
+                    FDIV => float::fdiv(y, z, r),
+                    _ => float::frem(y, z),
+                };
+                c.x = x;
+                c.exc |= e;
+            }
+            // 단항 연산: Y 필드(0~4)가 반올림 모드, 0이면 rA
+            FSQRT | FINT | FIX | FIXU | FLOT..=SFLOTUI => {
+                if y > 4 {
+                    return Err(illegal(c));
+                }
+                let r = Round::from_field(y).unwrap_or_else(|| Round::from_ra(self.g[RA]));
+                let (x, e) = match c.op {
+                    FSQRT => float::fsqrt(z, r),
+                    FINT => float::fint(z, r),
+                    FIX => float::fix(z, r, false),
+                    FIXU => float::fix(z, r, true),
+                    _ => float::flot(z, r, c.op & 2 != 0, c.op & 4 != 0),
+                };
+                c.x = x;
+                c.exc |= e;
+            }
+            FCMP => {
+                c.x = match float::fcomp(y, z) {
+                    -1 => u64::MAX,
+                    1 => 1,
+                    2 => {
+                        c.exc |= exc::I;
+                        0
+                    }
+                    _ => 0,
+                };
+            }
+            FUN => c.x = (float::fcomp(y, z) == 2) as u64,
+            FEQL => c.x = (float::fcomp(y, z) == 0) as u64,
+            // ε 비교: b = rE
+            FCMPE => {
+                c.x = match float::feps(y, z, b, true) {
+                    1 => 0,
+                    2 => {
+                        c.exc |= exc::I;
+                        0
+                    }
+                    _ => match float::fcomp(y, z) {
+                        -1 => u64::MAX,
+                        1 => 1,
+                        2 => {
+                            c.exc |= exc::I;
+                            0
+                        }
+                        _ => 0,
+                    },
+                };
+            }
+            FEQLE => {
+                c.x = match float::feps(y, z, b, false) {
+                    1 => 1,
+                    2 => {
+                        c.exc |= exc::I;
+                        0
+                    }
+                    _ => 0,
+                };
+            }
+            FUNE => c.x = (float::feps(y, z, b, true) == 2) as u64,
+            LDSF | LDSFI => c.x = float::load_sf(load(bus, c, Size::Tetra)? as u32),
+            STSF | STSFI => {
+                let (t, e) = float::store_sf(b, Round::from_ra(self.g[RA]));
+                c.exc |= e;
+                store(bus, c, Size::Tetra, t as u64)?;
+            }
+
             // 레지스터 스택
             PUSHGO | PUSHGOI => {
                 self.pc = c.w;
@@ -613,8 +694,12 @@ impl Cpu {
         Ok(())
     }
 
-    /// 명령을 마친 뒤 산술 예외를 rA 이벤트 비트에 남긴다
-    fn finish(&mut self, c: &Ctx) {
+    /// 명령을 마친 뒤 산술 예외를 rA 이벤트 비트에 남긴다.
+    /// 정확한(X 없는) 언더플로는 U가 enable이 아니면 무시한다
+    fn finish(&mut self, c: &mut Ctx) {
+        if c.exc & (exc::U | exc::X) == exc::U && self.g[RA] & exc::U as u64 == 0 {
+            c.exc &= !exc::U;
+        }
         if c.exc != 0 {
             self.g[RA] |= (c.exc >> 8) as u64 & 0xff;
         }
