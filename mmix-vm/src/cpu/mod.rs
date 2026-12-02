@@ -5,7 +5,7 @@ mod int;
 pub mod opcode;
 pub mod special;
 
-use bus::{Bus, Size};
+use bus::{Bus, CacheOp, Size};
 use opcode::*;
 use special::*;
 
@@ -259,7 +259,6 @@ impl Cpu {
     }
 
     fn execute<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
-        let _ = bus;
         let (y, z, b) = (c.y, c.z, c.b);
         match c.op {
             // 덧셈·뺄셈. 부호가 같은 두 수를 더해 부호가 바뀌면 오버플로
@@ -354,6 +353,38 @@ impl Cpu {
 
             // 조건부 설정: 조건이 맞으면 z, 아니면 $X(CS) 또는 0(ZS)
             CSN..=ZSEVI => c.x = if int::register_truth(y, c.op) { z } else { b },
+
+            // 분기(B·PB는 예측 힌트만 다르다), 점프, 주소
+            BN..=PBEVB => {
+                if int::register_truth(b, c.op) {
+                    self.pc = z;
+                }
+            }
+            JMP | JMPB => self.pc = z,
+            GO | GOI => {
+                c.x = self.pc;
+                self.pc = c.w;
+            }
+            GETA | GETAB => c.x = z,
+            SWYM => {}
+            SYNC => {
+                if c.xx != 0 || c.yy != 0 || c.zz > 7 {
+                    return Err(illegal(c));
+                }
+            }
+
+            // 캐시 관리: 범위 [w, w+X]를 버스에 알린다
+            PRELD | PRELDI | PREGO | PREGOI | PREST | PRESTI | SYNCD | SYNCDI | SYNCID | SYNCIDI => {
+                let op = match c.op {
+                    PRELD | PRELDI => CacheOp::PreloadData,
+                    PREGO | PREGOI => CacheOp::PreloadInstruction,
+                    PREST | PRESTI => CacheOp::PrestoreData,
+                    SYNCD | SYNCDI => CacheOp::SyncData,
+                    _ => CacheOp::SyncInstruction,
+                };
+                c.x = c.w.wrapping_add(c.xx as u64);
+                bus.cache_op(op, c.w, c.xx as u64 + 1);
+            }
 
             _ => return Err(illegal(c)),
         }
