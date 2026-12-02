@@ -37,6 +37,12 @@ char *keep_item_label(char *label);
 void reset_game_messages(void);
 void reset_game_command(void);
 void reset_game_direction(void);
+void reset_player_facing(void);
+#if ROGUE_COLOR
+extern bool dungeon_colors;
+#endif
+void attack_facing(void);
+bool direction_open(int key);
 void restart_game(void);
 void finish_game(void);
 void exit_game(void);

@@ -10,6 +10,8 @@ void pixel_clear(void);
 void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert);
 void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale);
 void pixel_present(void);
+void pixel_movement_input(int enabled);
+void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, uint32_t color);
 int pixel_read_key(int timeout_ms);
 int pixel_read_ui(int *column, int *row);
 void pixel_text_input(int enabled);

@@ -61,6 +61,7 @@ def format_rows(rows):
 def generate(bdf, source, output):
     needed = set(TEXT_CODES)
     needed.add(0x2014)
+    needed.update(range(0x2190, 0x219A))
     needed.update(range(0x3131, 0x3164))
     needed.update(ord(ch) for ch in re.findall(r"u'(.)'", source.read_text(encoding="utf-8")))
     glyphs = {}

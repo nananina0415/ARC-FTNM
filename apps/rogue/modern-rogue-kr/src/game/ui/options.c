@@ -35,6 +35,9 @@ typedef struct {
 } OPTION;
 
 static const OPTION optlist[] = {
+#if ROGUE_COLOR
+    {"color", TXT_OPT_DUNGEON_COLOR, &dungeon_colors, OPTION_BOOL},
+#endif
     {"language",  TXT_OPT_LANGUAGE,  NULL,         OPTION_LANGUAGE},
     {"terse",     TXT_OPT_TERSE,     &terse,       OPTION_BOOL},
     {"flush",     TXT_OPT_FLUSH,     &fight_flush, OPTION_BOOL},

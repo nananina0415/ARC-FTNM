@@ -287,6 +287,7 @@ static bool restore_file(char *path, int slot)
     }
     reset_game_command();
     reset_game_direction();
+    reset_player_facing();
     last_dir = l_last_dir = '\0';
     running = again = to_death = FALSE;
     count = max_hit = mpos = 0;

@@ -19,6 +19,38 @@
  */
 
 coord nh;
+static coord player_facing = {.x = 1};
+
+void reset_player_facing(void)
+{
+    player_facing = (coord){.x = 1};
+}
+
+void attack_facing(void)
+{
+    coord target = {.y = hero.y + player_facing.y, .x = hero.x + player_facing.x};
+    if (!monster_at(target.y, target.x) || !diag_ok(&hero, &target)) {
+        after = FALSE;
+        return;
+    }
+    fight(&target, cur_weapon, FALSE);
+}
+
+bool direction_open(int key)
+{
+    coord target = hero;
+    switch (key) {
+    case 'h': --target.x; break;
+    case 'j': ++target.y; break;
+    case 'k': --target.y; break;
+    case 'l': ++target.x; break;
+    default: return FALSE;
+    }
+    if (!diag_ok(&hero, &target))
+        return FALSE;
+    int symbol = dungeon_symbol_at(target.y, target.x);
+    return symbol != ' ' && symbol != '|' && symbol != '-';
+}
 
 /*
  * do_run:
@@ -44,6 +76,7 @@ do_move(int dy, int dx)
 {
     char ch, fl;
 
+    player_facing = (coord){.y = dy, .x = dx};
     firstmove = FALSE;
     if (no_move)
     {
@@ -68,6 +101,7 @@ do_move(int dy, int dx)
     else
     {
 over:
+	player_facing = (coord){.y = dy, .x = dx};
 	nh.y = hero.y + dy;
 	nh.x = hero.x + dx;
     }

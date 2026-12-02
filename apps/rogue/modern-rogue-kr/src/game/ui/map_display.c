@@ -298,6 +298,29 @@ void set_dungeon_visible(int visible)
         clear_game_text();
 }
 
+#if ROGUE_COLOR
+bool dungeon_colors = TRUE;
+
+static uint32_t dungeon_color(int y, int x, int symbol)
+{
+    if (symbol == PLAYER && y == hero.y && x == hero.x)
+        return 0x65b3ff;
+    if (symbol >= 'A' && symbol <= 'Z')
+        return 0xff5555;
+    if (symbol == TRAP)
+        return 0xd5a6ff;
+    if (symbol == GOLD)
+        return 0xffdd55;
+    switch (symbol) {
+    case POTION: case SCROLL: case FOOD: case WEAPON:
+    case ARMOR: case AMULET: case RING: case STICK:
+        return 0x68df80;
+    default:
+        return 0;
+    }
+}
+#endif
+
 static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int row_limit)
 {
     int cy, cx, rows, cols;
@@ -339,6 +362,13 @@ static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int
             if (dungeon && symbol == PLAYER && y == hero.y && x == hero.x)
                 invert = FALSE;
             int screen_x = dungeon ? (x - left) * width : (start + x) * width;
+#if ROGUE_COLOR
+            uint32_t color = dungeon && dungeon_colors ? dungeon_color(y, x, symbol) : 0;
+            if (color) {
+                pixel_colored_glyph(screen_x, display_row * GLYPH_SIZE, glyph, width, color);
+                continue;
+            }
+#endif
             pixel_glyph(screen_x, display_row * GLYPH_SIZE, glyph, width, invert);
         }
     }

@@ -18,14 +18,25 @@
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
+static void search_nearby(bool report_traps);
+
 static char read_turn_command(bool allow_panel, THING **selected_item)
 {
     for (;;) {
+        pixel_movement_input(allow_panel);
         char ch = readchar();
+        pixel_movement_input(FALSE);
         if (ch == 'g' && pixel_toggle_debug_grid())
             continue;
-        if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o')) {
-            enum panel_entry entry = ch == 'i' ? PANEL_INVENTORY : ch == 'o' ? PANEL_OPTIONS : PANEL_TABS;
+        if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o' || ch == '?' || ch == '/')) {
+            enum panel_entry entry = PANEL_TABS;
+            switch (ch) {
+            case 'i': entry = PANEL_INVENTORY; break;
+            case 'o': entry = PANEL_OPTIONS; break;
+            case '?': entry = PANEL_CONTROLS; break;
+            case '/': entry = PANEL_HELP; break;
+            }
+
             ch = read_panel_command(entry, selected_item);
             if (!ch)
                 continue;
@@ -154,7 +165,7 @@ command()
 		    case CTRL('B'): case CTRL('H'): case CTRL('J'):
 		    case CTRL('K'): case CTRL('L'): case CTRL('N'):
 		    case CTRL('U'): case CTRL('Y'):
-		    case '.': case 'a': case 'b': case 'h': case 'j':
+		    case '.': case 'a': case 'A': case ';': case 'b': case 'h': case 'j':
 		    case 'k': case 'l': case 'm': case 'n': case 'q':
 		    case 'r': case 's': case 't': case 'u': case 'y':
 		    case 'z': case 'B': case 'C': case 'H': case 'I':
@@ -173,7 +184,7 @@ command()
 	     */
 	    if (count && !running)
 		count--;
-	    if (ch != 'a' && ch != ESCAPE && !(running || count || to_death))
+	    if (ch != ';' && ch != ESCAPE && !(running || count || to_death))
 	    {
 		l_last_comm = last_comm;
 		l_last_dir = last_dir;
@@ -270,7 +281,8 @@ over:
 			after = FALSE;
 		    else
 			missile(delta.y, delta.x, selected_item);
-		when 'a':
+		when 'a': case 'A': attack_facing();
+		when ';':
 		    if (last_comm == '\0')
 		    {
 			msg(lang_text(TXT_COMMAND_NONE));
@@ -306,9 +318,12 @@ over:
 		when 'c': call(selected_item); after = FALSE;
 		when '>': after = FALSE; d_level();
 		when '<': after = FALSE; u_level();
-		when '?': after = FALSE; help();
-		when '/': after = FALSE; identify();
-		when 's': search();
+		when '?': case '/':
+		    ch = read_panel_command(ch == '?' ? PANEL_CONTROLS : PANEL_HELP, &selected_item);
+		    if (ch)
+			goto over;
+		    after = FALSE;
+		when 's': search_nearby(TRUE);
 		when 'z':
 		    if (selected_item || get_dir())
 			do_zap(selected_item);
@@ -501,6 +516,17 @@ illcom(int ch)
 void
 search()
 {
+    search_nearby(FALSE);
+}
+
+static void search_nearby(bool report_traps)
+{
+    static const char *const direction_marks[3][3] = {
+        {"\xe2\x86\x96", "\xe2\x86\x91", "\xe2\x86\x97"},
+        {"\xe2\x86\x90", "", "\xe2\x86\x92"},
+        {"\xe2\x86\x99", "\xe2\x86\x93", "\xe2\x86\x98"}
+    };
+    bool reported = FALSE;
     register int y, x;
     register int flags;
     register int ey, ex;
@@ -537,12 +563,10 @@ foundone:
 			if (rnd(2 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_TRAP);
-			if (on(player, ISHALU))
-			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[rnd(NTRAPS)]));
-			else {
-			    msg(lang_text(TXT_FOUND_TRAP), lang_text(tr_name[flags & F_TMASK]));
-			    mark_terrain(y, x, F_SEEN);
-			}
+			if (!report_traps)
+			    msg(lang_text(TXT_FOUND_TRAP),
+				lang_text(tr_name[on(player, ISHALU) ? rnd(NTRAPS) : flags & F_TMASK]));
+			mark_terrain(y, x, F_SEEN);
 			goto foundone;
 			break;
 		    case ' ':
@@ -551,7 +575,15 @@ foundone:
 			set_terrain(y, x, TERRAIN_PASSAGE);
 			goto foundone;
 		}
+	    if (report_traps && terrain_at(y, x) == TERRAIN_TRAP) {
+		int trap = on(player, ISHALU) ? rnd(NTRAPS) : flags & F_TMASK;
+		msg("%s: %s", direction_marks[y - hero.y + 1][x - hero.x + 1],
+		    lang_text(tr_name[trap]));
+		reported = TRUE;
+	    }
 	}
+    if (report_traps && !reported && !found)
+        msg(lang_text(TXT_NO_NEARBY_TRAPS));
     if (found)
 	look(FALSE);
 }

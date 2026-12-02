@@ -5,6 +5,8 @@
 #include "lang/lang.h"
 #include "game/ui/glyph_bitmap.h"
 
+extern bool direction_open(int key);
+
 static SDL_Window *window;
 static SDL_Surface *frame;
 static bool debug_mode;
@@ -113,6 +115,21 @@ void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
         return;
     int stride = frame->pitch / sizeof(uint32_t);
     raster_glyph((uint32_t *)frame->pixels + y * stride + x, stride, glyph, width, invert);
+    if (replay_screen)
+        record_glyph(x, y, glyph, width);
+}
+
+void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, uint32_t color)
+{
+    if (x < 0 || y < 0 || x + width > frame->w || y + GLYPH_SIZE > frame->h)
+        return;
+    int stride = frame->pitch / sizeof(uint32_t);
+    uint32_t *pixels = (uint32_t *)frame->pixels + y * stride + x;
+    raster_glyph(pixels, stride, glyph, width, false);
+    for (int row = 0; row < GLYPH_SIZE; ++row)
+        for (int column = 0; column < width; ++column)
+            if (pixels[row * stride + column])
+                pixels[row * stride + column] = color;
     if (replay_screen)
         record_glyph(x, y, glyph, width);
 }
@@ -271,6 +288,39 @@ uint64_t pixel_ticks(void)
     return replay_directory ? 0 : SDL_GetTicks();
 }
 
+enum { ARROW_REPEAT_DELAY = 225, ARROW_REPEAT_INTERVAL = 90 };
+static bool movement_input;
+static const SDL_Keycode arrow_keys[] = {SDLK_LEFT, SDLK_DOWN, SDLK_UP, SDLK_RIGHT};
+static const char arrow_commands[] = "hjkl";
+static uint64_t arrow_order[4], arrow_serial, arrow_repeat_at;
+
+void pixel_movement_input(int enabled)
+{
+    movement_input = enabled != 0;
+}
+
+static int newest_arrow(void)
+{
+    int newest = -1;
+    for (int i = 0; i < 4; ++i)
+        if (arrow_order[i] && (newest < 0 || arrow_order[i] > arrow_order[newest]))
+            newest = i;
+    return newest;
+}
+
+static int held_direction(int newest)
+{
+    int command = arrow_commands[newest];
+    if (direction_open(command))
+        return command;
+    int alternative = -1;
+    for (int i = 0; i < 4; ++i)
+        if (i != newest && arrow_order[i] && direction_open(arrow_commands[i]) &&
+            (alternative < 0 || arrow_order[i] > arrow_order[alternative]))
+            alternative = i;
+    return alternative < 0 ? command : arrow_commands[alternative];
+}
+
 static int read_event(int timeout_ms, int *column, int *row)
 {
     bool ui = column && row;
@@ -287,10 +337,19 @@ static int read_event(int timeout_ms, int *column, int *row)
     uint64_t deadline = timeout_ms >= 0 ? SDL_GetTicks() + (uint64_t)timeout_ms : 0;
     SDL_Event event;
     for (;;) {
-        if (timeout_ms < 0) {
+        int newest = movement_input ? newest_arrow() : -1;
+        if (newest >= 0 && !SDL_PollEvent(&event)) {
+            uint64_t now = SDL_GetTicks();
+            if (now >= arrow_repeat_at) {
+                arrow_repeat_at = now + ARROW_REPEAT_INTERVAL;
+                return held_direction(newest);
+            }
+            if (!SDL_WaitEventTimeout(&event, (int)(arrow_repeat_at - now)))
+                continue;
+        } else if (newest < 0 && timeout_ms < 0) {
             if (!SDL_WaitEvent(&event))
                 display_error();
-        } else {
+        } else if (newest < 0) {
             uint64_t now = SDL_GetTicks();
             if (now >= deadline || !SDL_WaitEventTimeout(&event, (int)(deadline - now)))
                 return PIXEL_TIMEOUT;
@@ -319,15 +378,48 @@ static int read_event(int timeout_ms, int *column, int *row)
                 return UI_CLICK;
             }
         }
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            SDL_zeroa(arrow_order);
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+            for (int i = 0; i < 4; ++i) {
+                if (event.key.key != arrow_keys[i])
+                    continue;
+                int previous = newest_arrow();
+                if (event.type == SDL_EVENT_KEY_UP) {
+                    arrow_order[i] = 0;
+                    int remaining = newest_arrow();
+                    if (movement_input && previous == i && remaining >= 0) {
+                        arrow_repeat_at = SDL_GetTicks() + ARROW_REPEAT_INTERVAL;
+                        return held_direction(remaining);
+                    }
+                } else if (!event.key.repeat &&
+                           !(event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT))) {
+                    arrow_order[i] = ++arrow_serial;
+                    arrow_repeat_at = SDL_GetTicks() + ARROW_REPEAT_DELAY;
+                    if (movement_input)
+                        return held_direction(i);
+                }
+                break;
+            }
+        }
         if (event.type != SDL_EVENT_KEY_DOWN)
+            continue;
+        if (movement_input && event.key.repeat && newest_arrow() >= 0 &&
+            (event.key.key == SDLK_LEFT || event.key.key == SDLK_RIGHT ||
+             event.key.key == SDLK_UP || event.key.key == SDLK_DOWN))
             continue;
         SDL_Keymod mod = event.key.mod;
         int move = movement_key(event.key.key);
         if (ui && move && (event.key.key == SDLK_LEFT || event.key.key == SDLK_DOWN ||
                            event.key.key == SDLK_UP || event.key.key == SDLK_RIGHT))
             return UI_LEFT + (move == 'h' ? 0 : move == 'j' ? 1 : move == 'k' ? 2 : 3);
-        if (!ui && move)
-            return move != '.' && (mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT)) ? move & 31 : move;
+        if (!ui && move) {
+            if (move != '.' && (mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
+                return move & 31;
+            if (move != '.' && (mod & SDL_KMOD_SHIFT))
+                return move - 'a' + 'A';
+            return move;
+        }
         switch (event.key.key) {
         case SDLK_RETURN: case SDLK_KP_ENTER: return '\n';
         case SDLK_ESCAPE: return 27;

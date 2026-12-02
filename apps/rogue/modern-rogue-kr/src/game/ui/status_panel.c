@@ -6,7 +6,7 @@
 #include "platform/pixel_display.h"
 
 enum {
-    INVENTORY_TAB, JOURNAL_TAB, MESSAGES_TAB, HELP_TAB, OPTIONS_TAB, GAME_TAB, TAB_COUNT
+    INVENTORY_TAB, JOURNAL_TAB, MESSAGES_TAB, CONTROLS_TAB, HELP_TAB, OPTIONS_TAB, GAME_TAB, TAB_COUNT
 };
 enum { NEW_GAME_ACTION = 256, LOAD_GAME_ACTION, EXIT_GAME_ACTION };
 enum panel_focus {
@@ -21,7 +21,7 @@ enum {
 };
 
 static const RogueText tabs[TAB_COUNT] = {
-    TXT_TAB_INVENTORY, TXT_TAB_JOURNAL, TXT_TAB_MESSAGES, TXT_TAB_HELP, TXT_TAB_SETTINGS, TXT_TAB_GAME
+    TXT_TAB_INVENTORY, TXT_TAB_JOURNAL, TXT_TAB_MESSAGES, TXT_TAB_CONTROLS, TXT_TAB_HELP, TXT_TAB_SETTINGS, TXT_TAB_GAME
 };
 static const struct {
     RogueText label;
@@ -30,6 +30,11 @@ static const struct {
     {TXT_GAME_CONTINUE, 0}, {TXT_GAME_NEW, NEW_GAME_ACTION},
     {TXT_GAME_REFRESH, CTRL('R')}, {TXT_GAME_SAVE, 'S'},
     {TXT_FRONT_LOAD, LOAD_GAME_ACTION}, {TXT_GAME_TITLE, 'Q'}, {TXT_GAME_QUIT, EXIT_GAME_ACTION}
+};
+static const RogueText help_topics[] = {
+    TXT_HELP_GOAL, TXT_HELP_FIRST, TXT_HELP_FOOD_RULE, TXT_HELP_TERRAIN_SYMBOLS,
+    TXT_HELP_ACTOR_SYMBOLS, TXT_HELP_ITEM_SYMBOLS, TXT_HELP_EQUIPMENT_SYMBOLS,
+    TXT_HELP_STAIRS_SYMBOL, TXT_HELP_TRAP_SYMBOL
 };
 static const RogueText hunger_names[] = {TXT_HUNGER_NORMAL, TXT_HUNGER_HUNGRY, TXT_HUNGER_WEAK, TXT_HUNGER_FAINT};
 struct message_log {
@@ -331,6 +336,8 @@ static int tab_entry_count(int tab)
     case JOURNAL_TAB:
         return 1 + max(1, discovery_entry(-1, NULL, 0));
     case HELP_TAB:
+        return sizeof help_topics / sizeof *help_topics;
+    case CONTROLS_TAB:
         for (const struct localized_help *help = helpstr; help->h_desc; ++help)
             count += help->h_print != 0;
         return count;
@@ -375,12 +382,20 @@ static void draw_tab_entries(int start, int end)
         break;
     }
     case HELP_TAB:
+        for (index = start; index < end; ++index)
+            draw_content_entry(index, lang_text(help_topics[index]));
+        break;
+    case CONTROLS_TAB:
         for (const struct localized_help *help = helpstr; help->h_desc && index < end; ++help) {
             if (!help->h_print)
                 continue;
             if (index >= start) {
-                snprintf(text, sizeof text, "%-4s%s",
-                         help->h_ch ? unctrl(help->h_ch) : "", lang_text(help->h_desc));
+                const char *shortcut = help->h_ch ? unctrl(help->h_ch) : "";
+                if (help->h_ch && strchr("qerzwWTPRtcd", help->h_ch))
+                    snprintf(text, sizeof text, "%-4s%s (%s)", shortcut, lang_text(help->h_desc),
+                             lang_text(TXT_CONTROLS_INVENTORY));
+                else
+                    snprintf(text, sizeof text, "%-4s%s", shortcut, lang_text(help->h_desc));
                 draw_content_entry(index, text);
             }
             ++index;
@@ -555,7 +570,13 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
     int action = 0;
     focus = TAB_LIST_FOCUS;
     if (entry != PANEL_TABS) {
-        active_tab = entry == PANEL_INVENTORY ? INVENTORY_TAB : OPTIONS_TAB;
+        switch (entry) {
+        case PANEL_INVENTORY: active_tab = INVENTORY_TAB; break;
+        case PANEL_OPTIONS: active_tab = OPTIONS_TAB; break;
+        case PANEL_CONTROLS: active_tab = CONTROLS_TAB; break;
+        case PANEL_HELP: active_tab = HELP_TAB; break;
+        default: break;
+        }
         focus = CONTENT_FOCUS;
     }
     reset_selection_timer();

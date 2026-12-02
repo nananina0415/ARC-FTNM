@@ -30,6 +30,8 @@ CFLAGS= @CFLAGS@
 
 #LIBS=-lcurses
 LIBS =	@LIBS@
+ROGUE_COLOR ?= 1
+override CPPFLAGS += -DROGUE_COLOR=$(ROGUE_COLOR)
 SDL_LIBS ?= -lSDL3
 PYTHON ?= python3
 

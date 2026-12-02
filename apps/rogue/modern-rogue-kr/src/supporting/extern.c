@@ -367,6 +367,8 @@ const struct localized_help helpstr[] = {
     {'t',	TXT_HELP_THROW,			TRUE},
     {'m',	TXT_HELP_MOVE_WITHOUT_PICKUP,		TRUE},
     {'z',	TXT_HELP_ZAP,		TRUE},
+    {'?', TXT_CONTROLS_OPEN, TRUE},
+    {'/', TXT_HELP_OPEN, TRUE},
     {'^',	TXT_HELP_INSPECT_TRAP,			TRUE},
     {'s',	TXT_HELP_SEARCH,		TRUE},
     {'>',	TXT_HELP_DESCEND,			TRUE},
@@ -386,7 +388,8 @@ const struct localized_help helpstr[] = {
     {'R',	TXT_HELP_REMOVE_RING,				TRUE},
     {'d',	TXT_HELP_DROP,				TRUE},
     {'c',	TXT_HELP_NAME_ITEM,				TRUE},
-    {'a',	TXT_HELP_REPEAT,			TRUE},
+    {'a',	TXT_CONTROLS_ATTACK,			TRUE},
+    {';',	TXT_HELP_REPEAT,			TRUE},
     {')',	TXT_HELP_SHOW_WEAPON,			TRUE},
     {']',	TXT_HELP_SHOW_ARMOR,			TRUE},
     {'=',	TXT_HELP_SHOW_RINGS,			TRUE},
@@ -596,6 +599,7 @@ void reset_game_state(void)
     oldrp = NULL;
     reset_game_command();
     reset_game_direction();
+    reset_player_facing();
 }
 
 #undef GAME_TABLES
