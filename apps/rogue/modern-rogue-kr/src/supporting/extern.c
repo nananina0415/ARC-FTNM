@@ -397,7 +397,7 @@ const struct localized_help helpstr[] = {
     {CTRL('P'),	TXT_HELP_LAST_MESSAGE,			TRUE},
     {ESCAPE,	TXT_HELP_CANCEL,			TRUE},
     {'S',	TXT_HELP_SAVE,				TRUE},
-    {'Q',	TXT_GAME_QUIT,					TRUE},
+    {'Q',	TXT_GAME_TITLE,					TRUE},
     {'!',	TXT_HELP_SHELL,				TRUE},
     {'F',	TXT_HELP_FIGHT_TO_DEATH,		TRUE},
     {'v',	TXT_HELP_VERSION,			TRUE},
@@ -414,24 +414,58 @@ static struct {
 #undef TABLE_BYTES
 } game_defaults;
 
+uint64_t adventure_turns;
+
+void advance_game_turn(void)
+{
+    if (adventure_turns < UINT64_MAX)
+        ++adventure_turns;
+}
+
+void format_adventure_time(char *text, size_t size, uint64_t turns, bool journal)
+{
+    enum { MINUTES_PER_HOUR = 60, HOURS_PER_DAY = 24,
+           MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY };
+    snprintf(text, size, lang_text(journal ? TXT_JOURNAL_TIME : TXT_SCORE_ELAPSED),
+             (unsigned long long)(turns / MINUTES_PER_DAY + journal),
+             (unsigned)(turns / MINUTES_PER_HOUR % HOURS_PER_DAY),
+             (unsigned)(turns % MINUTES_PER_HOUR));
+}
+
 static void clear_item_guesses(struct obj_info *items, size_t count)
 {
     for (size_t i = 0; i < count; ++i)
         free(items[i].oi_guess);
 }
 
-void reset_game_state(void)
-{
-    static bool defaults_captured;
-    static int default_group;
-    if (!defaults_captured) {
-#define CAPTURE_TABLE(table) memcpy(game_defaults.table, table, sizeof table);
-        GAME_TABLES(CAPTURE_TABLE)
-#undef CAPTURE_TABLE
-        default_group = group;
-        defaults_captured = TRUE;
-    }
+#define RESTORE_FIELDS(X) \
+    X(after) X(again) X(noscore) X(seenstairs) X(amulet) X(door_stop) X(fight_flush) \
+    X(firstmove) X(has_hit) X(in_shell) X(inv_describe) X(jump) X(kamikaze) X(lower_msg) \
+    X(move_on) X(passgo) X(playing) X(q_comm) X(running) X(save_msg) X(see_floor) \
+    X(stat_msg) X(terse) X(to_death) X(tombstone) X(pack_used) X(dir_ch) X(file_name) \
+    X(huh) X(p_colors) X(prbuf) X(r_stones) X(runch) X(s_names) X(take) X(whoami) \
+    X(ws_made) X(ws_type) X(fruit) X(l_last_comm) X(l_last_dir) X(last_comm) X(last_dir) \
+    X(n_objs) X(ntraps) X(hungry_state) X(inpack) X(inv_type) X(level) X(max_level) X(mpos) \
+    X(no_food) X(count) X(food_left) X(lastscore) X(no_command) X(no_move) X(purse) X(quiet) \
+    X(vf_hit) X(dnum) X(seed) X(delta) X(oldpos) X(stairs) X(player) X(cur_armor) X(cur_ring) \
+    X(cur_weapon) X(l_last_pick) X(last_pick) X(lvl_obj) X(mlist) X(max_stats) X(rooms) \
+    X(oldrp) X(d_list) X(between) X(nh) X(group) X(adventure_turns) GAME_TABLES(X)
 
+#ifdef MASTER
+#define RESTORE_MASTER_FIELDS(X) X(wizard) X(total)
+#else
+#define RESTORE_MASTER_FIELDS(X)
+#endif
+
+struct restore_state {
+#define FIELD_BYTES(field) unsigned char field[sizeof field];
+    RESTORE_FIELDS(FIELD_BYTES)
+    RESTORE_MASTER_FIELDS(FIELD_BYTES)
+#undef FIELD_BYTES
+};
+
+static void free_adventure_resources(void)
+{
     reset_game_items();
     clear_terrain();
     for (size_t i = 0; i < sizeof s_names / sizeof *s_names; ++i)
@@ -445,6 +479,86 @@ void reset_game_state(void)
     CLEAR_GUESSES(weap_info);
     CLEAR_GUESSES(ws_info);
 #undef CLEAR_GUESSES
+}
+
+static void swap_adventure_storage(void)
+{
+    swap_game_item_storage();
+    swap_terrain_storage();
+}
+
+/* 복원이 끝날 때까지 진행 중인 모험의 참조와 메모리 소유권을 함께 보관한다. */
+struct restore_state *begin_game_restore(void)
+{
+    struct restore_state *state = malloc(sizeof *state);
+    if (!state)
+        return NULL;
+#define CAPTURE(field) memcpy(state->field, &field, sizeof field);
+    RESTORE_FIELDS(CAPTURE)
+    RESTORE_MASTER_FIELDS(CAPTURE)
+#undef CAPTURE
+
+    swap_adventure_storage();
+    player = (THING){0};
+    lvl_obj = mlist = NULL;
+    memset(s_names, 0, sizeof s_names);
+#ifdef MASTER
+    total = 0;
+#endif
+#define RESET_GUESSES(table) \
+    for (size_t i = 0; i < sizeof table / sizeof *table; ++i) \
+        table[i].oi_guess = NULL;
+    RESET_GUESSES(things)
+    RESET_GUESSES(arm_info)
+    RESET_GUESSES(pot_info)
+    RESET_GUESSES(ring_info)
+    RESET_GUESSES(scr_info)
+    RESET_GUESSES(weap_info)
+    RESET_GUESSES(ws_info)
+#undef RESET_GUESSES
+    return state;
+}
+
+static void exchange_restore_state(struct restore_state *state)
+{
+#define EXCHANGE(field) { \
+    unsigned char saved[sizeof field]; \
+    memcpy(saved, &field, sizeof field); \
+    memcpy(&field, state->field, sizeof field); \
+    memcpy(state->field, saved, sizeof field); \
+}
+    RESTORE_FIELDS(EXCHANGE)
+    RESTORE_MASTER_FIELDS(EXCHANGE)
+#undef EXCHANGE
+    swap_adventure_storage();
+}
+
+void finish_game_restore(struct restore_state *state, bool accepted)
+{
+    if (accepted)
+        exchange_restore_state(state);
+    free_adventure_resources();
+    exchange_restore_state(state);
+    free(state);
+}
+
+#undef RESTORE_FIELDS
+#undef RESTORE_MASTER_FIELDS
+
+void reset_game_state(void)
+{
+    static bool defaults_captured;
+    static int default_group;
+    if (!defaults_captured) {
+#define CAPTURE_TABLE(table) memcpy(game_defaults.table, table, sizeof table);
+        GAME_TABLES(CAPTURE_TABLE)
+#undef CAPTURE_TABLE
+        default_group = group;
+        defaults_captured = TRUE;
+    }
+
+    free_adventure_resources();
+    adventure_turns = 0;
 #define RESTORE_TABLE(table) memcpy(table, game_defaults.table, sizeof table);
     GAME_TABLES(RESTORE_TABLE)
 #undef RESTORE_TABLE

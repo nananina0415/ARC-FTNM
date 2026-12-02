@@ -111,7 +111,7 @@ quaff(THING *selected_item)
 	    msg(lang_text(TXT_POTION_STRENGTH_IMPROVED));
 	when P_MFIND:
 	    player.t_flags |= SEEMONST;
-	    fuse((void(*)())turn_see, TRUE, HUHDURATION, AFTER);
+	    fuse(expire_monster_detection, TRUE, HUHDURATION, AFTER);
 	    if (!turn_see(FALSE))
 		msg(lang_text(TXT_POTION_PASSING_FEELING),
 		    choose_str(lang_text(TXT_POTION_FEELING_ORDINARY), lang_text(TXT_POTION_FEELING_STRANGE)));
@@ -261,6 +261,11 @@ invis_on()
     for (mp = mlist; mp != NULL; mp = next(mp))
 	if (on(*mp, ISINVIS) && see_monst(mp) && !on(player, ISHALU))
 	    mvwaddch(game_screen, mp->t_pos.y, mp->t_pos.x, mp->t_disguise);
+}
+
+void expire_monster_detection(int turn_off)
+{
+    turn_see(turn_off != 0);
 }
 
 /*

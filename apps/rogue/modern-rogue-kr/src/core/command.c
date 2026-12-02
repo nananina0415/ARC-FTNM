@@ -24,8 +24,9 @@ static char read_turn_command(bool allow_panel, THING **selected_item)
         char ch = readchar();
         if (ch == 'g' && pixel_toggle_debug_grid())
             continue;
-        if (ch == '\t' && allow_panel) {
-            ch = read_panel_command(PANEL_TABS, selected_item);
+        if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o')) {
+            enum panel_entry entry = ch == 'i' ? PANEL_INVENTORY : ch == 'o' ? PANEL_OPTIONS : PANEL_TABS;
+            ch = read_panel_command(entry, selected_item);
             if (!ch)
                 continue;
         }
@@ -34,10 +35,19 @@ static char read_turn_command(bool allow_panel, THING **selected_item)
 }
 
 static char countch, direction;
+static bool player_action_pending;
+
+void finish_player_action(void)
+{
+    if (player_action_pending && after)
+        advance_game_turn();
+    player_action_pending = FALSE;
+}
 
 void reset_game_command(void)
 {
     countch = direction = '\0';
+    player_action_pending = FALSE;
 }
 
 /*
@@ -103,11 +113,12 @@ command()
 	    {
 		ch = read_turn_command(TRUE, &selected_item);
 		move_on = FALSE;
-		msg("");
 	    }
 	}
 	else
 	    ch = '.';
+	archive_game_messages();
+	player_action_pending = TRUE;
 	if (no_command)
 	{
 	    if (--no_command == 0)
@@ -454,6 +465,7 @@ over:
 	    pick_up(take);
 	if (!running)
 	    door_stop = FALSE;
+	finish_player_action();
 	if (!after)
 	    ntimes++;
     }

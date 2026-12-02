@@ -374,47 +374,69 @@ discovered()
 #define MAX4(a,b,c,d)	(a > b ? (a > c ? (a > d ? a : d) : (c > d ? c : d)) : (b > c ? (b > d ? b : d) : (c > d ? c : d)))
 
 
+static const struct discovery_group {
+    char type;
+    struct obj_info *items;
+    int count;
+} discovery_groups[] = {
+    {POTION, pot_info, MAXPOTIONS}, {SCROLL, scr_info, MAXSCROLLS},
+    {RING, ring_info, MAXRINGS}, {STICK, ws_info, MAXSTICKS}
+};
+
+static bool is_discovered(const struct obj_info *info)
+{
+    return info->oi_know || info->oi_guess != NULL;
+}
+
+static void format_discovery(char type, int id, char *text, size_t size)
+{
+    THING item = {0};
+    item.o_type = type;
+    item.o_count = 1;
+    item.o_which = id;
+    format_inventory_name(&item, text, size, FALSE);
+}
+
+int discovery_entry(int row, char *text, size_t size)
+{
+    int count = 0;
+    for (size_t group = 0; group < sizeof discovery_groups / sizeof *discovery_groups; ++group) {
+        const struct discovery_group *entries = &discovery_groups[group];
+        for (int i = 0; i < entries->count; ++i) {
+            if (!is_discovered(&entries->items[i]))
+                continue;
+            if (count++ == row && text) {
+                format_discovery(entries->type, i, text, size);
+                return count;
+            }
+        }
+    }
+    return count;
+}
+
 void
 print_disc(char type)
 {
-    struct obj_info *info = NULL;
-    int i, maxnum = 0, num_found;
-    static THING obj;
-    static int order[MAX4(MAXSCROLLS, MAXPOTIONS, MAXRINGS, MAXSTICKS)];
+    const struct discovery_group *entries = NULL;
+    for (size_t group = 0; group < sizeof discovery_groups / sizeof *discovery_groups; ++group)
+        if (discovery_groups[group].type == type)
+            entries = &discovery_groups[group];
+    if (!entries)
+        return;
 
-    switch (type)
-    {
-	case SCROLL:
-	    maxnum = MAXSCROLLS;
-	    info = scr_info;
-	    break;
-	case POTION:
-	    maxnum = MAXPOTIONS;
-	    info = pot_info;
-	    break;
-	case RING:
-	    maxnum = MAXRINGS;
-	    info = ring_info;
-	    break;
-	case STICK:
-	    maxnum = MAXSTICKS;
-	    info = ws_info;
-	    break;
+    int order[MAX4(MAXSCROLLS, MAXPOTIONS, MAXRINGS, MAXSTICKS)];
+    set_order(order, entries->count);
+    int found = 0;
+    for (int i = 0; i < entries->count; ++i) {
+        int id = order[i];
+        if (is_discovered(&entries->items[id])) {
+            format_discovery(type, id, prbuf, MAXSTR);
+            add_line("%s", prbuf);
+            ++found;
+        }
     }
-    set_order(order, maxnum);
-    obj.o_count = 1;
-    obj.o_flags = 0;
-    num_found = 0;
-    for (i = 0; i < maxnum; i++)
-	if (info[order[i]].oi_know || info[order[i]].oi_guess)
-	{
-	    obj.o_type = type;
-	    obj.o_which = order[i];
-	    add_line("%s", inv_name(&obj, FALSE));
-	    num_found++;
-	}
-    if (num_found == 0)
-	add_line(nothing(type), NULL);
+    if (!found)
+        add_line(nothing(type), NULL);
 }
 
 /*

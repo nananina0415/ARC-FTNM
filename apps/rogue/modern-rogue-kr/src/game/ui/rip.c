@@ -58,6 +58,14 @@ const char *score_death_cause(const SCORE *entry, bool article)
     return NULL;
 }
 
+void format_score_time(const SCORE *entry, char *text, size_t size)
+{
+    if (entry->sc_has_turns)
+        format_adventure_time(text, size, entry->sc_turns, FALSE);
+    else
+        snprintf(text, size, "%s", lang_text(TXT_SCORE_TIME_UNKNOWN));
+}
+
 static int insert_score(SCORE *scores, int amount, int flags, char monster)
 {
     unsigned int uid = md_getuid();
@@ -80,7 +88,8 @@ static int insert_score(SCORE *scores, int amount, int flags, char monster)
     *entry = (SCORE){
         .sc_uid = uid, .sc_score = amount, .sc_flags = (unsigned int)flags,
         .sc_monster = (unsigned char)monster, .sc_level = flags == 2 ? max_level : level,
-        .sc_time = (unsigned int)time(NULL)
+        .sc_time = (unsigned int)time(NULL),
+        .sc_turns = adventure_turns, .sc_has_turns = TRUE
     };
     snprintf(entry->sc_name, sizeof entry->sc_name, "%s", whoami);
     return rank;
@@ -93,6 +102,9 @@ static void print_score_entry(const SCORE *entry, int rank)
     const char *cause = score_death_cause(entry, TRUE);
     if (cause)
         printf(lang_text(TXT_SCORE_STDOUT_CAUSE), cause);
+    char elapsed[MAXSTR];
+    format_score_time(entry, elapsed, sizeof elapsed);
+    printf("  %s", elapsed);
 }
 
 #ifdef MASTER
@@ -199,6 +211,7 @@ void score(int amount, int flags, char monster)
 void
 death(char monst)
 {
+    finish_player_action();
     signal(SIGINT, leave);
     purse -= purse / 10;
     set_dungeon_visible(FALSE);

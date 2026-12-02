@@ -103,34 +103,50 @@ static void draw_scores(const SCORE *scores, int right, int first, int marked, b
         text_at(SCORES_FIRST, left + 2, right, lang_text(TXT_FRONT_NO_SCORES), FALSE);
         return;
     }
+    enum { SCORE_NUMBER_COLUMNS = 21, MIN_NAME_COLUMNS = 8, MIN_ENDING_COLUMNS = 12 };
     int header_row = BOX_TOP + 3;
-    int name_column = left + 24, name_end = right - 1;
+    int name_column = left + SCORE_NUMBER_COLUMNS;
     bool detailed = right == BOX_RIGHT;
-    int ending_column = right - 1;
-    if (detailed) {
-        const char *label = lang_text(TXT_FRONT_SCORE_ENDING);
-        int ending_width = max((int)text_width(label), name_end - name_column - SCORE_NAME_COLUMNS - 1);
-        char line[MAXSTR];
-        for (int i = 0; i < count; ++i) {
-            int width = (int)text_width(score_ending_text(&scores[i], line, sizeof line));
+    int time_width = text_width(lang_text(TXT_FRONT_SCORE_ELAPSED));
+    int ending_width = MIN_ENDING_COLUMNS;
+    char line[MAXSTR];
+    for (int i = 0; i < count; ++i) {
+        format_score_time(&scores[i], line, sizeof line);
+        int width = text_width(line);
+        time_width = max(time_width, width);
+        if (detailed) {
+            width = text_width(score_ending_text(&scores[i], line, sizeof line));
             ending_width = max(ending_width, width);
         }
-        ending_column = max(name_column + 1, right - 1 - ending_width);
-        name_end = ending_column - 1;
-        text_at(header_row, ending_column, right - 1, label, FALSE);
     }
-    text_at(header_row, left + 2, detailed ? name_end : right, lang_text(TXT_FRONT_SCORE_COLUMNS), FALSE);
+    int content_end = right - 1;
+    int time_limit = content_end - name_column - MIN_NAME_COLUMNS - (detailed ? MIN_ENDING_COLUMNS : 0);
+    if (time_width > time_limit)
+        time_width = time_limit;
+    int time_column = content_end - time_width;
+    int ending_column = time_column;
+    if (detailed) {
+        ending_column = max(name_column + MIN_NAME_COLUMNS, time_column - ending_width - 1);
+        text_at(header_row, ending_column, time_column - 1, lang_text(TXT_FRONT_SCORE_ENDING), FALSE);
+    }
+    int name_end = ending_column - 1;
+    text_at(header_row, left + 2, name_column, lang_text(TXT_FRONT_SCORE_NUMBERS), FALSE);
+    text_at(header_row, name_column, name_end, lang_text(TXT_FRONT_SCORE_NAME), FALSE);
+    text_at(header_row, time_column, content_end, lang_text(TXT_FRONT_SCORE_ELAPSED), FALSE);
+
     for (int i = first; i < count && i < first + SCORES_PAGE; ++i) {
         const SCORE *entry = &scores[i];
         int row = SCORES_FIRST + i - first;
-        char line[MAXSTR];
         bool highlight = i == marked;
-        snprintf(line, sizeof line, "%2d  %10d  %4d  ", i + 1, entry->sc_score, entry->sc_level);
-        text_at(row, left + 2, left + 26, line, FALSE);
+        snprintf(line, sizeof line, "%2d %10d %3d ", i + 1, entry->sc_score, entry->sc_level);
+        text_at(row, left + 2, name_column, line, FALSE);
         text_at(row, name_column, name_end, entry->sc_name, highlight);
         if (detailed)
-            text_at(row, ending_column, right - 1, score_ending_text(entry, line, sizeof line), highlight);
+            text_at(row, ending_column, time_column - 1, score_ending_text(entry, line, sizeof line), highlight);
+        format_score_time(entry, line, sizeof line);
+        text_at(row, time_column, content_end, line, highlight);
     }
+
 }
 
 static void move_score_page(int *first, const SCORE *scores, int delta)
@@ -159,7 +175,7 @@ static unsigned int utf8_bytes(int glyph)
     return glyph == 0 ? 0 : glyph < 0x80 ? 1 : glyph < 0x800 ? 2 : 3;
 }
 
-static int choose_save_slot(bool saving, int preferred, struct save_slot_info *chosen)
+static int choose_save_slot(bool saving, int preferred, struct save_slot_info *chosen, RogueText hint)
 {
     struct save_slot_info slots[SAVE_SLOT_COUNT + 1];
     for (int slot = 0; slot < SAVE_SLOT_COUNT; ++slot)
@@ -206,8 +222,7 @@ static int choose_save_slot(bool saving, int preferred, struct save_slot_info *c
         }
         if (!saving && slots[selected].readable)
             text_at(BOX_BOTTOM - 1, SLOT_NUMBER_COL, BOX_RIGHT, lang_text(TXT_SLOT_LOAD_NOTE), FALSE);
-        text_at(HINT_ROW, BOX_LEFT, NUMCOLS,
-                lang_text(saving ? TXT_SLOT_SAVE_KEYS : TXT_FRONT_LOAD_KEYS), FALSE);
+        text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
         pixel_present();
         int column, row;
         int key = read_ui(&column, &row);
@@ -228,6 +243,12 @@ static int choose_save_slot(bool saving, int preferred, struct save_slot_info *c
             return selected;
         }
     }
+}
+
+int front_load_slot(bool in_game)
+{
+    return choose_save_slot(FALSE, SAVE_SLOT_NONE, NULL,
+                            in_game ? TXT_GAME_LOAD_KEYS : TXT_FRONT_LOAD_KEYS);
 }
 
 int front_menu(int *load_slot, const char *error)
@@ -283,7 +304,7 @@ int front_menu(int *load_slot, const char *error)
                 front_scoreboard(scores, -1);
             } else {
                 if (selected == FRONT_LOAD) {
-                    *load_slot = choose_save_slot(FALSE, SAVE_SLOT_NONE, NULL);
+                    *load_slot = front_load_slot(FALSE);
                     if (*load_slot == SAVE_SLOT_NONE)
                         continue;
                 }
@@ -635,7 +656,7 @@ bool front_save_slot(int *slot, char name[SAVE_SLOT_NAME_BYTES], bool *replace)
                                  .columns = SAVE_SLOT_NAME_COLUMNS};
     for (;;) {
         struct save_slot_info info;
-        *slot = choose_save_slot(TRUE, *slot, &info);
+        *slot = choose_save_slot(TRUE, *slot, &info, TXT_SLOT_SAVE_KEYS);
         if (*slot == SAVE_SLOT_NONE)
             return FALSE;
         if (info.readable)

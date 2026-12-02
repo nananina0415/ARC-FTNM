@@ -69,6 +69,8 @@
 static int read_error   = FALSE;
 static int write_error  = FALSE;
 static int format_error = FALSE;
+static const char turn_marker[] = "TURN";
+enum { TURN_BYTES = 8 };
 static int endian = 0x01020304;
 #define  big_endian ( *((char *)&endian) == 0x01 )
 
@@ -757,8 +759,12 @@ rs_read_window(FILE *inf, WINDOW *win)
 
     rs_read_marker(inf, RSID_WINDOW);
 
-    rs_read_int(inf, &maxlines);
-    rs_read_int(inf, &maxcols);
+    if (rs_read_int(inf, &maxlines) || rs_read_int(inf, &maxcols))
+        return READSTAT;
+    if (maxlines <= 0 || maxlines > MAXLINES || maxcols <= 0 || maxcols > MAXCOLS) {
+        format_error = TRUE;
+        return READSTAT;
+    }
 
     for(row = 0; row < maxlines; row++)
         for(col = 0; col < maxcols; col++)
@@ -1024,109 +1030,62 @@ rs_read_sticks(FILE *inf)
     return(READSTAT);
 }
 
-int
-rs_write_daemons(FILE *savef, struct delayed_action *d_list, int count)
-{
-    int i = 0;
-    int func = 0;
+static void (*const saved_daemons[])(int) = {
+    NULL, rollwand, doctor, stomach, runners, swander, nohaste, unconfuse, unsee, sight,
+    come_down, land, visuals, expire_monster_detection
+};
 
+int
+rs_write_daemons(FILE *savef, struct delayed_action *actions, int count)
+{
     if (write_error)
-        return(WRITESTAT);
+        return WRITESTAT;
 
     rs_write_marker(savef, RSID_DAEMONS);
     rs_write_int(savef, count);
-
-    for(i = 0; i < count; i++)
-    {
-        if (d_list[i].d_func == rollwand)
-            func = 1;
-        else if (d_list[i].d_func == doctor)
-            func = 2;
-        else if (d_list[i].d_func == stomach)
-            func = 3;
-        else if (d_list[i].d_func == runners)
-            func = 4;
-        else if (d_list[i].d_func == swander)
-            func = 5;
-        else if (d_list[i].d_func == nohaste)
-            func = 6;
-        else if (d_list[i].d_func == unconfuse)
-            func = 7;
-        else if (d_list[i].d_func == unsee)
-            func = 8;
-        else if (d_list[i].d_func == sight)
-            func = 9;
-        else if (d_list[i].d_func == NULL)
-            func = 0;
-        else
-            func = -1;
-
-        rs_write_int(savef, d_list[i].d_type);
-        rs_write_int(savef, func);
-        rs_write_int(savef, d_list[i].d_arg);
-        rs_write_int(savef, d_list[i].d_time);
+    for (int i = 0; i < count; ++i) {
+        const struct delayed_action *action = &actions[i];
+        int function = -1;
+        for (size_t j = 0; j < sizeof saved_daemons / sizeof *saved_daemons; ++j)
+            if (saved_daemons[j] == action->d_func) {
+                function = (int)j;
+                break;
+            }
+        rs_write_int(savef, action->d_type);
+        rs_write_int(savef, function);
+        rs_write_int(savef, action->d_arg);
+        rs_write_int(savef, action->d_time);
     }
-
-    return(WRITESTAT);
+    return WRITESTAT;
 }
 
 int
-rs_read_daemons(FILE *inf, struct delayed_action *d_list, int count)
+rs_read_daemons(FILE *inf, struct delayed_action *actions, int count)
 {
-    int i = 0;
-    int func = 0;
-    int value = 0;
-
-    if (read_error || format_error)
-        return(READSTAT);
-
+    int stored_count;
     rs_read_marker(inf, RSID_DAEMONS);
-    rs_read_int(inf, &value);
-
-    if (value > count)
+    if (rs_read_int(inf, &stored_count))
+        return READSTAT;
+    if (stored_count != count) {
         format_error = TRUE;
+        return READSTAT;
+    }
 
-    for(i=0; i < count; i++)
-    {
-        func = 0;
-        rs_read_int(inf, &d_list[i].d_type);
-        rs_read_int(inf, &func);
-        rs_read_int(inf, &d_list[i].d_arg);
-        rs_read_int(inf, &d_list[i].d_time);
-
-        switch(func)
-        {
-            case 1: d_list[i].d_func = rollwand;
-                    break;
-            case 2: d_list[i].d_func = doctor;
-                    break;
-            case 3: d_list[i].d_func = stomach;
-                    break;
-            case 4: d_list[i].d_func = runners;
-                    break;
-            case 5: d_list[i].d_func = swander;
-                    break;
-            case 6: d_list[i].d_func = nohaste;
-                    break;
-            case 7: d_list[i].d_func = unconfuse;
-                    break;
-            case 8: d_list[i].d_func = unsee;
-                    break;
-            case 9: d_list[i].d_func = sight;
-                    break;
-            default:d_list[i].d_func = NULL;
-                    break;
+    for (int i = 0; i < count && !READSTAT; ++i) {
+        int function = 0;
+        struct delayed_action action = {0};
+        rs_read_int(inf, &action.d_type);
+        rs_read_int(inf, &function);
+        rs_read_int(inf, &action.d_arg);
+        rs_read_int(inf, &action.d_time);
+        if (function > 0 && (size_t)function < sizeof saved_daemons / sizeof *saved_daemons) {
+            action.d_func = saved_daemons[function];
+            actions[i] = action;
+        } else {
+            actions[i] = (struct delayed_action){0};
         }
     }
-
-    if (d_list[i].d_func == NULL)
-    {
-        d_list[i].d_type = 0;
-        d_list[i].d_arg = 0;
-        d_list[i].d_time = 0;
-    }
-
-    return(READSTAT);
+    return READSTAT;
 }
 
 int
@@ -1296,9 +1255,12 @@ rs_read_room_reference(FILE *inf, struct room **rp)
     if (read_error || format_error)
         return(READSTAT);
 
-    rs_read_int(inf, &i);
-
-    *rp = &rooms[i];
+    if (rs_read_int(inf, &i) != 0)
+        return READSTAT;
+    if (i < -1 || i >= MAXROOMS)
+        format_error = TRUE;
+    else
+        *rp = i == -1 ? NULL : &rooms[i];
 
     return(READSTAT);
 }
@@ -1365,6 +1327,21 @@ rs_write_object(FILE *savef, THING *o)
     return(WRITESTAT);
 }
 
+static bool valid_item_kind(item_kind type, int kind)
+{
+    switch (type) {
+    case POTION: return kind >= 0 && kind < MAXPOTIONS;
+    case SCROLL: return kind >= 0 && kind < MAXSCROLLS;
+    case RING: return kind >= 0 && kind < MAXRINGS;
+    case STICK: return kind >= 0 && kind < MAXSTICKS;
+    case ARMOR: return kind >= 0 && kind < MAXARMORS;
+    case WEAPON: return kind >= 0 && kind <= MAXWEAPONS;
+    case FOOD: return kind == 0 || kind == 1;
+    case GOLD: case AMULET: return TRUE;
+    default: return FALSE;
+    }
+}
+
 int
 rs_read_object(FILE *inf, THING *o)
 {
@@ -1382,6 +1359,8 @@ rs_read_object(FILE *inf, THING *o)
     rs_read_chars(inf, o->_o._o_hurldmg, sizeof(o->_o._o_hurldmg));
     rs_read_int(inf, &o->_o._o_count);
     rs_read_int(inf, &o->_o._o_which);
+    if (!READSTAT && !valid_item_kind(o->o_type, o->o_which))
+        format_error = TRUE;
     rs_read_int(inf, &o->_o._o_hplus);
     rs_read_int(inf, &o->_o._o_dplus);
     rs_read_int(inf, &o->_o._o_arm);
@@ -1428,9 +1407,11 @@ rs_read_object_list(FILE *inf, THING **list)
 
     for (i = 0; i < cnt && !READSTAT; i++)
     {
-        l = new_item();
-
-        memset(l,0,sizeof(THING));
+        l = try_new_item();
+        if (!l) {
+            read_error = TRUE;
+            break;
+        }
 
         l->l_prev = previous;
 
@@ -1690,7 +1671,10 @@ rs_read_thing(FILE *inf, THING *t)
     }
     else if (listid == 3) /* gold */
     {
-        t->_t._t_dest = &rooms[index].r_gold;
+        if (index < 0 || index >= MAXROOMS)
+            format_error = TRUE;
+        else
+            t->_t._t_dest = &rooms[index].r_gold;
     }
     else
         t->_t._t_dest = NULL;
@@ -1763,7 +1747,11 @@ rs_read_thing_list(FILE *inf, THING **list)
 
     for (i = 0; i < cnt && !READSTAT; i++)
     {
-        l = new_item();
+        l = try_new_item();
+        if (!l) {
+            read_error = TRUE;
+            break;
+        }
 
         l->l_prev = previous;
 
@@ -1893,18 +1881,24 @@ rs_read_places(FILE *inf, int count)
         return(READSTAT);
 
     clear_terrain();
-    for(i = 0; i < count; i++)
+    for(i = 0; i < count && !READSTAT; i++)
     {
         char symbol = TERRAIN_ROCK;
         rs_read_char(inf, &symbol);
         char flags = F_REAL;
         rs_read_char(inf, &flags);
-        set_terrain_flags(i % MAXLINES, i / MAXLINES, flags);
         /* 구형 저장 파일은 바닥 아이템과 지형을 한 바이트에 기록한다. */
         const THING *item = find_obj(i % MAXLINES, i / MAXLINES);
         if (item && item->o_type == (unsigned char)symbol)
             symbol = flags & F_PASS ? PASSAGE : FLOOR;
-        set_terrain(i % MAXLINES, i / MAXLINES, (terrain_kind)symbol);
+        if ((flags & F_PASS) && (flags & F_PNUM) >= MAXPASS) {
+            format_error = TRUE;
+            break;
+        }
+        if (!restore_terrain_cell(i % MAXLINES, i / MAXLINES, (terrain_kind)symbol, flags)) {
+            read_error = TRUE;
+            break;
+        }
         THING *saved_monster = NULL;
         rs_read_thing_reference(inf, mlist, &saved_monster);
     }
@@ -2027,7 +2021,7 @@ rs_save_file(FILE *savef)
     rs_write_obj_info(savef, ws_info, MAXSTICKS);
 
 
-    rs_write_daemons(savef, &d_list[0], 20);            /* 5.4-daemon.c */
+    rs_write_daemons(savef, d_list, MAXDAEMONS);            /* 5.4-daemon.c */
 #ifdef MASTER
     rs_write_int(savef,total);                          /* 5.4-list.c   */
 #else
@@ -2039,7 +2033,27 @@ rs_save_file(FILE *savef)
 
     rs_write_window(savef,game_screen);
 
+    rs_write(savef, turn_marker, sizeof turn_marker - 1);
+    char turns[TURN_BYTES];
+    for (size_t i = 0; i < sizeof turns; ++i)
+        turns[i] = (char)(adventure_turns >> (8 * i));
+    rs_write(savef, turns, sizeof turns);
     return(WRITESTAT);
+}
+
+static struct room *restored_room(const coord *position)
+{
+    int flags = terrain_flags(position->y, position->x);
+    if (flags & F_PASS)
+        return &passages[flags & F_PNUM];
+    for (int i = 0; i < MAXROOMS; ++i) {
+        const struct room *room = &rooms[i];
+        if (position->x >= room->r_pos.x && position->y >= room->r_pos.y &&
+            position->x <= (int64_t)room->r_pos.x + room->r_max.x &&
+            position->y <= (int64_t)room->r_pos.y + room->r_max.y)
+            return &rooms[i];
+    }
+    return NULL;
 }
 
 int
@@ -2161,6 +2175,20 @@ rs_restore_file(FILE *inf)
     rs_read_rooms(inf, rooms, MAXROOMS);
     rs_read_room_reference(inf, &oldrp);
     rs_read_rooms(inf, passages, MAXPASS);
+    if (!READSTAT) {
+        if (!player.t_room)
+            player.t_room = restored_room(&hero);
+        if (!oldrp)
+            oldrp = restored_room(&oldpos);
+        for (THING *monster = mlist; monster; monster = next(monster)) {
+            if (!monster->t_room)
+                monster->t_room = restored_room(&monster->t_pos);
+            if (!monster->t_room)
+                format_error = TRUE;
+        }
+        if (!player.t_room)
+            format_error = TRUE;
+    }
 
     rs_read_monsters(inf,monsters,26);
     rs_read_obj_info(inf, things,   NUMTHINGS);
@@ -2171,7 +2199,7 @@ rs_restore_file(FILE *inf)
     rs_read_obj_info(inf, weap_info, MAXWEAPONS+1);
     rs_read_obj_info(inf, ws_info, MAXSTICKS);
 
-    rs_read_daemons(inf, d_list, 20);                   /* 5.4-daemon.c     */
+    rs_read_daemons(inf, d_list, MAXDAEMONS);                   /* 5.4-daemon.c     */
     rs_read_int(inf,&dummyint);  /* total */            /* 5.4-list.c    */
     rs_read_int(inf,&between);                          /* 5.4-daemons.c    */
     rs_read_coord(inf, &nh);                            /* 5.4-move.c       */
@@ -2179,5 +2207,18 @@ rs_restore_file(FILE *inf)
 
     rs_read_window(inf,game_screen);
 
+    adventure_turns = 0;
+    if (!READSTAT) {
+        char marker[sizeof turn_marker - 1];
+        size_t bytes = encread(marker, sizeof marker, inf);
+        if (bytes == sizeof marker && memcmp(marker, turn_marker, sizeof marker) == 0) {
+            char turns[TURN_BYTES];
+            if (rs_read(inf, turns, sizeof turns) == 0)
+                for (size_t i = 0; i < sizeof turns; ++i)
+                    adventure_turns |= (uint64_t)(unsigned char)turns[i] << (8 * i);
+        } else if (bytes || ferror(inf)) {
+            format_error = TRUE;
+        }
+    }
     return(READSTAT);
 }

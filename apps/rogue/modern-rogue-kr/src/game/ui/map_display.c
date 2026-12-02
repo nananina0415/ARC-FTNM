@@ -176,6 +176,12 @@ void dismiss_game_prompt(void)
     wclrtoeol(game_screen);
 }
 
+void archive_game_messages(void)
+{
+    archive_panel_messages(game_message);
+    dismiss_game_prompt();
+}
+
 int set_game_message(const char *text)
 {
     if (!*text) {

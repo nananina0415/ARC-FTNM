@@ -73,6 +73,7 @@ take_off(THING *selected_item)
 void
 waste_time()
 {
+    advance_game_turn();
     do_daemons(BEFORE);
     do_fuses(BEFORE);
     do_daemons(AFTER);

@@ -22,6 +22,7 @@
 #include "core/save_slot.h"
 #include "core/score.h"
 #include "game/ui/front_screen.h"
+#include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
 enum { SAVE_HEADER_BYTES = 80 };
@@ -169,7 +170,9 @@ void save_game(void)
         msg(lang_text(TXT_SLOT_SAVE_ERROR));
         return;
     }
-    finish_game();
+    active_slot = slot;
+    snprintf(active_slot_name, sizeof active_slot_name, "%s", name);
+    msg(lang_text(TXT_SLOT_SAVED), name);
 }
 
 void auto_save(int sig)
@@ -211,8 +214,10 @@ static bool restore_file(char *path, int slot)
     }
 
     const char *error = NULL;
+    struct restore_state *previous_state = NULL;
+    WINDOW *previous_screen = game_screen;
     struct stat details;
-    if (fstat(fileno(input), &details) != 0 ||
+    if (fstat(fileno(input), &details) != 0 || !S_ISREG(details.st_mode) ||
         (
 #ifdef MASTER
             !wizard &&
@@ -230,11 +235,24 @@ static bool restore_file(char *path, int slot)
 
     char legacy_path[MAXSTR];
     snprintf(legacy_path, sizeof legacy_path, "%s", file_name);
-    md_tstphold();
-    init_game_screen();
-    setup();
+    if (previous_screen) {
+        WINDOW *loaded_screen = newpad(NUMLINES, NUMCOLS);
+        previous_state = loaded_screen ? begin_game_restore() : NULL;
+        if (!previous_state) {
+            if (loaded_screen)
+                delwin(loaded_screen);
+            error = lang_text(TXT_DUNGEON_ALLOCATION_ERROR);
+            goto failed;
+        }
+        game_screen = loaded_screen;
+    } else {
+        init_game_screen();
+        setup();
+    }
 
-    if (rs_restore_file(input) != 0 || pstats.s_hpt <= 0) {
+    if (rs_restore_file(input) != 0 || !playing || pstats.s_hpt <= 0 ||
+        hero.y < 1 || hero.y >= STATLINE || hero.x < 0 || hero.x >= NUMCOLS ||
+        hungry_state < 0 || hungry_state > 3 || inv_type < INV_OVER || inv_type > INV_CLEAR) {
         error = lang_text(TXT_RESTORE_BAD_DUNGEON);
         goto failed;
     }
@@ -257,13 +275,21 @@ static bool restore_file(char *path, int slot)
     if (lock)
         fclose(lock);
     if (!consumed) {
-        fputs(lang_text(TXT_RESTORE_DELETE), stderr);
-        fputc('\n', stderr);
-        return FALSE;
+        error = lang_text(TXT_RESTORE_DELETE);
+        goto report_failure;
     }
-
-    mpos = 0;
-    md_tstpresume();
+    if (previous_state) {
+        finish_game_restore(previous_state, TRUE);
+        delwin(previous_screen);
+        reset_game_messages();
+        reset_status_panel();
+        clear_game_text();
+    }
+    reset_game_command();
+    reset_game_direction();
+    last_dir = l_last_dir = '\0';
+    running = again = to_death = FALSE;
+    count = max_hit = mpos = 0;
     snprintf(file_name, MAXSTR, "%s", from_slot ? legacy_path : path);
     active_slot = slot;
     if (from_slot)
@@ -279,6 +305,12 @@ failed:
     fclose(input);
     if (lock)
         fclose(lock);
+report_failure:
+    if (previous_state) {
+        finish_game_restore(previous_state, FALSE);
+        delwin(game_screen);
+        game_screen = previous_screen;
+    }
     fputs(error, stderr);
     fputc('\n', stderr);
     return FALSE;
@@ -391,12 +423,20 @@ rd_score(SCORE *top_ten)
             break;
         top_ten[i].sc_name[MAXSTR - 1] = '\0';
         scoreline[SCORE_LINE_BYTES] = '\0';
-        if (sscanf(scoreline, " %u %d %u %hu %d %x \n",
-            &top_ten[i].sc_uid, &top_ten[i].sc_score,
-            &top_ten[i].sc_flags, &top_ten[i].sc_monster,
-            &top_ten[i].sc_level, &top_ten[i].sc_time) != 6 ||
-            top_ten[i].sc_score < 0 || top_ten[i].sc_flags > 3)
-            top_ten[i].sc_score = 0;
+        int extra = 0;
+        SCORE *entry = &top_ten[i];
+        if (sscanf(scoreline, " %u %d %u %hu %d %x%n",
+                   &entry->sc_uid, &entry->sc_score, &entry->sc_flags, &entry->sc_monster,
+                   &entry->sc_level, &entry->sc_time, &extra) != 6 ||
+            entry->sc_score < 0 || entry->sc_flags > 3) {
+            entry->sc_score = 0;
+            continue;
+        }
+        unsigned long long turns;
+        if (sscanf(scoreline + extra, " turns=%llu", &turns) == 1) {
+            entry->sc_turns = (uint64_t)turns;
+            entry->sc_has_turns = TRUE;
+        }
     }
 
 	rewind(scoreboard); 
@@ -418,13 +458,16 @@ wr_score(SCORE *top_ten)
 
     for(i = 0; i < numscores; i++)
     {
-          memset(scoreline,0,100);
-          encwrite(top_ten[i].sc_name, MAXSTR, scoreboard);
-          sprintf(scoreline, " %u %d %u %hu %d %x \n",
-              top_ten[i].sc_uid, top_ten[i].sc_score,
-              top_ten[i].sc_flags, top_ten[i].sc_monster,
-              top_ten[i].sc_level, top_ten[i].sc_time);
-          encwrite(scoreline,100,scoreboard);
+        const SCORE *entry = &top_ten[i];
+        memset(scoreline, 0, sizeof scoreline);
+        encwrite(entry->sc_name, MAXSTR, scoreboard);
+        int used = snprintf(scoreline, sizeof scoreline, " %u %d %u %hu %d %x",
+                            entry->sc_uid, entry->sc_score, entry->sc_flags, entry->sc_monster,
+                            entry->sc_level, entry->sc_time);
+        if (entry->sc_has_turns && used >= 0 && used < SCORE_LINE_BYTES)
+            snprintf(scoreline + used, sizeof scoreline - used, " turns=%llu",
+                     (unsigned long long)entry->sc_turns);
+        encwrite(scoreline, SCORE_LINE_BYTES, scoreboard);
     }
 
 	rewind(scoreboard); 

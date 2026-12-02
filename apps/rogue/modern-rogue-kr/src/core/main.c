@@ -22,7 +22,7 @@
 #define ROGUE_DEFAULT_PLAYER_NAME "Rogue"
 #endif
 
-enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED };
+enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_RESUME, GAME_EXIT };
 static jmp_buf game_return;
 static bool game_active;
 #ifdef MASTER
@@ -115,6 +115,14 @@ static enum game_result run_game(int load_slot, const char *load_file, bool demo
     case GAME_RESTART:
         result = GAME_RESTART;
         break;
+    case GAME_RESUME:
+        while (playing)
+            command();
+        result = GAME_FINISHED;
+        break;
+    case GAME_EXIT:
+        result = GAME_EXIT;
+        break;
     case GAME_FINISHED:
         result = GAME_FINISHED;
         break;
@@ -200,6 +208,8 @@ int main(int argc, char **argv)
     }
     if (result == GAME_LOAD_FAILED)
         return 1;
+    if (result == GAME_EXIT)
+        return 0;
 
     const char *error = NULL;
     for (;;) {
@@ -207,6 +217,8 @@ int main(int argc, char **argv)
         if (front_menu(&load_slot, error) == FRONT_QUIT)
             return 0;
         result = play_game(load_slot, NULL, FALSE);
+        if (result == GAME_EXIT)
+            return 0;
         error = result == GAME_LOAD_FAILED ? lang_text(TXT_FRONT_LOAD_ERROR) : NULL;
     }
 }
@@ -218,6 +230,27 @@ void restart_game(void)
     msg("");
     if (answer == 'y' || answer == 'Y')
         longjmp(game_return, GAME_RESTART);
+}
+
+void load_game(void)
+{
+    int slot = front_load_slot(TRUE);
+    if (slot == SAVE_SLOT_NONE) {
+        refresh_game_window(game_screen);
+    } else if (restore_save_slot(slot)) {
+        longjmp(game_return, GAME_RESUME);
+    } else {
+        msg(lang_text(TXT_FRONT_LOAD_ERROR));
+    }
+}
+
+void exit_game(void)
+{
+    msg(lang_text(TXT_GAME_QUIT_CONFIRM));
+    int answer = readchar();
+    msg("");
+    if (answer == 'y' || answer == 'Y')
+        longjmp(game_return, GAME_EXIT);
 }
 
 void finish_game(void)
@@ -373,7 +406,7 @@ quit(int sig)
     if (!q_comm)
 	mpos = 0;
     getyx(game_screen, oy, ox);
-    msg(lang_text(TXT_GAME_QUIT_CONFIRM));
+    msg(lang_text(TXT_GAME_TITLE_CONFIRM));
     if (readchar() == 'y')
     {
 	signal(SIGINT, leave);

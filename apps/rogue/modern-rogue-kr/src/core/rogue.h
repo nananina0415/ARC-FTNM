@@ -23,12 +23,25 @@ void init_game_screen(void);
 void close_game_screen(void);
 void reset_game_state(void);
 void reset_game_items(void);
+void swap_game_item_storage(void);
+void swap_terrain_storage(void);
+struct restore_state;
+struct restore_state *begin_game_restore(void);
+void finish_game_restore(struct restore_state *state, bool accepted);
+extern uint64_t adventure_turns;
+void advance_game_turn(void);
+void finish_player_action(void);
+void expire_monster_detection(int turn_off);
+void format_adventure_time(char *text, size_t size, uint64_t turns, bool journal);
 char *keep_item_label(char *label);
 void reset_game_messages(void);
 void reset_game_command(void);
 void reset_game_direction(void);
 void restart_game(void);
 void finish_game(void);
+void exit_game(void);
+void load_game(void);
+void archive_game_messages(void);
 void refresh_inventory_overlay(WINDOW *win);
 void set_dungeon_visible(int visible);
 void clear_game_text(void);
@@ -462,6 +475,8 @@ union thing {
 };
 
 typedef union thing THING;
+THING *try_new_item(void);
+bool restore_terrain_cell(int y, int x, terrain_kind kind, int flags);
 
 #define l_next		_t._l_next
 #define l_prev		_t._l_prev
@@ -581,6 +596,7 @@ char	death_monst();
 void	dig(int y, int x);
 void	discard(THING *item);
 void	discovered();
+int discovery_entry(int row, char *text, size_t size);
 int	dist(int y1, int x1, int y2, int x2);
 int	dist_cp(coord *c1, coord *c2);
 int	do_chase(THING *th);

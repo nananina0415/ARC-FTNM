@@ -21,12 +21,15 @@ struct sc_ent {
     char sc_name[MAXSTR];
     int sc_level;
     unsigned int sc_time;
+    uint64_t sc_turns;
+    bool sc_has_turns;
 };
 
 typedef struct sc_ent SCORE;
 
 void	rd_score(SCORE *top_ten);
 void	wr_score(SCORE *top_ten);
+void format_score_time(const SCORE *entry, char *text, size_t size);
 const char *score_outcome(unsigned int reason);
 const char *score_death_cause(const SCORE *entry, bool article);
 

@@ -11,6 +11,7 @@ enum { DUNGEON_ROWS = STATLINE - 1, PANEL_ROWS = 7, HINT_ROW = DUNGEON_ROWS + PA
 void clear_panel_messages(void);
 void reset_status_panel(void);
 void append_panel_message(const uint16_t *text);
+void archive_panel_messages(const uint16_t *text);
 void draw_status_panel(const uint16_t *message, const char *hint);
 void draw_panel_hint(const char *hint);
 enum panel_entry { PANEL_TABS, PANEL_INVENTORY, PANEL_OPTIONS };
