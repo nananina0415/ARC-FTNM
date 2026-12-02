@@ -1,6 +1,7 @@
 //! MMIX CPU 해석기. 명령 의미와 레지스터 스택은 MMIXware `mmix-sim.w`를 따른다(mmix-vm/CPU_PLAN.md).
 
 pub mod bus;
+pub mod disasm;
 mod float;
 mod fpu;
 mod int;
@@ -155,6 +156,17 @@ impl Cpu {
         self.pc = 0;
         self.resume = None;
         self.rq_seen = 0;
+    }
+
+    /// 다음 step에서 `inst`를 PC-4에 있던 것처럼 실행하고 그다음은 PC에서 읽는다(RESUME의 ropcode 0과 같다).
+    /// 예: mmix-sim처럼 `UNSAVE $255`로 프로그램을 시작한다
+    pub fn insert_instruction(&mut self, inst: u32) {
+        self.resume = Some(Resume { rop: RESUME_AGAIN, inst, y: 0, z: 0, exc: 0 });
+    }
+
+    /// 다음에 실행할 명령이 RESUME으로 끼워 넣은 것이면 그 명령
+    pub fn inserted_instruction(&self) -> Option<u32> {
+        self.resume.map(|r| r.inst)
     }
 
     /// 장치의 인터럽트 요청: rQ에 비트를 세운다. rK의 같은 비트가 1이면 다음 step에서 rTT로 간다
