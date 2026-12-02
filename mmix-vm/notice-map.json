@@ -1,0 +1,49 @@
+{
+  "unit": "mmix-vm",
+  "components": [
+    {
+      "name"        : "opal_nrp 0.3",
+      "copyright"   : "Copyright (c) 2026 Bitdancer (github.com/RealBitdancer)\nPort Copyright (c) 2026 OctoKeights",
+      "license"     : "MIT",
+      "license_file": "mmix-vm/licenses/opal_nrp-LICENSE",
+      "source"      : "https://github.com/nrp-foundry/opal_nrp",
+      "notes"       : "OPL3 FM synthesis (audio feature)."
+    },
+    {
+      "name"        : "drm 0.15",
+      "copyright"   : "Copyright (c) Tyler Slabinski, Victoria Brekenfeld and drm-rs contributors",
+      "license"     : "MIT",
+      "license_file": "mmix-vm/licenses/drm-LICENSE",
+      "source"      : "https://github.com/Smithay/drm-rs",
+      "notes"       : "Linux DRM/KMS display (kiosk feature)."
+    },
+    {
+      "name"     : "cpal 0.18",
+      "copyright": "Copyright (c) RustAudio cpal contributors",
+      "license"  : "Apache-2.0",
+      "source"   : "https://github.com/RustAudio/cpal",
+      "notes"    : "Audio output (audio feature)."
+    },
+    {
+      "name"     : "minifb 0.29",
+      "copyright": "Copyright (c) Daniel Collin <daniel@collin.com>",
+      "license"  : "Apache-2.0",
+      "source"   : "https://github.com/emoon/rust_minifb",
+      "notes"    : "Desktop window (desktop feature). Dual-licensed MIT OR Apache-2.0; used under Apache-2.0."
+    },
+    {
+      "name"     : "gilrs 0.11",
+      "copyright": "Copyright (c) Arvamer <arvamer@gmail.com> and gilrs contributors",
+      "license"  : "Apache-2.0",
+      "source"   : "https://gitlab.com/gilrs-project/gilrs",
+      "notes"    : "Gamepad input (desktop feature). Dual-licensed Apache-2.0/MIT; used under Apache-2.0."
+    },
+    {
+      "name"     : "evdev 0.13",
+      "copyright": "Copyright (c) Corey Richardson <corey@octayn.net> and evdev contributors",
+      "license"  : "Apache-2.0",
+      "source"   : "https://github.com/cmr/evdev",
+      "notes"    : "Linux keyboard and gamepad input (kiosk feature). Dual-licensed Apache-2.0 OR MIT; used under Apache-2.0."
+    }
+  ]
+}
