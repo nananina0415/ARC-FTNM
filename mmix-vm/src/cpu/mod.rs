@@ -18,13 +18,38 @@ pub struct Config {
     pub ring_size: usize,
     /// `#00000000`(TRAP 0,0,0)을 정지로 처리한다(FPGA 런타임 관례)
     pub halt_on_trap0: bool,
+    /// 리셋 뒤 rN 값(버전 바이트와 생성 시각). FPGA는 0이다
+    pub serial: u64,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { ring_size: 256, halt_on_trap0: true }
+        Config { ring_size: 256, halt_on_trap0: true, serial: 0 }
     }
 }
+
+/// rQ 비트
+pub mod rq {
+    /// 기계 바이트의 왼쪽에서 두 번째 비트: rI가 0이 됨
+    pub const INTERVAL: u64 = 1 << 6;
+}
+
+/// RESUME이 끼워 넣을 명령(ropcode)
+#[derive(Clone, Copy, Debug)]
+struct Resume {
+    rop: u8,
+    inst: u32,
+    /// rY·rZ 또는 rYY·rZZ
+    y: u64,
+    z: u64,
+    /// ropcode 2가 함께 일으킬 산술 예외(rX의 셋째 바이트)
+    exc: u32,
+}
+
+const RESUME_AGAIN: u8 = 0;
+const RESUME_CONT: u8 = 1;
+const RESUME_SET: u8 = 2;
+const RESUME_TRANS: u8 = 3;
 
 /// 실행을 멈춘 이유
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +116,10 @@ pub struct Cpu {
     /// 다음 명령 주소
     pub pc: u64,
     pub config: Config,
+    /// 다음 step에서 실행할 RESUME 명령
+    resume: Option<Resume>,
+    /// 마지막 GET rQ 때의 rQ. 그 뒤 1이 된 비트는 PUT rQ가 지우지 못한다
+    rq_seen: u64,
 }
 
 impl Cpu {
@@ -106,6 +135,8 @@ impl Cpu {
             s: 0,
             pc: 0,
             config,
+            resume: None,
+            rq_seen: 0,
         };
         cpu.reset();
         cpu
@@ -120,7 +151,15 @@ impl Cpu {
         self.o = 0;
         self.s = 0;
         self.g[RG] = 255;
+        self.g[RN] = self.config.serial;
         self.pc = 0;
+        self.resume = None;
+        self.rq_seen = 0;
+    }
+
+    /// 장치의 인터럽트 요청: rQ에 비트를 세운다. rK의 같은 비트가 1이면 다음 step에서 rTT로 간다
+    pub fn interrupt(&mut self, bits: u64) {
+        self.g[RQ] |= bits;
     }
 
     /// 레지스터 $r의 현재 값(마진 레지스터는 0)
@@ -177,12 +216,27 @@ impl Cpu {
         Ok(())
     }
 
-    /// 명령 하나를 실행한다
+    /// 명령 하나를 실행한다. rQ∧rK가 0이 아니면 명령 대신 동적 trap으로 rTT에 간다
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> Result<(), Stop> {
-        let loc = self.pc;
-        let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
-        self.pc = loc.wrapping_add(4);
-        let op = (inst >> 24) as u8;
+        if self.resume.is_none() && self.g[RQ] & self.g[RK] != 0 {
+            self.trap(self.g[RTT], SIGN, 0, 0);
+            return Ok(());
+        }
+        // RESUME이 끼워 넣은 명령은 rW-4에 있던 것처럼 실행하고, 다음 명령은 rW에서 읽는다
+        let resume = self.resume.take();
+        let (loc, inst) = match resume {
+            Some(r) => (self.pc.wrapping_sub(4), r.inst),
+            None => {
+                let loc = self.pc;
+                let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
+                self.pc = loc.wrapping_add(4);
+                (loc, inst)
+            }
+        };
+        let mut op = (inst >> 24) as u8;
+        if let Some(Resume { rop: RESUME_SET, .. }) = resume {
+            op = ORI;
+        }
         let mut c = Ctx {
             loc,
             inst,
@@ -212,11 +266,37 @@ impl Cpu {
             c.z = loc.wrapping_add((yz << 2) as u64);
         }
         self.install_operands(&mut c, info);
+        match resume {
+            // ropcode 2: $X ← rZ (ORI $X,rZ,0), rX 셋째 바이트의 예외를 함께 일으킨다
+            Some(r) if r.rop == RESUME_SET => {
+                c.y = r.z;
+                c.z = 0;
+                c.exc = r.exc;
+            }
+            // ropcode 1: 두 피연산자 대신 rY·rZ
+            Some(r) if r.rop == RESUME_CONT => {
+                c.y = r.y;
+                c.z = r.z;
+            }
+            _ => {}
+        }
         if f & X_DEST != 0 {
             c.dest = Some(self.install_dest(c.xx, bus, loc)?);
         }
         c.w = c.y.wrapping_add(c.z);
         self.execute(&mut c, bus)
+    }
+
+    /// TRAP·동적 trap 공통: rWW·rXX·rYY·rZZ·rBB를 채우고 $255←rJ, rK←0, PC←target
+    fn trap(&mut self, target: u64, xx: u64, yy: u64, zz: u64) {
+        self.g[RWW] = self.pc;
+        self.g[RXX] = xx;
+        self.g[RYY] = yy;
+        self.g[RZZ] = zz;
+        self.g[RBB] = self.g[255];
+        self.g[255] = self.g[RJ];
+        self.g[RK] = 0;
+        self.pc = target;
     }
 
     fn install_operands(&mut self, c: &mut Ctx, info: &OpInfo) {
@@ -525,12 +605,26 @@ impl Cpu {
                 self.unsave(c, bus)?;
             }
 
+            // 인터럽트
+            TRIP => c.exc |= exc::H,
+            TRAP => {
+                if c.inst == 0 && self.config.halt_on_trap0 {
+                    self.pc = c.loc;
+                    return Err(Stop::Halt);
+                }
+                self.trap(self.g[RT], SIGN | c.inst as u64, y, z);
+            }
+            RESUME => self.resume(c)?,
+
             // 특수 레지스터
             GET => {
                 if c.yy != 0 || c.zz >= 32 {
                     return Err(illegal(c));
                 }
                 c.x = self.g[c.zz];
+                if c.zz == RQ {
+                    self.rq_seen = c.x;
+                }
             }
             PUT | PUTI => self.put(c)?,
 
@@ -688,20 +782,101 @@ impl Cpu {
                 }
                 self.big_g = z as u32;
             }
+            // 마지막 GET rQ 뒤 0에서 1이 된 비트는 남긴다
+            RQ => z |= self.g[RQ] & !self.rq_seen,
             _ => {}
         }
         self.g[xx] = z;
         Ok(())
     }
 
-    /// 명령을 마친 뒤 산술 예외를 rA 이벤트 비트에 남긴다.
-    /// 정확한(X 없는) 언더플로는 U가 enable이 아니면 무시한다
+    /// RESUME 0: rW·rX·rY·rZ로, RESUME 1: rWW·rXX·rYY·rZZ로 돌아간다(그리고 rK←$255, $255←rBB).
+    /// rX가 음수가 아니면 오른쪽 절반의 명령을 ropcode(왼쪽 바이트)에 따라 rW-4에 있던 것처럼 끼워 넣는다
+    fn resume(&mut self, c: &Ctx) -> Result<(), Stop> {
+        if c.xx != 0 || c.yy != 0 || c.zz > 1 {
+            return Err(illegal(c));
+        }
+        let outer = c.zz == 1;
+        let (w, x, y, z) = if outer { (RWW, RXX, RYY, RZZ) } else { (RW, RX, RY, RZ) };
+        let (rw, rx) = (self.g[w], self.g[x]);
+        let mut next = None;
+        if rx & SIGN == 0 {
+            let rop = (rx >> 56) as u8;
+            let inst = rx as u32;
+            let ok = match rop {
+                // ropcode 1은 상위 니블이 0·1·2·3·6·7·C·D·E인 명령만
+                RESUME_CONT => (1u32 << (inst >> 28)) & 0x8f30 == 0 && self.resume_dest_ok(inst),
+                RESUME_SET => self.resume_dest_ok(inst),
+                RESUME_AGAIN => (inst >> 24) as u8 != RESUME,
+                RESUME_TRANS => outer && (inst >> 24) as u8 != RESUME,
+                _ => false,
+            };
+            if !ok {
+                return Err(illegal(c));
+            }
+            next = Some(Resume { rop, inst, y: self.g[y], z: self.g[z], exc: ((rx >> 32) & 0xff00) as u32 });
+        }
+        if outer {
+            self.g[RK] = self.g[255];
+            self.g[255] = self.g[RBB];
+        }
+        self.pc = rw;
+        self.resume = next;
+        Ok(())
+    }
+
+    /// ropcode 1·2의 $X는 마진 레지스터면 안 된다
+    fn resume_dest_ok(&self, inst: u32) -> bool {
+        let k = (inst >> 16) & 0xff;
+        !(k >= self.big_l && k < self.big_g)
+    }
+
+    /// 명령을 마친 뒤: 산술 예외를 rA 이벤트 비트에 남기거나 trip하고, 카운터(rC·rU·rI)를 진행한다
     fn finish(&mut self, c: &mut Ctx) {
+        // 정확한(X 없는) 언더플로는 U가 enable이 아니면 무시한다
         if c.exc & (exc::U | exc::X) == exc::U && self.g[RA] & exc::U as u64 == 0 {
             c.exc &= !exc::U;
         }
         if c.exc != 0 {
+            // enable된 예외와 TRIP. 음수 주소의 명령은 trip하지 않는다
+            let mut j = c.exc & (self.g[RA] as u32 | exc::H);
+            if j != 0 && c.loc & SIGN == 0 {
+                // 우선순위: H(주소 0), D(16), V(32), W, I, O, U, Z, X(128)
+                let mut k = 0;
+                while j & exc::H == 0 {
+                    j <<= 1;
+                    k += 1;
+                }
+                c.exc &= !(exc::H >> k);
+                self.g[RW] = self.pc;
+                self.pc = (k as u64) << 4;
+                self.g[RX] = SIGN | c.inst as u64;
+                let is_store = c.op & 0xe0 == STB;
+                self.g[RY] = if is_store { c.w } else { c.y };
+                self.g[RZ] = if is_store { c.b } else { c.z };
+                self.g[RB] = self.g[255];
+                self.g[255] = self.g[RJ];
+            }
             self.g[RA] |= (c.exc >> 8) as u64 & 0xff;
+        }
+        self.count(c);
+    }
+
+    /// rC는 명령마다 1 늘고, rI는 1 줄어 0이 되면 rQ에 interval 비트를 세운다.
+    /// rU는 OP∧(마스크) = 패턴인 명령을 센다(음수 주소의 명령은 카운트의 최상위 비트가 1일 때만)
+    fn count(&mut self, c: &Ctx) {
+        self.g[RC] = self.g[RC].wrapping_add(1);
+        if self.g[RI] == 1 {
+            self.g[RQ] |= rq::INTERVAL;
+        }
+        self.g[RI] = self.g[RI].wrapping_sub(1);
+        let u = self.g[RU];
+        let (pattern, mask) = ((u >> 56) as u8, (u >> 48) as u8);
+        const COUNT: u64 = (1 << 48) - 1;
+        const OS: u64 = 1 << 47;
+        if (c.loc & SIGN == 0 || u & OS != 0) && c.op & mask == pattern {
+            let n = ((u & COUNT) + 1) & (OS - 1);
+            self.g[RU] = (u & !COUNT) | (u & OS) | n;
         }
     }
 }

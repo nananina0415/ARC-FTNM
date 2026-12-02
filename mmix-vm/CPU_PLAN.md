@@ -20,6 +20,6 @@ mmix-vm의 CPU 해석기(`src/cpu/`)를 MMIX 전체 명령 집합으로 구현�
 - [x] 4. 메모리 접근: LD·LDU(바이트~옥타), LDHT·STHT, ST·STU(부호 있는 store의 V), STCO, CSWAP(rP), LDUNC·STUNC
 - [x] 5. 레지스터 스택과 특수 레지스터: PUSHJ·PUSHGO·POP, SAVE·UNSAVE, GET, PUT(rA·rL·rG 제약, 읽기 전용 rN·rO·rS)
 - [x] 6. 부동소수점(asm 매크로): FADD·FSUB·FMUL·FDIV·FSQRT·FREM·FINT, FIX·FIXU, FLOT·FLOTU·SFLOT·SFLOTU, FCMP·FUN·FEQL·FCMPE·FUNE·FEQLE(rE), LDSF·STSF, 반올림 모드(rA·Y 필드)와 예외 이벤트
-- [ ] 7. 인터럽트: trip(rA enable, TRIP, rW·rX·rY·rZ·rB), TRAP(rT, rWW·rXX·rYY·rZZ·rBB, rK), RESUME 0·1(ropcode), 동적 trap(rQ·rK·rTT), rC·rU·rI 카운터, rN
+- [x] 7. 인터럽트: trip(rA enable, TRIP, rW·rX·rY·rZ·rB), TRAP(rT, rWW·rXX·rYY·rZZ·rBB, rK), RESUME 0·1(ropcode), 동적 trap(rQ·rK·rTT), rC·rU·rI 카운터, rN
 - [ ] 8. 특권과 가상 메모리: 음수 주소 특권 모드, 특권 명령·특권 주소 위반, rV 페이지 표 변환과 보호 비트, LDVTS. 기본은 꺼짐(FPGA와 같이 물리 주소)
 - [ ] 9. 디스어셈블러·실행 추적, mmix.exe(MMIXware)와 결과를 맞춰 보는 도구
