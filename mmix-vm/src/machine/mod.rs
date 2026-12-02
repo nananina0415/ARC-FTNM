@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod bus;
 pub mod console;
+pub mod fault;
 pub mod frame;
 pub mod hdmi;
 pub mod map;

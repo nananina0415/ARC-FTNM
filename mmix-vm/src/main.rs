@@ -1,16 +1,57 @@
 //! mmix-vm: 흉내 내는 보드에서 BIOS ROM부터 실행한다.
 //! 사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>]
 //!   --ppm: 끝날 때 화면(640×480)을 PPM 파일로 저장한다
+//! 종료 코드: 꺼짐·HALT·명령 수 한도는 0, 폴트는 오류 코드의 종류(1 CPU, 2 보드, 3 BIOS, 4 커널, 5 알 수 없음),
+//! 인자·파일 오류는 64. 폴트의 전체 코드와 설명은 표준 오류로 낸다.
 
 use mmix_vm::board;
-use mmix_vm::machine::hdmi;
+use mmix_vm::cpu::Fault;
+use mmix_vm::cpu::bus::Bus;
+use mmix_vm::cpu::disasm::disasm;
+use mmix_vm::cpu::special::{RJ, RW, RX};
 use mmix_vm::machine::rom::BootRom;
-use mmix_vm::machine::{End, Machine};
+use mmix_vm::machine::{End, Machine, fault, hdmi};
 use std::process::exit;
+
+/// 인자·파일 오류의 종료 코드(폴트 종류 1~5와 겹치지 않게)
+const EXIT_USAGE: i32 = 64;
 
 fn usage() -> ! {
     eprintln!("사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>]");
-    exit(2);
+    exit(EXIT_USAGE);
+}
+
+/// `loc`의 명령과 그 어셈블리(읽을 수 없으면 그렇다고)
+fn instruction_at(m: &mut Machine, loc: u64) -> String {
+    match m.bus.fetch(loc & !3) {
+        Ok(inst) => format!("#{inst:08x} {}", disasm(loc, inst)),
+        Err(_) => "(읽을 수 없는 주소)".to_string(),
+    }
+}
+
+/// 폴트를 표준 오류에 자세히 낸다
+fn report_fault(m: &mut Machine, code: u16, cpu: Option<Fault>) {
+    eprintln!("mmix-vm: 폴트 #{code:04x} — {}", fault::describe(code));
+    match cpu {
+        Some(Fault::Fetch { loc }) => eprintln!("  명령을 읽지 못한 주소: #{loc:x}"),
+        Some(Fault::Memory { loc, addr }) => {
+            eprintln!("  접근하지 못한 주소: #{addr:x}");
+            eprintln!("  명령 #{loc:x}: {}", instruction_at(m, loc));
+        }
+        Some(Fault::Illegal { loc, inst }) => {
+            eprintln!("  명령 #{loc:x}: #{inst:08x} {}", disasm(loc, inst));
+        }
+        None => {
+            // 소프트웨어가 시스템 제어 FAULT에 썼다. 그 store 명령은 PC 바로 앞이다
+            let loc = m.cpu.pc.wrapping_sub(4);
+            eprintln!("  FAULT를 쓴 명령 #{loc:x}: {}", instruction_at(m, loc));
+            if code >> 12 == 3 {
+                eprintln!("  BIOS 오류 번호($255): {}", m.cpu.g[255]);
+            }
+        }
+    }
+    eprintln!("  다음 PC #{:x}, rJ #{:x}, rW #{:x}, rX #{:x}", m.cpu.pc, m.cpu.g[RJ], m.cpu.g[RW], m.cpu.g[RX]);
+    eprintln!("  종료 코드 {} (오류 종류)", fault::kind(code));
 }
 
 fn main() {
@@ -31,31 +72,44 @@ fn main() {
     let rom_path = rom_path.unwrap_or_else(|| usage());
     let image = std::fs::read(&rom_path).unwrap_or_else(|e| {
         eprintln!("{rom_path}: {e}");
-        exit(2);
+        exit(EXIT_USAGE);
     });
     let rom = BootRom::new(&image).unwrap_or_else(|e| {
         eprintln!("{rom_path}: {e}");
-        exit(2);
+        exit(EXIT_USAGE);
     });
     eprintln!("mmix-vm: 보드 {}, RAM {:#x} bytes", board::NAME, board::MEM_SIZE);
 
     let sd = sd_path.map(|p| {
         std::fs::OpenOptions::new().read(true).write(true).open(&p).unwrap_or_else(|e| {
             eprintln!("{p}: {e}");
-            exit(2);
+            exit(EXIT_USAGE);
         })
     });
 
     let mut m = Machine::new(rom, sd);
     let end = m.run(limit);
     let pc = m.cpu.pc;
-    match end {
-        End::Halt => eprintln!("mmix-vm: HALT (pc #{pc:x})"),
-        End::CpuFault(f) => eprintln!("mmix-vm: CPU 폴트 {f:?}"),
-        End::Fault(code) => eprintln!("mmix-vm: 폴트 코드 #{code:04x} (pc #{pc:x})"),
-        End::Off => eprintln!("mmix-vm: 꺼짐"),
-        End::Limit => eprintln!("mmix-vm: 명령 수 한도 (pc #{pc:x})"),
-    }
+    let status = match end {
+        End::Halt => {
+            eprintln!("mmix-vm: HALT (pc #{pc:x})");
+            0
+        }
+        End::Off => 0,
+        End::Limit => {
+            eprintln!("mmix-vm: 명령 수 한도 (pc #{pc:x})");
+            0
+        }
+        End::CpuFault(f) => {
+            let code = fault::cpu_code(&f);
+            report_fault(&mut m, code, Some(f));
+            fault::kind(code)
+        }
+        End::Fault(code) => {
+            report_fault(&mut m, code, None);
+            fault::kind(code)
+        }
+    };
     if let Some(path) = ppm_path {
         match m.bus.hdmi.snapshot(&m.bus.ram) {
             Some(rgb) => {
@@ -68,8 +122,5 @@ fn main() {
             None => eprintln!("mmix-vm: 화면 요청이 없어 {path}을 쓰지 않았다"),
         }
     }
-    exit(match end {
-        End::Halt | End::Off | End::Limit => 0,
-        _ => 1,
-    });
+    exit(status);
 }
