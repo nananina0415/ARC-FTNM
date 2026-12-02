@@ -386,6 +386,41 @@ impl Cpu {
                 bus.cache_op(op, c.w, c.xx as u64 + 1);
             }
 
+            // 읽기: 주소를 크기에 맞춰 정렬하고, U가 없는 opcode는 부호 확장한다
+            LDB..=LDTUI => {
+                let size = [Size::Byte, Size::Wyde, Size::Tetra][((c.op >> 2) & 3) as usize];
+                let v = load(bus, c, size)?;
+                let bits = 64 - 8 * size.bytes() as u32;
+                c.x = if c.op & 2 == 0 { (((v << bits) as i64) >> bits) as u64 } else { v };
+            }
+            LDO | LDOI | LDOU | LDOUI | LDUNC | LDUNCI => c.x = load(bus, c, Size::Octa)?,
+            LDHT | LDHTI => c.x = load(bus, c, Size::Tetra)? << 32,
+
+            // 쓰기: U가 없는 opcode는 값이 그 크기의 부호 있는 범위를 넘으면 V
+            STB..=STTUI => {
+                let size = [Size::Byte, Size::Wyde, Size::Tetra][((c.op >> 2) & 3) as usize];
+                let bits = 64 - 8 * size.bytes() as u32;
+                if c.op & 2 == 0 && (((b << bits) as i64) >> bits) as u64 != b {
+                    c.exc |= exc::V;
+                }
+                store(bus, c, size, b)?;
+            }
+            STO | STOI | STOU | STOUI | STUNC | STUNCI => store(bus, c, Size::Octa, b)?,
+            STHT | STHTI => store(bus, c, Size::Tetra, b >> 32)?,
+            STCO | STCOI => store(bus, c, Size::Octa, c.xx as u64)?,
+
+            // CSWAP: M8[w]가 rP와 같으면 $X를 쓰고 1, 다르면 rP에 M8[w]를 읽고 0
+            CSWAP | CSWAPI => {
+                let m = load(bus, c, Size::Octa)?;
+                if m == self.g[RP] {
+                    store(bus, c, Size::Octa, b)?;
+                    c.x = 1;
+                } else {
+                    self.g[RP] = m;
+                    c.x = 0;
+                }
+            }
+
             _ => return Err(illegal(c)),
         }
         self.store_x(c);
@@ -402,6 +437,16 @@ impl Cpu {
 }
 
 const SIGN: u64 = 1 << 63;
+
+/// 명령의 주소 w에서 읽는다(크기에 맞춰 정렬)
+fn load<B: Bus>(bus: &mut B, c: &Ctx, size: Size) -> Result<u64, Stop> {
+    bus.load(size.align(c.w), size).map_err(|_| mem_fault(c.loc, c.w))
+}
+
+/// 명령의 주소 w에 `value`의 하위 `size` 바이트를 쓴다
+fn store<B: Bus>(bus: &mut B, c: &Ctx, size: Size, value: u64) -> Result<(), Stop> {
+    bus.store(size.align(c.w), size, value).map_err(|_| mem_fault(c.loc, c.w))
+}
 
 fn mem_fault(loc: u64, addr: u64) -> Stop {
     Stop::Fault(Fault::Memory { loc, addr })
