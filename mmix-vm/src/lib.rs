@@ -1,3 +1,5 @@
-//! mmix-vm 라이브러리: CPU 해석기와 (이후) 장치 모델
+//! mmix-vm 라이브러리: CPU 해석기와 흉내 내는 보드(RAM, MMIO 장치)
 
+pub mod board;
 pub mod cpu;
+pub mod machine;

@@ -31,6 +31,10 @@ fn main() {
         _ => panic!("MMIX_BOARD로 흉내 낼 보드를 고른다. 고를 수 있는 보드: {names:?}"),
     };
     let mem_size = symbol(text, "MEM_SIZE").unwrap_or_else(|| panic!("drivers/{name}/board.ld에 MEM_SIZE가 없다"));
+    // 장치 맵은 보드마다 코드로 둔다(src/machine/map.rs). cfg로 골라 컴파일한다
+    let all: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    println!("cargo::rustc-check-cfg=cfg(mmix_board, values({}))", all.join(", "));
+    println!("cargo::rustc-cfg=mmix_board=\"{name}\"");
     let out = Path::new(&env::var("OUT_DIR").unwrap()).join("board.rs");
     fs::write(
         out,

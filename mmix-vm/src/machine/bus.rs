@@ -1,0 +1,99 @@
+//! 시스템 버스: CPU의 주소를 RAM과 MMIO 장치로 나눈다.
+//!   [2^48, 2^49)는 MMIO, boot=1이면 [0, 2^16)도 MMIO(부트 ROM), 그 밖은 RAM [0, MEM_SIZE)이고 나머지는 오류다.
+//!   MMIO 읽기는 옥타를 읽어 필요한 바이트를 고르고, 쓰기는 옥타와 바이트 마스크로 장치에 넘긴다.
+
+use super::map::{self, Target};
+use super::ram::Ram;
+use crate::cpu::bus::{Bus, BusError, Size};
+
+const MMIO_BASE: u64 = 1 << 48;
+const BOOT_WINDOW: u64 = 1 << 16;
+
+/// MMIO 장치. 오프셋은 장치 첫 블록 기준, 값은 MMIX 옥타(낮은 주소의 바이트가 상위)다
+pub trait Device {
+    fn read(&mut self, off: u64) -> Result<u64, BusError>;
+    /// `mask`의 비트 i가 `data`의 바이트 i(비트 8i..8i+8)를 쓴다. 옥타 쓰기는 0xff
+    fn write(&mut self, off: u64, data: u64, mask: u8) -> Result<(), BusError>;
+}
+
+pub struct SystemBus {
+    pub ram: Ram,
+    /// 1이면 [0, 2^16)이 부트 ROM을 가리킨다(리셋 뒤 1, 시스템 제어가 바꾼다)
+    pub boot: bool,
+}
+
+impl SystemBus {
+    pub fn new(mem_size: u64) -> SystemBus {
+        SystemBus { ram: Ram::new(mem_size), boot: true }
+    }
+
+    /// 주소가 MMIO면 그 오프셋
+    fn mmio_offset(&self, addr: u64) -> Option<u64> {
+        if addr >> 48 == 1 {
+            Some(addr - MMIO_BASE)
+        } else if self.boot && addr < BOOT_WINDOW {
+            Some(addr)
+        } else {
+            None
+        }
+    }
+
+    fn device(&mut self, target: Target) -> Option<&mut dyn Device> {
+        let _ = target;
+        None
+    }
+
+    fn mmio_read(&mut self, offset: u64) -> Result<u64, BusError> {
+        let (target, off) = map::decode(offset).ok_or(BusError)?;
+        self.device(target).ok_or(BusError)?.read(off)
+    }
+
+    fn mmio_write(&mut self, offset: u64, data: u64, mask: u8) -> Result<(), BusError> {
+        let (target, off) = map::decode(offset).ok_or(BusError)?;
+        if mask != 0xff && !map::accepts_partial(target) {
+            return Err(BusError);
+        }
+        self.device(target).ok_or(BusError)?.write(off, data, mask)
+    }
+}
+
+/// 옥타 안에서 `addr`의 `size` 바이트 값이 차지하는 (오른쪽 시프트, 바이트 마스크)
+fn lane(addr: u64, size: Size) -> (u32, u8) {
+    let n = size.bytes() as u32;
+    let first = (addr & 7) as u32; // 옥타 안 첫 바이트(0이 최상위)
+    let shift = 8 * (8 - first - n);
+    let mask = (((1u16 << n) - 1) << (8 - first - n)) as u8;
+    (shift, mask)
+}
+
+impl Bus for SystemBus {
+    fn fetch(&mut self, addr: u64) -> Result<u32, BusError> {
+        self.load(addr, Size::Tetra).map(|v| v as u32)
+    }
+
+    fn load(&mut self, addr: u64, size: Size) -> Result<u64, BusError> {
+        if let Some(offset) = self.mmio_offset(addr) {
+            let octa = self.mmio_read(offset & !7)?;
+            let (shift, _) = lane(addr, size);
+            let bits = 8 * size.bytes() as u32;
+            return Ok(if bits == 64 { octa } else { (octa >> shift) & ((1 << bits) - 1) });
+        }
+        if !self.ram.contains(addr, size.bytes()) {
+            return Err(BusError);
+        }
+        Ok(self.ram.read(addr, size.bytes()))
+    }
+
+    fn store(&mut self, addr: u64, size: Size, value: u64) -> Result<(), BusError> {
+        if let Some(offset) = self.mmio_offset(addr) {
+            let (shift, mask) = lane(addr, size);
+            let data = if size == Size::Octa { value } else { (value & ((1 << (8 * size.bytes())) - 1)) << shift };
+            return self.mmio_write(offset & !7, data, mask);
+        }
+        if !self.ram.contains(addr, size.bytes()) {
+            return Err(BusError);
+        }
+        self.ram.write(addr, size.bytes(), value);
+        Ok(())
+    }
+}
