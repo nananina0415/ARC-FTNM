@@ -1,11 +1,11 @@
-"""대상 플랫폼의 Rogue를 실행한다."""
+"""Rogue 포트의 데스크톱판 또는 NNIX판을 실행한다."""
 
 import argparse
 import os
 import subprocess
 import sys
 
-from build import add_target_argument, build, check_host, executable_path
+from build import BUILD_ROOT, add_target_argument, build, check_host
 
 
 def main():
@@ -21,9 +21,7 @@ def main():
         parser.error("--debug는 데스크톱 타깃에서 사용하세요.")
 
     if args.target == "mmix":
-        executable = executable_path(args.target)
-        if not executable.is_file():
-            executable = build(args.target)
+        executable = build(args.target, if_needed=True)
         if args.runner:
             return subprocess.run([args.runner, executable]).returncode
         print(f"{executable} 파일을 SD 카드 루트에 복사하고 nnix 메뉴에서 rogue를 선택하세요.")
@@ -31,7 +29,9 @@ def main():
 
     executable = build(args.target, if_needed=True)
     env = {**os.environ, "ROGUE_DEBUG": "1"} if args.debug else None
-    return subprocess.run([executable], cwd=executable.parent, env=env).returncode
+    previous_data_dir = BUILD_ROOT / f"rogue-{args.target}"
+    data_dir = previous_data_dir if (previous_data_dir / "rogue.scr").is_file() else executable.parent
+    return subprocess.run([executable], cwd=data_dir, env=env).returncode
 
 
 if __name__ == "__main__":

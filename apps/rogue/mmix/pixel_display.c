@@ -3,7 +3,7 @@
 #include <string.h>
 #include "device/hdmi.h"
 #include "sys.h"
-#include "core/joystick.h"
+#include "joystick.h"
 #include "game/ui/glyph_bitmap.h"
 #include "platform/pixel_display.h"
 

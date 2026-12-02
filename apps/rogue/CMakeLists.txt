@@ -22,12 +22,28 @@ add_custom_target(rogue_map_check
 )
 
 option(ROGUE_COLOR "Rogue dungeon colors" ON)
-set(ROGUE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/modern-rogue-kr")
+set(ROGUE_UPSTREAM "${CMAKE_CURRENT_SOURCE_DIR}/modern-rogue-kr")
+set(ROGUE_PORT "${CMAKE_CURRENT_SOURCE_DIR}/port")
+set(ROGUE_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/source")
+file(GLOB_RECURSE ROGUE_UPSTREAM_FILES CONFIGURE_DEPENDS
+    RELATIVE "${ROGUE_UPSTREAM}" "${ROGUE_UPSTREAM}/src/*"
+    "${ROGUE_UPSTREAM}/res/*" "${ROGUE_UPSTREAM}/tools/*.py")
+foreach(path IN LISTS ROGUE_UPSTREAM_FILES)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROGUE_UPSTREAM}/${path}")
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${ROGUE_PORT}/prepare_source.py" "${ROGUE_PORT}/rogue.patch"
+    "${ROGUE_PORT}/joystick.h" "${ROGUE_PORT}/desktop_input.h")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROGUE_PORT}/prepare_source.py" "${ROGUE_SOURCE}"
+    RESULT_VARIABLE source_result)
+if(NOT source_result STREQUAL "0")
+    message(FATAL_ERROR "Rogue 포트 소스를 생성하지 못했습니다.")
+endif()
 set(ROGUE_FONT "${CMAKE_CURRENT_BINARY_DIR}/rogue_font.inc")
 set(ROGUE_FONT_TOOL "${ROGUE_SOURCE}/tools/font_subset.py")
 set(DUNGEON_TILE_MAPPING "${ROGUE_SOURCE}/src/game/ui/dungeon_tiles.def")
 set(UNIFONT_UPPER "${ROGUE_SOURCE}/res/unifont_upper-17.0.05.hex")
-set(UNIFONT_BDF "${NNIX_DIR}/res/unifont-17.0.05.bdf")
+set(UNIFONT_BDF "${ROGUE_SOURCE}/res/unifont-17.0.05.bdf")
 add_custom_command(
     OUTPUT "${ROGUE_FONT}"
     COMMAND Python3::Interpreter "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}"
@@ -35,10 +51,12 @@ add_custom_command(
     DEPENDS "${ROGUE_FONT_TOOL}" "${UNIFONT_BDF}" "${UNIFONT_UPPER}" "${DUNGEON_TILE_MAPPING}"
     VERBATIM
 )
-file(GLOB_RECURSE ROGUE_CORE CONFIGURE_DEPENDS
-    "${ROGUE_SOURCE}/src/core/*.c" "${ROGUE_SOURCE}/src/game/*.c"
-    "${ROGUE_SOURCE}/src/lang/*.c" "${ROGUE_SOURCE}/src/supporting/*.c"
-)
+set(ROGUE_CORE)
+foreach(path IN LISTS ROGUE_UPSTREAM_FILES)
+    if(path MATCHES "^src/(core|game|lang|supporting)/.*[.]c$")
+        list(APPEND ROGUE_CORE "${ROGUE_SOURCE}/${path}")
+    endif()
+endforeach()
 
 add_executable(rogue
     ${ROGUE_CORE} "${ROGUE_FONT}"
@@ -52,7 +70,7 @@ target_compile_options(rogue PRIVATE -ffreestanding -fomit-frame-pointer -fno-ju
 target_link_options(rogue PRIVATE -nostdlib -T "${NNIX_DIR}/link.ld")
 target_include_directories(rogue PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/mmix/compat" "${LIBC_DIR}"
-    "${ROGUE_SOURCE}/src" "${CMAKE_CURRENT_BINARY_DIR}"
+    "${ROGUE_SOURCE}/src" "${ROGUE_PORT}" "${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(rogue PRIVATE nnix_kernel gcc)
 

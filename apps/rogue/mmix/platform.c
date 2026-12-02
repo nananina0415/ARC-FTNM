@@ -2,12 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/rogue.h"
+#include "core/score.h"
 #include "platform/pixel_display.h"
 #include "platform/storage.h"
 #include "fatfs/ff.h"
 #include "sys.h"
 
-unsigned int numscores = 10;
+unsigned int numscores = SCORE_DISPLAY_LIMIT;
 bool allscore = TRUE;
 static const char score_path[] = "/rogue54.scr";
 extern time_t nnix_calendar_time(int year, int month, int day, int hour, int minute, int second);
