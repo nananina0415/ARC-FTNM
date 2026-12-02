@@ -5,6 +5,8 @@
 use super::map::{self, Target};
 use super::ram::Ram;
 use super::console::Console;
+use super::frame::FrameConvert;
+use super::hdmi::Hdmi;
 use super::rom::BootRom;
 use super::sd::SdSpi;
 use super::sys::SysControl;
@@ -29,11 +31,22 @@ pub struct SystemBus {
     pub timer: Timer,
     pub console: Console,
     pub sd: SdSpi,
+    pub frame: FrameConvert,
+    pub hdmi: Hdmi,
 }
 
 impl SystemBus {
     pub fn new(mem_size: u64, rom: BootRom, sd: SdSpi) -> SystemBus {
-        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new(), timer: Timer::new(), console: Console::new(), sd }
+        SystemBus {
+            ram: Ram::new(mem_size),
+            rom,
+            sys: SysControl::new(),
+            timer: Timer::new(),
+            console: Console::new(),
+            sd,
+            frame: FrameConvert::new(),
+            hdmi: Hdmi::new(),
+        }
     }
 
     /// 주소가 MMIO면 그 오프셋
@@ -54,6 +67,8 @@ impl SystemBus {
             Target::Timer => Some(&mut self.timer),
             Target::Console => Some(&mut self.console),
             Target::Sd => Some(&mut self.sd),
+            Target::Frame => Some(&mut self.frame),
+            Target::Hdmi => Some(&mut self.hdmi),
             _ => None,
         }
     }
@@ -68,7 +83,13 @@ impl SystemBus {
         if mask != 0xff && !map::accepts_partial(target) {
             return Err(BusError);
         }
-        self.device(target).ok_or(BusError)?.write(off, data, mask)
+        self.device(target).ok_or(BusError)?.write(off, data, mask)?;
+        // 프레임 변환 시작: 출력 버퍼(RAM)에 쓰고 HDMI에 그 프레임을 요청한다
+        if target == Target::Frame && self.frame.take_start() {
+            let address = self.frame.convert(&mut self.ram);
+            self.hdmi.present(address);
+        }
+        Ok(())
     }
 }
 

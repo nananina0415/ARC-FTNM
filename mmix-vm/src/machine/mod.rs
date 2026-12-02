@@ -2,6 +2,8 @@
 
 pub mod bus;
 pub mod console;
+pub mod frame;
+pub mod hdmi;
 pub mod map;
 pub mod ram;
 pub mod rom;
