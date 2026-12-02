@@ -7,7 +7,7 @@
 #include "game/ui/glyph_bitmap.h"
 #include "platform/pixel_display.h"
 
-enum { FIRST_REPEAT_MS = 240, REPEAT_MS = 100, POLL_INTERVAL_MS = 4 };
+enum { POLL_INTERVAL_MS = 4 };
 
 static uint8_t hdmi_buffers[2][HDMI_HEIGHT][HDMI_WIDTH][3] __attribute__((aligned(HDMI_FRAME_ALIGN)));
 static unsigned int draw_buffer;
@@ -16,6 +16,7 @@ static bool movement_input, inventory_input, direction_input;
 static unsigned int previous_buttons;
 static int previous_direction;
 static uint64_t repeat_at;
+static struct rogue_button_repeat button_repeat;
 static uint64_t next_poll;
 
 void pixel_begin(int width, int height)
@@ -133,14 +134,14 @@ static int read_controller(int timeout_ms, enum rogue_input_context context)
         int x = (joystick.axis_x > 0) - (joystick.axis_x < 0);
         int y = (joystick.axis_y > 0) - (joystick.axis_y < 0);
         int direction = rogue_joystick_direction(context, x, y, buttons);
-        int action = rogue_joystick_action(context, pressed);
+        int action = rogue_joystick_buttons(context, buttons, pressed, now, &button_repeat);
         if (direction != previous_direction) {
             previous_direction = direction;
-            repeat_at = now + FIRST_REPEAT_MS;
+            repeat_at = now + ROGUE_FIRST_REPEAT_MS;
             if (!action)
                 action = direction;
-        } else if (direction && direction != '<' && direction != '>' && now >= repeat_at && !action) {
-            repeat_at = now + REPEAT_MS;
+        } else if (rogue_joystick_direction_repeats(direction) && now >= repeat_at && !action) {
+            repeat_at = now + ROGUE_REPEAT_MS;
             action = direction;
         }
         if (action)
@@ -176,4 +177,4 @@ void pixel_text_input(int enabled) { (void)enabled; }
 int pixel_toggle_debug_grid(void) { return 0; }
 void pixel_hide(void) {}
 void pixel_show(void) {}
-void pixel_flush_keys(void) { repeat_at = pixel_ticks() + FIRST_REPEAT_MS; }
+void pixel_flush_keys(void) { repeat_at = pixel_ticks() + ROGUE_FIRST_REPEAT_MS; }

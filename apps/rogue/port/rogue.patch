@@ -105,13 +105,22 @@
 +#include "game/ui/front_screen.h"
  #include "platform/pixel_display.h"
  
- static void search_nearby(bool report_traps);
+ static void search_nearby(bool report_results);
+@@ -30,7 +31,7 @@
+         if (ch == 'g' && pixel_toggle_debug_grid())
+             continue;
+         if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o' || ch == '?' || ch == '/')) {
+-            enum panel_entry entry = PANEL_TABS;
++            enum panel_entry entry = PANEL_INVENTORY_TABS;
+             switch (ch) {
+             case 'i': entry = PANEL_INVENTORY; break;
+             case 'o': entry = PANEL_OPTIONS; break;
 @@ -837,7 +838,8 @@
  	strcpy(prbuf, "");
      else
  	strcpy(prbuf, elsewise);
 -    bool accepted = get_str(prbuf, game_screen) == NORM;
-+    bool accepted = front_edit_panel_text(prbuf, MAXSTR, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED;
++    bool accepted = front_edit_panel_text(prbuf, MAXSTR, NUMCOLS - 4, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED;
 +    refresh_game_window(game_screen);
      if (accepted && (!*guess || strcmp(*guess, prbuf) != 0))
      {
@@ -141,8 +150,9 @@
          for (int i = 0; i < count; ++i)
              draw_name_key(first_row, i, keys[i], i == selected, columns);
 -        RogueText hint = empty ? TXT_NAME_REQUIRED : TXT_NAME_KEYS;
+-        text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
 +        RogueText hint = leave_panel ? TXT_NNIX_TEXT_HINT : TXT_NNIX_TEXT_DONE;
-         text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
++        draw_panel_hint(lang_text(hint));
          pixel_present();
          int column, row;
 @@ -619,10 +619,8 @@
@@ -162,16 +172,16 @@
  
 +static void draw_panel_name(const char *preview, const void *context)
 +{
-+    refresh_game_window(game_screen);
 +    for (int row = DUNGEON_ROWS; row < HINT_ROW; ++row)
-+        text_at(row, 0, NUMCOLS, "", TRUE);
-+    text_at(DUNGEON_ROWS, 2, NUMCOLS, context, TRUE);
-+    text_at(DUNGEON_ROWS + 1, 2, NUMCOLS, preview, TRUE);
++        for (int column = 0; column < NUMCOLS; ++column)
++            draw_glyph(row, column, ' ', FALSE);
++    text_at(DUNGEON_ROWS, 2, NUMCOLS, context, FALSE);
++    text_at(DUNGEON_ROWS + 1, 2, NUMCOLS, preview, FALSE);
 +}
 +
-+enum text_panel_result front_edit_panel_text(char *value, size_t capacity, const char *label)
++enum text_panel_result front_edit_panel_text(char *value, size_t capacity, unsigned int columns, const char *label)
 +{
-+    struct name_editor editor = {.name = value, .capacity = capacity, .columns = NUMCOLS - 4};
++    struct name_editor editor = {.name = value, .capacity = capacity, .columns = columns};
 +    bool leave_panel = FALSE;
 +    if (edit_name(&editor, NULL, draw_panel_name, label, &leave_panel))
 +        return TEXT_PANEL_ACCEPTED;
@@ -184,27 +194,19 @@
 +++ b/src/game/ui/front_screen.h
 @@ -7,6 +7,8 @@
  enum { FRONT_NEW, FRONT_LOAD, FRONT_QUIT };
- enum { SCORE_NAME_COLUMNS = 22 };
+ unsigned int front_score_name_columns(void);
  
 +enum text_panel_result { TEXT_PANEL_CANCELLED, TEXT_PANEL_ACCEPTED, TEXT_PANEL_LEAVE };
-+enum text_panel_result front_edit_panel_text(char *value, size_t capacity, const char *label);
++enum text_panel_result front_edit_panel_text(char *value, size_t capacity, unsigned int columns, const char *label);
  int front_menu(int *load_slot, const char *error);
  bool front_new_game_name(char name[SAVE_SLOT_NAME_BYTES], const char *default_name);
  bool front_new_game_password(char password[SAVE_PASSWORD_BYTES]);
 --- a/src/game/ui/options.c
 +++ b/src/game/ui/options.c
-@@ -20,6 +20,7 @@
- #include "core/save_slot.h"
- #include "game/ui/glyph_bitmap.h"
- #include "game/ui/status_panel.h"
-+#include "game/ui/front_screen.h"
- #include "platform/pixel_display.h"
- 
- #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
-@@ -103,31 +104,15 @@
- {
-     editing_option = index;
-     snprintf(option_draft, sizeof option_draft, "%s", value);
+@@ -107,32 +107,17 @@
+         copy_text_columns(option_draft, sizeof option_draft, value, columns);
+     else
+         snprintf(option_draft, sizeof option_draft, "%s", value);
 -    pixel_text_input(TRUE);
 -    int key;
 -    for (;;) {
@@ -214,7 +216,8 @@
 -        if (key == PIXEL_CLOSE)
 -            leave(0);
 -        if (key == '\n' || key == '\r') {
--            if (*option_draft && strcmp(value, option_draft) != 0) {
+-            if (*option_draft && (value != whoami || !text_is_blank(option_draft)) &&
+-                strcmp(value, option_draft) != 0) {
 -                strcpy(value, option_draft);
 -                mark_save_changed();
 -            }
@@ -225,15 +228,17 @@
 -        if (key == '\b' || key == 127)
 -            remove_text_character(option_draft);
 -        else
--            append_text_character(option_draft, MAXINP + 1, MAXINP, key);
+-            append_text_character(option_draft, MAXINP + 1, columns, key);
 -    }
 -    pixel_text_input(FALSE);
 +    char draft[MAXINP + 1];
-+    snprintf(draft, sizeof draft, "%s", value);
-+    enum text_panel_result result = front_edit_panel_text(draft, sizeof draft, lang_text(optlist[index].o_prompt));
++    snprintf(draft, sizeof draft, "%s", option_draft);
++    unsigned int editor_columns = value == whoami ? columns : NUMCOLS - 4;
++    enum text_panel_result result = front_edit_panel_text(draft, sizeof draft, editor_columns, lang_text(optlist[index].o_prompt));
      editing_option = -1;
 -    return key == '\t' ? PANEL_OPTION_LEAVE : PANEL_OPTION_DONE;
-+    if (result == TEXT_PANEL_ACCEPTED && strcmp(value, draft) != 0) {
++    if (result == TEXT_PANEL_ACCEPTED && (value != whoami || !text_is_blank(draft)) &&
++        strcmp(value, draft) != 0) {
 +        strcpy(value, draft);
 +        mark_save_changed();
 +    }
@@ -351,17 +356,16 @@
          panel_notice = 0;
 --- a/src/lang/strings.def
 +++ b/src/lang/strings.def
-@@ -191,7 +191,7 @@
+@@ -191,6 +191,6 @@
  ROGUE_STRING(FRONT_NO_SCORES, "기록된 점수가 없습니다.", "No scores yet.")
  ROGUE_STRING(FRONT_SCORE_COLUMNS, "순위        점수  층수  이름", "Rank       Score Floor  Name")
  ROGUE_STRING(FRONT_SCORE_ENDING, "엔딩", "Ending")
 -ROGUE_STRING(FRONT_MENU_KEYS, "위/아래: 메뉴 선택  Enter: 실행  Esc: 종료", "Up/Down: Select menu item  Enter: Open  Esc: Quit")
-+ROGUE_STRING(FRONT_MENU_KEYS, "스틱 메뉴 선택  A 실행  B 종료", "Stick select  A open  B quit")
++ROGUE_STRING(FRONT_MENU_KEYS, "↑/↓ 메뉴 선택  A 실행  B 종료", "↑/↓ Select menu  A open  B quit")
  ROGUE_STRING(FRONT_LOAD_KEYS, "방향키: 슬롯 선택  Enter: 불러오기  Esc: 시작 화면", "Arrows: Select slot  Enter: Load  Esc: Main menu")
  ROGUE_STRING(FRONT_LOAD_ERROR, "저장 파일을 불러오지 못했습니다.", "Could not load the saved game.")
- ROGUE_STRING(SLOT_EMPTY, "빈 슬롯", "Empty slot")
 @@ -212,7 +212,7 @@
- ROGUE_STRING(END_GRAVE, "편히 잠들다", "Rest in peace")
+ ROGUE_STRING(END_GRAVE_CAUSE, "사망 원인", "killed by")
  ROGUE_STRING(END_VICTORY_TITLE, "던전에서 살아 돌아왔습니다!", "You escaped the dungeon!")
  ROGUE_STRING(END_VICTORY_LOOT, "전리품을 팔아 모험의 보상을 받습니다.", "You sell your loot and collect the rewards of your adventure.")
 -ROGUE_STRING(END_CONTINUE_ENTER, "Enter: 계속", "Enter: Continue")
@@ -369,7 +373,7 @@
  ROGUE_STRING(END_QUIT_GOLD, "금화 %d개를 가진 채 던전을 떠났습니다.", "You left the dungeon with %d gold.")
  ROGUE_STRING(SCORE_DIED, "사망", "Died")
  ROGUE_STRING(SCORE_QUIT, "진행중", "In progress")
-@@ -263,10 +263,10 @@
+@@ -263,14 +263,14 @@
  ROGUE_STRING(ACTION_THROW, "투척", "throw")
  ROGUE_STRING(ACTION_NAME, "이름 붙이기", "name")
  ROGUE_STRING(ACTION_DROP, "버리기", "drop")
@@ -381,6 +385,10 @@
 +ROGUE_STRING(HINT_RETURN_SPACE, "A 복귀", "A back")
 +ROGUE_STRING(HINT_CONTINUE_SPACE, "A 계속", "A continue")
 +ROGUE_STRING(HINT_NEXT_PAGE, "A 다음 페이지", "A next page")
+ ROGUE_STRING(DEBUG_MONSTERS, "몬스터 (A-Z)", "Monsters (A-Z)")
+ ROGUE_STRING(DEBUG_ITEMS, "아이템과 효과", "Items and effects")
+ ROGUE_STRING(DEBUG_TERRAIN, "지형과 광선", "Terrain and bolts")
+ ROGUE_STRING(DEBUG_ROOM_KEYS, "F1/Esc 복귀  G 격자", "F1/Esc back  G grid")
  ROGUE_STRING(HELP_KEY_PROMPT, "도움말을 볼 키를 누르세요. 전체 도움말은 *입니다.", "Press a command key for help, or * to list all commands.")
  ROGUE_STRING(HELP_UNKNOWN_KEY, "알 수 없는 키 '%s'", "Unknown key '%s'")
  ROGUE_STRING(OPT_TERSE, "짧은 메시지", "Short messages")
@@ -396,27 +404,27 @@
 +ROGUE_STRING(NNIX_CONTROLS_REST, "D: 휴식", "D: Rest")
 +ROGUE_STRING(NNIX_CONTROLS_PICKUP, "W: 줍기", "W: Pick up")
 +ROGUE_STRING(NNIX_CONTROLS_SEARCH, "X: 탐색과 주변 함정 확인", "X: Search and show nearby traps")
-+ROGUE_STRING(NNIX_CONTROLS_INVENTORY, "Y: 인벤토리 / 던전 복귀", "Y: Inventory / return to dungeon")
++ROGUE_STRING(NNIX_CONTROLS_INVENTORY, "Y: 인벤토리 탭 선택 / 던전 복귀", "Y: Select inventory tab / return to dungeon")
 +ROGUE_STRING(NNIX_CONTROLS_USE, "인벤토리 A: 사용·장착·해제", "Inventory A: Use / equip / unequip")
 +ROGUE_STRING(NNIX_CONTROLS_THROW, "인벤토리 B: 투척", "Inventory B: Throw")
 +ROGUE_STRING(NNIX_CONTROLS_NAME, "인벤토리 C: 이름 붙이기", "Inventory C: Name")
 +ROGUE_STRING(NNIX_CONTROLS_DROP, "인벤토리 D: 버리기", "Inventory D: Drop")
 +ROGUE_STRING(NNIX_CONTROLS_CANCEL, "메뉴 B: 취소", "Menu B: Cancel")
-+ROGUE_STRING(NNIX_MAP_HINT, "Y 가방  스틱 이동  A 공격  X 탐색", "Y inventory  Stick move  A attack  X search")
-+ROGUE_STRING(NNIX_STAIRS_DOWN, "C+스틱 아래 내려가기", "C+stick down: Descend")
-+ROGUE_STRING(NNIX_STAIRS_BOTH, "C+스틱 위 오르기  C+스틱 아래 내려가기", "C+stick up: Ascend  C+stick down: Descend")
-+ROGUE_STRING(NNIX_TAB_HINT, "Y 복귀  스틱 위/아래 탭 선택  오른쪽 내용", "Y back  Stick up/down tabs  Right open")
-+ROGUE_STRING(NNIX_CONTENT_HINT, "Y 복귀  왼쪽 탭 목록  스틱 위/아래 선택", "Y back  Left tabs  Stick up/down select")
-+ROGUE_STRING(NNIX_SELECT_HINT, "Y 복귀  왼쪽 탭 목록  스틱 위/아래 선택  A 확인", "Y back  Left tabs  Stick up/down select  A confirm")
-+ROGUE_STRING(NNIX_TEXT_HINT, "스틱 키 선택  A 입력  B 취소", "Stick select key  A type  B cancel")
-+ROGUE_STRING(NNIX_TEXT_DONE, "스틱 키 선택  A 입력  Y 완료 키  B 취소", "Stick select key  A type  Y Done key  B cancel")
-+ROGUE_STRING(NNIX_SLOT_LOAD_KEYS, "스틱 슬롯 선택  A 불러오기  B 돌아가기", "Stick select slot  A load  B back")
++ROGUE_STRING(NNIX_MAP_HINT, "Y 패널  A 공격  B 달리기  C 계단  D 휴식  W 줍기  X 탐색", "Y panel  A attack  B run  C stairs  D rest  W pick up  X search")
++ROGUE_STRING(NNIX_STAIRS_DOWN, "Y 패널  A 공격  B 달리기  C+↓ 내려가기  D 휴식  W 줍기  X 탐색", "Y panel  A attack  B run  C+↓ descend  D rest  W pick up  X search")
++ROGUE_STRING(NNIX_STAIRS_BOTH, "Y 패널  A 공격  B 달리기  C+↑/↓ 오르내리기  D 휴식  W 줍기  X 탐색", "Y panel  A attack  B run  C+↑/↓ stairs  D rest  W pick up  X search")
++ROGUE_STRING(NNIX_TAB_HINT, "Y 복귀  ↑/↓ 탭 선택  → 내용", "Y back  ↑/↓ tabs  → open")
++ROGUE_STRING(NNIX_CONTENT_HINT, "Y 복귀  ← 탭 목록  ↑/↓ 선택", "Y back  ← tabs  ↑/↓ select")
++ROGUE_STRING(NNIX_SELECT_HINT, "Y 복귀  ← 탭 목록  ↑/↓ 선택  A 확인", "Y back  ← tabs  ↑/↓ select  A confirm")
++ROGUE_STRING(NNIX_TEXT_HINT, "↑↓←→ 키 선택  A 입력  B 취소", "↑↓←→ select key  A type  B cancel")
++ROGUE_STRING(NNIX_TEXT_DONE, "↑↓←→ 키 선택  A 입력  Y 완료 키  B 취소", "↑↓←→ select key  A type  Y Done key  B cancel")
++ROGUE_STRING(NNIX_SLOT_LOAD_KEYS, "↑↓←→ 슬롯 선택  A 불러오기  B 돌아가기", "↑↓←→ select slot  A load  B back")
 +
 +ROGUE_STRING(NNIX_GAME_NEW_CONFIRM, "저장하고 새로 시작할까요? (A 확인 / B 취소)", "Save and start a new run? (A confirm / B cancel)")
 +ROGUE_STRING(NNIX_GAME_TITLE_CONFIRM, "타이틀로 돌아갈까요? (A 확인 / B 취소)", "Return to title? (A confirm / B cancel)")
 +ROGUE_STRING(NNIX_GAME_QUIT_CONFIRM, "종료할까요? (A 확인 / B 취소)", "Quit? (A confirm / B cancel)")
-+ROGUE_STRING(NNIX_INVENTORY_HINT, "Y 복귀  왼쪽 탭", "Y back  Left tabs")
-+ROGUE_STRING(NNIX_MSG_TABS, "Y 복귀  스틱 위/아래 탭 선택", "Y back  Stick up/down select tab")
++ROGUE_STRING(NNIX_INVENTORY_HINT, "Y 복귀  ← 탭", "Y back  ← tabs")
++ROGUE_STRING(NNIX_MSG_TABS, "Y 복귀  ↑/↓ 탭 선택", "Y back  ↑/↓ select tab")
 +ROGUE_STRING(NNIX_DIRECTION_PROMPT, "스틱으로 방향을 고르세요. (B 취소)", "Choose a direction with the stick. (B cancel)")
  
  ROGUE_STRING(FRONT_SCORE_POINTS, "점수", "Score")
@@ -452,7 +460,33 @@
  
  void pixel_movement_input(int enabled)
  {
-@@ -400,6 +402,12 @@
+@@ -358,9 +360,24 @@
+     if (ui && pending_text && *pending_text)
+         return decode_utf8(&pending_text);
++    start_panel_input();
+     uint64_t deadline = timeout_ms >= 0 ? SDL_GetTicks() + (uint64_t)timeout_ms : 0;
+     SDL_Event event;
+     for (;;) {
+         int newest = movement_input ? newest_arrow() : -1;
+-        if (newest >= 0 && !SDL_PollEvent(&event)) {
++        if (panel_joystick || held_buttons) {
++            if (!SDL_PollEvent(&event)) {
++                int action = poll_desktop_input(ui);
++                if (action)
++                    return action;
++                uint64_t now = SDL_GetTicks();
++                if (timeout_ms >= 0 && now >= deadline)
++                    return PIXEL_TIMEOUT;
++                int delay = PANEL_POLL_MS;
++                if (timeout_ms >= 0 && deadline - now < (uint64_t)delay)
++                    delay = (int)(deadline - now);
++                if (!SDL_WaitEventTimeout(&event, delay))
++                    continue;
++            }
++        } else if (newest >= 0 && !SDL_PollEvent(&event)) {
+             uint64_t now = SDL_GetTicks();
+             if (now >= arrow_repeat_at) {
+@@ -400,6 +404,12 @@
                  *row = (int)(y * frame->h / box.h) / GLYPH_SIZE;
                  return UI_CLICK;
              }
@@ -465,7 +499,7 @@
          }
          if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
              SDL_zeroa(arrow_order);
-@@ -473,14 +481,11 @@
+@@ -473,14 +483,11 @@
  void pixel_text_input(int enabled)
  {
      pending_text = NULL;

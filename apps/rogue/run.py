@@ -11,7 +11,7 @@ from build import BUILD_ROOT, add_target_argument, build, check_host
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_target_argument(parser)
-    parser.add_argument("--debug", action="store_true", help="g 키로 격자 표시를 사용할 수 있는 데스크톱 모드")
+    parser.add_argument("--debug", action="store_true", help="g 격자 표시와 F1 타일 확인방을 지원하는 데스크톱 모드")
     parser.add_argument("--runner", help="nnix .app 경로를 인자로 받는 MMIX 실행 도구")
     args = parser.parse_args()
     check_host(args.target)
