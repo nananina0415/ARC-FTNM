@@ -20,10 +20,6 @@
 #include "rogue.h"
 #include "game/ui/front_screen.h"
 
-#ifndef ROGUE_DEFAULT_PLAYER_NAME
-#define ROGUE_DEFAULT_PLAYER_NAME "Rogue"
-#endif
-
 enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_RESUME, GAME_EXIT };
 #ifdef ROGUE_NNIX
 static void *game_return[5];

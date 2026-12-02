@@ -9,6 +9,7 @@
 
 enum {
     BOX_TOP = 6, BOX_BOTTOM = DISPLAY_ROWS - 4, BOX_LEFT = 3, BOX_RIGHT = NUMCOLS - 4,
+    SCORE_FULL_LEFT = 2, SCORE_FULL_RIGHT = NUMCOLS - 3,
     SCORES_RIGHT = 53, BUTTONS_LEFT = SCORES_RIGHT + 3, BUTTON_TOP = BOX_TOP + 5,
     SCORES_FIRST = BOX_TOP + 4, SCORES_PAGE = BOX_BOTTOM - SCORES_FIRST,
     KEY_COLUMNS = 8, KEY_WIDTH = 8, KEY_GRID_LEFT = (NUMCOLS - KEY_COLUMNS * KEY_WIDTH) / 2,
@@ -78,75 +79,89 @@ static int read_ui(int *column, int *row)
 static int score_count(const SCORE *scores)
 {
     int count = 0;
-    while (scores && count < (int)numscores && scores[count].sc_score)
+    while (scores && count < (int)numscores && score_entry_present(&scores[count]))
         ++count;
     return count;
 }
 
-static const char *score_ending_text(const SCORE *entry, char *buffer, size_t capacity)
+static void score_ending_text(const SCORE *entry, char *text, size_t size)
 {
-    const char *ending = score_outcome(entry->sc_flags);
     const char *cause = score_death_cause(entry, FALSE);
-    if (!cause)
-        return ending;
-    snprintf(buffer, capacity, lang_text(TXT_SCORE_OUTCOME_CAUSE), ending, cause);
-    return buffer;
+    const char *outcome = score_outcome(cause ? 0 : entry->sc_flags);
+    if (cause && entry->sc_flags == 3)
+        snprintf(text, size, "\xe2\x97\x86 %s", cause);
+    else if (cause)
+        snprintf(text, size, lang_text(TXT_SCORE_OUTCOME_CAUSE), outcome, cause);
+    else
+        snprintf(text, size, "%s", outcome);
 }
 
-static void draw_scores(const SCORE *scores, int right, int first, int marked, bool focused)
+static void score_cell(int row, int start, int end, const char *text, bool right, bool highlight)
 {
-    int left = BOX_LEFT;
-    int count = score_count(scores);
+    if (right)
+        start += max(0, end - start - (int)text_width(text));
+    text_at(row, start, end, text, highlight);
+}
+
+static void draw_scores(const SCORE *scores, int first, int marked, bool focused, bool full)
+{
+    enum { RANK, POINTS, FLOOR, PLAYER_NAME, ENDING, ELAPSED, COLUMN_COUNT };
+    const int widths[COLUMN_COUNT] = {2, 10, full ? 10 : 5, 0, 16, 18};
+    const RogueText headers[COLUMN_COUNT] = {
+        TXT_NONE, TXT_FRONT_SCORE_POINTS, full ? TXT_FRONT_SCORE_FLOOR : TXT_FRONT_SCORE_FLOOR_SHORT,
+        TXT_FRONT_SCORE_NAME, TXT_FRONT_SCORE_ENDING, TXT_FRONT_SCORE_ELAPSED
+    };
+    const bool right_aligned[COLUMN_COUNT] = {true, true, true, false, false, true};
+    int left = full ? SCORE_FULL_LEFT : BOX_LEFT;
+    int right = full ? SCORE_FULL_RIGHT : SCORES_RIGHT;
+    int first_column = left + 2, end_column = right - 1;
+    int start[COLUMN_COUNT], end[COLUMN_COUNT], name_width = end_column - first_column;
+
+    for (int col = 0; col < COLUMN_COUNT; ++col)
+        if ((full || col != ENDING) && col != PLAYER_NAME)
+            name_width -= widths[col] + 1;
+    int column = first_column;
+    for (int col = 0; col < COLUMN_COUNT; ++col) {
+        start[col] = column;
+        int width = col == PLAYER_NAME ? name_width : widths[col];
+        if (!full && col == ENDING)
+            width = 0;
+        end[col] = column + width;
+        if (width)
+            column = end[col] + 1;
+    }
+
     draw_box(left, right, BOX_TOP, BOX_BOTTOM);
-    text_at(BOX_TOP + 1, left + 2, right, lang_text(TXT_FRONT_SCORES), focused);
+    text_at(BOX_TOP + 1, first_column, right, lang_text(TXT_FRONT_SCORES), focused);
+    int count = score_count(scores);
     if (!count) {
-        text_at(SCORES_FIRST, left + 2, right, lang_text(TXT_FRONT_NO_SCORES), FALSE);
+        text_at(SCORES_FIRST, first_column, right, lang_text(TXT_FRONT_NO_SCORES), FALSE);
         return;
     }
-    enum { SCORE_NUMBER_COLUMNS = 21, MIN_NAME_COLUMNS = 8, MIN_ENDING_COLUMNS = 12 };
+
     int header_row = BOX_TOP + 3;
-    int name_column = left + SCORE_NUMBER_COLUMNS;
-    bool detailed = right == BOX_RIGHT;
-    int time_width = text_width(lang_text(TXT_FRONT_SCORE_ELAPSED));
-    int ending_width = MIN_ENDING_COLUMNS;
-    char line[MAXSTR];
-    for (int i = 0; i < count; ++i) {
-        format_score_time(&scores[i], line, sizeof line);
-        int width = text_width(line);
-        time_width = max(time_width, width);
-        if (detailed) {
-            width = text_width(score_ending_text(&scores[i], line, sizeof line));
-            ending_width = max(ending_width, width);
-        }
-    }
-    int content_end = right - 1;
-    int time_limit = content_end - name_column - MIN_NAME_COLUMNS - (detailed ? MIN_ENDING_COLUMNS : 0);
-    if (time_width > time_limit)
-        time_width = time_limit;
-    int time_column = content_end - time_width;
-    int ending_column = time_column;
-    if (detailed) {
-        ending_column = max(name_column + MIN_NAME_COLUMNS, time_column - ending_width - 1);
-        text_at(header_row, ending_column, time_column - 1, lang_text(TXT_FRONT_SCORE_ENDING), FALSE);
-    }
-    int name_end = ending_column - 1;
-    text_at(header_row, left + 2, name_column, lang_text(TXT_FRONT_SCORE_NUMBERS), FALSE);
-    text_at(header_row, name_column, name_end, lang_text(TXT_FRONT_SCORE_NAME), FALSE);
-    text_at(header_row, time_column, content_end, lang_text(TXT_FRONT_SCORE_ELAPSED), FALSE);
+    draw_glyph(header_row, start[RANK], 0x265b, FALSE);
+    for (int col = POINTS; col < COLUMN_COUNT; ++col)
+        if (start[col] < end[col])
+            text_at(header_row, start[col], end[col], lang_text(headers[col]), FALSE);
 
     for (int i = first; i < count && i < first + SCORES_PAGE; ++i) {
         const SCORE *entry = &scores[i];
         int row = SCORES_FIRST + i - first;
         bool highlight = i == marked;
-        snprintf(line, sizeof line, "%2d %10d %3d ", i + 1, entry->sc_score, entry->sc_level);
-        text_at(row, left + 2, name_column, line, FALSE);
-        text_at(row, name_column, name_end, entry->sc_name, highlight);
-        if (detailed)
-            text_at(row, ending_column, time_column - 1, score_ending_text(entry, line, sizeof line), highlight);
-        format_score_time(entry, line, sizeof line);
-        text_at(row, time_column, content_end, line, highlight);
+        char rank[16], points[16], floor[16], ending[MAXSTR], elapsed[32];
+        snprintf(rank, sizeof rank, "%d", i + 1);
+        snprintf(points, sizeof points, "%d", entry->sc_score);
+        snprintf(floor, sizeof floor, "%d", entry->sc_level);
+        score_ending_text(entry, ending, sizeof ending);
+        format_score_time(entry, elapsed, sizeof elapsed);
+        const char *values[COLUMN_COUNT] = {rank, points, floor, entry->sc_name, ending, elapsed};
+        if (highlight)
+            text_at(row, first_column, end_column, "", TRUE);
+        for (int col = 0; col < COLUMN_COUNT; ++col)
+            if (start[col] < end[col])
+                score_cell(row, start[col], end[col], values[col], right_aligned[col], highlight);
     }
-
 }
 
 static void move_score_page(int *first, const SCORE *scores, int delta)
@@ -267,7 +282,7 @@ int front_menu(int *load_slot, const char *error)
     for (;;) {
         reset_front_screen();
         draw_front_title();
-        draw_scores(scores, SCORES_RIGHT, first_score, -1, score_focus);
+        draw_scores(scores, first_score, -1, score_focus, false);
         draw_box(BUTTONS_LEFT, BOX_RIGHT, BOX_TOP, BOX_BOTTOM);
         text_at(BOX_TOP + 1, BUTTONS_LEFT + 2, BOX_RIGHT, lang_text(TXT_TAB_GAME), FALSE);
         for (int i = 0; i < (int)(sizeof buttons / sizeof *buttons); ++i) {
@@ -616,7 +631,9 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
         if (key == KEY_DONE) {
             commit_name_syllable(editor);
             trim_name(editor->name);
-            if (*editor->name || fallback) {
+            if (!*editor->name && fallback)
+                snprintf(editor->name, editor->capacity, "%s", fallback);
+            if (*editor->name) {
                 accepted = TRUE;
                 break;
             }
@@ -670,7 +687,8 @@ void front_enter_score_name(int grave_name_row, int grave_name_column)
         .row = grave_name_row >= 0 ? grave_name_row : 0,
         .column = grave_name_row >= 0 ? grave_name_column : KEY_GRID_RIGHT - SCORE_NAME_COLUMNS
     };
-    if (edit_name(&editor, whoami, draw_score_name, &position, NULL) && *name)
+    const char *default_name = whoami[0] ? whoami : ROGUE_DEFAULT_PLAYER_NAME;
+    if (edit_name(&editor, default_name, draw_score_name, &position, NULL))
         strcpy(whoami, name);
 }
 
@@ -720,7 +738,7 @@ void front_scoreboard(const SCORE *scores, int selected)
     move_score_page(&first, scores, selected >= SCORES_PAGE ? selected - SCORES_PAGE + 1 : 0);
     for (;;) {
         begin_screen(TXT_FRONT_SCORES);
-        draw_scores(scores, BOX_RIGHT, first, selected, FALSE);
+        draw_scores(scores, first, selected, FALSE, true);
         text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(TXT_FRONT_SCORE_BACK_KEYS), FALSE);
         pixel_present();
         int column, row;

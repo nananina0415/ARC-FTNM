@@ -72,6 +72,12 @@ MMIX 산출물은 UART로 진입 메시지를 출력하고 nnix로 돌아오는 
 
 데스크톱판의 configure 옵션과 수동 빌드 명령은 [빌드 안내](docs/ROGUE_README.md#building-from-source)에 있습니다.
 
+## 글꼴 리소스
+
+기본 글리프는 [GNU Unifont 17.0.05 BDF](../../../nnix-os/res/unifont-17.0.05.bdf)에서 추출합니다. BMP 밖의 기호와 이모지용 원본은 [GNU Unifont Upper 17.0.05 HEX](res/unifont_upper-17.0.05.hex)입니다. 두 리소스에는 [SIL Open Font License 1.1](res/Unifont-OFL.txt)이 적용됩니다. [GNU Unifont 17.0.05 배포 목록](https://unifoundry.com/pub/unifont/unifont-17.0.05/font-builds/)
+
+던전 타일의 렌더링 목록에서 사용하는 코드 포인트만 확장 글꼴에서 추출해 빌드에 포함할 예정입니다.
+
 ## CLI로 게임 화면 확인
 
 ARC-FTNM 루트에서 다음 명령을 실행하면 실제 게임에 키를 보내고, 입력을 기다릴 때마다 화면 전체를 UTF-8로 기록합니다. 각 화면은 터미널과 세션 디렉터리의 번호별 텍스트 파일에 남습니다. 같은 시드로 키를 이어 붙이면 이전 플레이를 재현할 수 있습니다. 화면의 모양을 볼 때는 --image 옵션을 추가해 BMP도 저장합니다.

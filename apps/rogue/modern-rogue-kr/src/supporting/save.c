@@ -405,8 +405,10 @@ rd_score(SCORE *top_ten)
 	for(i = 0; i < numscores; i++)
     {
         if (encread(top_ten[i].sc_name, MAXSTR, scoreboard) != MAXSTR ||
-            encread(scoreline, SCORE_LINE_BYTES, scoreboard) != SCORE_LINE_BYTES)
+            encread(scoreline, SCORE_LINE_BYTES, scoreboard) != SCORE_LINE_BYTES) {
+            top_ten[i] = (SCORE){0};
             break;
+        }
         top_ten[i].sc_name[MAXSTR - 1] = '\0';
         scoreline[SCORE_LINE_BYTES] = '\0';
         int extra = 0;
@@ -415,7 +417,7 @@ rd_score(SCORE *top_ten)
                    &entry->sc_uid, &entry->sc_score, &entry->sc_flags, &entry->sc_monster,
                    &entry->sc_level, &entry->sc_time, &extra) != 6 ||
             entry->sc_score < 0 || entry->sc_flags > 3) {
-            entry->sc_score = 0;
+            *entry = (SCORE){0};
             continue;
         }
         unsigned long long turns;

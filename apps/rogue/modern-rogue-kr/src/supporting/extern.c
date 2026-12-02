@@ -429,10 +429,16 @@ void format_adventure_time(char *text, size_t size, uint64_t turns, bool journal
 {
     enum { MINUTES_PER_HOUR = 60, HOURS_PER_DAY = 24,
            MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY };
-    snprintf(text, size, lang_text(journal ? TXT_JOURNAL_TIME : TXT_SCORE_ELAPSED),
-             (unsigned long long)(turns / MINUTES_PER_DAY + journal),
-             (unsigned)(turns / MINUTES_PER_HOUR % HOURS_PER_DAY),
-             (unsigned)(turns % MINUTES_PER_HOUR));
+    enum { DAYS_PER_YEAR = 365 };
+    uint64_t days = turns / MINUTES_PER_DAY;
+    unsigned hours = (unsigned)(turns / MINUTES_PER_HOUR % HOURS_PER_DAY);
+    unsigned minutes = (unsigned)(turns % MINUTES_PER_HOUR);
+    if (journal)
+        snprintf(text, size, lang_text(TXT_JOURNAL_TIME), (unsigned long long)(days + 1), hours, minutes);
+    else
+        snprintf(text, size, "%04lluy %03ud %02uh %02um",
+                 (unsigned long long)(days / DAYS_PER_YEAR <= 9999 ? days / DAYS_PER_YEAR : 9999),
+                 (unsigned)(days % DAYS_PER_YEAR), hours, minutes);
 }
 
 static void clear_item_guesses(struct obj_info *items, size_t count)

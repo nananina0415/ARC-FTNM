@@ -69,7 +69,7 @@ static int insert_score(SCORE *scores, int amount, int flags, char monster)
     unsigned int uid = md_getuid();
     int rank = 0;
     for (; rank < (int)numscores; ++rank) {
-        if (amount > scores[rank].sc_score)
+        if (!score_entry_present(&scores[rank]) || amount > scores[rank].sc_score)
             break;
         if (!allscore && flags != 2 && scores[rank].sc_uid == uid && scores[rank].sc_flags != 2)
             return -1;
@@ -85,7 +85,7 @@ static int insert_score(SCORE *scores, int amount, int flags, char monster)
     SCORE *entry = scores + rank;
     *entry = (SCORE){
         .sc_uid = uid, .sc_score = amount, .sc_flags = (unsigned int)flags,
-        .sc_monster = (unsigned char)monster, .sc_level = flags == 2 ? max_level : level,
+        .sc_monster = (unsigned char)monster, .sc_level = max(max_level, level),
         .sc_time = (unsigned int)time(NULL),
         .sc_turns = adventure_turns, .sc_has_turns = TRUE
     };
@@ -120,7 +120,7 @@ static bool manage_scores(bool edit)
     rd_score(scores);
     bool changed = FALSE;
     puts(lang_text(TXT_FRONT_SCORES));
-    for (unsigned int i = 0; i < numscores && scores[i].sc_score;) {
+    for (unsigned int i = 0; i < numscores && score_entry_present(&scores[i]);) {
         print_score_entry(&scores[i], (int)i + 1);
         if (!edit) {
             printf(" (%s)", md_getrealname(scores[i].sc_uid));
@@ -178,7 +178,8 @@ void score(int amount, int flags, char monster)
     SCORE *scores = calloc(numscores, sizeof *scores);
     int rank = -1;
     if (scores) {
-        bool locked = flags >= 0 && !noscore && amount > 0 && scoreboard && lock_sc();
+        bool eligible = flags >= 0 && (amount > 0 || (amount == 0 && flags != 1));
+        bool locked = eligible && !noscore && scoreboard && lock_sc();
         rd_score(scores);
         if (locked) {
             rank = insert_score(scores, amount, flags, monster);
@@ -193,7 +194,7 @@ void score(int amount, int flags, char monster)
     } else {
         puts(lang_text(TXT_FRONT_SCORES));
         puts(lang_text(TXT_FRONT_SCORE_COLUMNS));
-        for (unsigned int i = 0; scores && i < numscores && scores[i].sc_score; ++i) {
+        for (unsigned int i = 0; scores && i < numscores && score_entry_present(&scores[i]); ++i) {
             print_score_entry(&scores[i], (int)i + 1);
             putchar('\n');
         }

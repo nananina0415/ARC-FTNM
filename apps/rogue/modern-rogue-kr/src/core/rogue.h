@@ -14,6 +14,10 @@
 #include "extern.h"
 #include "lang/lang.h"
 
+#ifndef ROGUE_DEFAULT_PLAYER_NAME
+#define ROGUE_DEFAULT_PLAYER_NAME "Rogue"
+#endif
+
 #undef lines
 
 const char *monster_name(int type);

@@ -56,7 +56,6 @@ CFLAGS   = -O3
 LDFLAGS  =
 LIBS     = -lncursesw
 ROGUE_COLOR ?= 1
-override CPPFLAGS += -DROGUE_COLOR=$(ROGUE_COLOR)
 SDL_LIBS = -lSDL3
 PYTHON = python3
 RM       = rm -f
@@ -80,15 +79,15 @@ src/game/ui/glyph_bitmap.$(O): rogue_font.inc $(srcdir)/src/game/ui/glyph_bitmap
 .SUFFIXES: .obj
 
 .c.obj:
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" /c "$<" /Fo"$@"
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -DROGUE_COLOR=$(ROGUE_COLOR) -I. -I"$(srcdir)/src" /c "$<" /Fo"$@"
     
 .c.o:
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -DROGUE_COLOR=$(ROGUE_COLOR) -I. -I"$(srcdir)/src" -c "$<" -o "$@"
     
 $(PROGRAM): $(HDRS) $(OBJS) fixdocs check
 	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) $(SDL_LIBS) $(OUTFLAG)$@$(EXE)
  
-$(OBJS) tests/map_test.$(O): $(HDRS)
+$(OBJS) tests/map_test.$(O): $(HDRS) $(srcdir)/Makefile.std
 
 .PHONY: check
 check: map-test$(EXE)
@@ -97,8 +96,8 @@ check: map-test$(EXE)
 map-test$(EXE): $(COMMON_OBJS) tests/map_test.$(O) tests/game_main.$(O)
 	$(CC) $(LDFLAGS) $(COMMON_OBJS) tests/map_test.$(O) tests/game_main.$(O) $(LIBS) $(SDL_LIBS) $(OUTFLAG)$@
 
-tests/game_main.$(O): src/core/main.c $(HDRS)
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -I. -I"$(srcdir)/src" -Dmain=rogue_game_main $(COMPILE_ONLY) src/core/main.c $(OBJECT_OUT)"$@"
+tests/game_main.$(O): src/core/main.c $(HDRS) $(srcdir)/Makefile.std
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(FEATURES) -DROGUE_COLOR=$(ROGUE_COLOR) -I. -I"$(srcdir)/src" -Dmain=rogue_game_main $(COMPILE_ONLY) src/core/main.c $(OBJECT_OUT)"$@"
 
 clean:
 	$(RM) rogue_font.inc $(OBJS) tests/map_test.$(O) tests/game_main.$(O) map-test map-test.exe

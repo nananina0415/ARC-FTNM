@@ -31,10 +31,24 @@ static const struct {
     {TXT_GAME_REFRESH, CTRL('R')}, {TXT_GAME_SAVE, 'S'},
     {TXT_FRONT_LOAD, LOAD_GAME_ACTION}, {TXT_GAME_TITLE, 'Q'}, {TXT_GAME_QUIT, EXIT_GAME_ACTION}
 };
-static const RogueText help_topics[] = {
-    TXT_HELP_GOAL, TXT_HELP_FIRST, TXT_HELP_FOOD_RULE, TXT_HELP_TERRAIN_SYMBOLS,
-    TXT_HELP_ACTOR_SYMBOLS, TXT_HELP_ITEM_SYMBOLS, TXT_HELP_EQUIPMENT_SYMBOLS,
-    TXT_HELP_STAIRS_SYMBOL, TXT_HELP_TRAP_SYMBOL
+static const RogueText help_topics[] = {TXT_HELP_GOAL, TXT_HELP_FIRST, TXT_HELP_FOOD_RULE};
+static const struct {
+    uint16_t glyph;
+    RogueText label;
+} help_symbols[] = {
+    {0x00b7, TXT_HELP_SYMBOL_FLOOR}, {0x2501, TXT_HELP_SYMBOL_PASSAGE},
+    {0x25a3, TXT_HELP_SYMBOL_DOOR}, {0x2500, TXT_HELP_SYMBOL_WALL},
+    {0x265f, TXT_HELP_SYMBOL_PLAYER}, {0x9f8d, TXT_HELP_SYMBOL_MONSTER},
+    {0x2697, TXT_HELP_SYMBOL_POTION}, {0x25a7, TXT_HELP_SYMBOL_SCROLL},
+    {0x2668, TXT_HELP_SYMBOL_FOOD}, {0x25cf, TXT_HELP_SYMBOL_GOLD},
+    {0x2694, TXT_HELP_SYMBOL_WEAPON}, {0x26e8, TXT_HELP_SYMBOL_ARMOR},
+    {0x26ac, TXT_HELP_SYMBOL_RING}, {0x2695, TXT_HELP_SYMBOL_STICK},
+    {0x25c6, TXT_HELP_SYMBOL_AMULET},
+#ifdef ROGUE_NNIX
+    {0x25a4, TXT_HELP_SYMBOL_STAIRS_NNIX}, {0x26a0, TXT_HELP_SYMBOL_TRAP_NNIX}
+#else
+    {0x25a4, TXT_HELP_SYMBOL_STAIRS}, {0x26a0, TXT_HELP_SYMBOL_TRAP}
+#endif
 };
 #ifdef ROGUE_NNIX
 static const RogueText controller_help[] = {
@@ -115,9 +129,9 @@ static void move_content_selection(int step)
     reset_selection_timer();
 }
 
-static const uint16_t *wrap_message_line(const uint16_t *text, uint16_t *line)
+static const uint16_t *wrap_panel_line(const uint16_t *text, uint16_t *line, int columns)
 {
-    int length = 0, columns = CONTENT_WIDTH, last_space = 0;
+    int length = 0, last_space = 0;
     while (text[length] && text[length] != '\n') {
         int width = text_glyph_columns(text[length]);
         if (width > columns)
@@ -165,7 +179,7 @@ static void add_message_text(struct message_log *log, const uint16_t *text)
 {
     uint16_t line[CONTENT_WIDTH + 1];
     while (*text) {
-        text = wrap_message_line(text, line);
+        text = wrap_panel_line(text, line, CONTENT_WIDTH);
         push_message(log, line);
     }
 }
@@ -290,7 +304,7 @@ static int message_count(const uint16_t *message)
     uint16_t line[CONTENT_WIDTH + 1];
     int count = current_messages.count;
     for (; *message; ++count)
-        message = wrap_message_line(message, line);
+        message = wrap_panel_line(message, line, CONTENT_WIDTH);
     return count;
 }
 
@@ -302,8 +316,13 @@ static void draw_message_line(int index, int start, const uint16_t *line, int in
 
 static void draw_message_label(int index, int start, RogueText label, int invert)
 {
-    if (index >= start && index < start + PANEL_ROWS)
-        draw_label(DUNGEON_ROWS + index - start, CONTENT_START, CONTENT_END, lang_text(label), invert);
+    if (index < start || index >= start + PANEL_ROWS)
+        return;
+    const char *text = lang_text(label);
+    int column = CONTENT_START;
+    if (label == TXT_MESSAGES_HISTORY)
+        column += max(0, CONTENT_WIDTH - (int)text_width(text)) / 2;
+    draw_label(DUNGEON_ROWS + index - start, column, CONTENT_END, text, invert);
 }
 
 static int current_message_heading(void)
@@ -328,9 +347,47 @@ static void draw_messages(const uint16_t *message, int start, int current_count,
 
     uint16_t line[CONTENT_WIDTH + 1];
     for (int i = offset + current_messages.count; *message && i < start + PANEL_ROWS; ++i) {
-        message = wrap_message_line(message, line);
+        message = wrap_panel_line(message, line, CONTENT_WIDTH);
         draw_message_line(i, start, line, invert);
     }
+}
+
+static int help_rows(int index, int start, int end, RogueText label, uint16_t glyph)
+{
+    uint16_t text[MAXSTR], line[CONTENT_WIDTH + 1];
+    const char *source = lang_text(label);
+    size_t length = 0;
+    while (*source && length + 1 < sizeof text / sizeof *text)
+        text[length++] = decode_utf8(&source);
+    text[length] = 0;
+
+    int column = CONTENT_START + (glyph ? 3 : 0);
+    int invert = focus == CONTENT_FOCUS;
+    const uint16_t *remaining = text;
+    bool first = true;
+    while (*remaining) {
+        remaining = wrap_panel_line(remaining, line, CONTENT_END - column);
+        if (index >= start && index < end) {
+            int row = DUNGEON_ROWS + index - start;
+            if (first && glyph)
+                draw_glyph(row, CONTENT_START, glyph, 2, invert);
+            draw_text(row, column, CONTENT_END, line, invert);
+        }
+        first = false;
+        ++index;
+    }
+    return index;
+}
+
+static int layout_help(int start, int end)
+{
+    int index = 0;
+    for (size_t i = 0; i < sizeof help_topics / sizeof *help_topics; ++i)
+        index = help_rows(index, start, end, help_topics[i], 0);
+    index = help_rows(index, start, end, TXT_HELP_SYMBOLS, 0);
+    for (size_t i = 0; i < sizeof help_symbols / sizeof *help_symbols; ++i)
+        index = help_rows(index, start, end, help_symbols[i].label, help_symbols[i].glyph);
+    return index;
 }
 
 static int tab_entry_count(int tab)
@@ -344,7 +401,7 @@ static int tab_entry_count(int tab)
     case JOURNAL_TAB:
         return 1 + max(1, discovery_entry(-1, NULL, 0));
     case HELP_TAB:
-        return sizeof help_topics / sizeof *help_topics;
+        return layout_help(0, 0);
     case CONTROLS_TAB:
 #ifdef ROGUE_NNIX
         return sizeof controller_help / sizeof *controller_help;
@@ -394,8 +451,7 @@ static void draw_tab_entries(int start, int end)
         break;
     }
     case HELP_TAB:
-        for (index = start; index < end; ++index)
-            draw_content_entry(index, lang_text(help_topics[index]));
+        layout_help(start, end);
         break;
     case CONTROLS_TAB:
 #ifdef ROGUE_NNIX
@@ -533,9 +589,8 @@ void draw_status_panel(const uint16_t *message, const char *hint)
             draw_text(row, 0, TAB_SEPARATOR, (const uint16_t[]){0}, TRUE);
         if (content_focused)
             draw_text(row, TAB_SEPARATOR + 1, STATUS_SEPARATOR, (const uint16_t[]){0}, TRUE);
-        draw_glyph(row, TAB_SEPARATOR,
-                   tab_focused ? LEFT_HALF_BLOCK : content_focused ? RIGHT_HALF_BLOCK : '|', 1, FALSE);
-        draw_glyph(row, STATUS_SEPARATOR, content_focused ? LEFT_HALF_BLOCK : '|', 1, FALSE);
+        draw_glyph(row, TAB_SEPARATOR, '|', 1, FALSE);
+        draw_glyph(row, STATUS_SEPARATOR, '|', 1, FALSE);
     }
     for (int i = 0; i < TAB_COUNT; ++i) {
         int selected = i == tab;

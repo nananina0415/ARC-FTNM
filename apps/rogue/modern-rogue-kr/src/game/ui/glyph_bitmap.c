@@ -129,15 +129,6 @@ void remove_text_character(char *text)
 
 void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert)
 {
-    if (glyph == LEFT_HALF_BLOCK || glyph == RIGHT_HALF_BLOCK) {
-        for (int row = 0; row < GLYPH_SIZE; ++row)
-            for (int column = 0; column < width; ++column) {
-                int left = column < width / 2;
-                int filled = left == (glyph == LEFT_HALF_BLOCK);
-                pixels[row * stride + column] = filled != invert ? 0xffffff : 0;
-            }
-        return;
-    }
     int text_code = glyph >= TEXT_FIRST && glyph <= TEXT_LAST ? glyph : '?';
     const uint16_t *rows;
     if (width != GLYPH_SIZE)

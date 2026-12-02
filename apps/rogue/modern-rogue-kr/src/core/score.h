@@ -27,6 +27,11 @@ struct sc_ent {
 
 typedef struct sc_ent SCORE;
 
+static inline bool score_entry_present(const SCORE *entry)
+{
+    return entry->sc_name[0] != '\0' || entry->sc_score > 0;
+}
+
 void	rd_score(SCORE *top_ten);
 void	wr_score(SCORE *top_ten);
 void format_score_time(const SCORE *entry, char *text, size_t size);
