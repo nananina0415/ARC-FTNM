@@ -1,6 +1,7 @@
 //! MMIX CPU 해석기. 명령 의미와 레지스터 스택은 MMIXware `mmix-sim.w`를 따른다(mmix-vm/CPU_PLAN.md).
 
 pub mod bus;
+mod int;
 pub mod opcode;
 pub mod special;
 
@@ -259,11 +260,117 @@ impl Cpu {
 
     fn execute<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
         let _ = bus;
+        let (y, z, b) = (c.y, c.z, c.b);
         match c.op {
+            // 덧셈·뺄셈. 부호가 같은 두 수를 더해 부호가 바뀌면 오버플로
+            ADD | ADDI => {
+                c.x = c.w;
+                if (y ^ z) & SIGN == 0 && (y ^ c.x) & SIGN != 0 {
+                    c.exc |= exc::V;
+                }
+            }
+            SUB | SUBI | NEG | NEGI => {
+                c.x = y.wrapping_sub(z);
+                if (c.x ^ z) & SIGN == 0 && (c.x ^ y) & SIGN != 0 {
+                    c.exc |= exc::V;
+                }
+            }
+            ADDU | ADDUI | INCH | INCMH | INCML | INCL => c.x = c.w,
+            SUBU | SUBUI | NEGU | NEGUI => c.x = y.wrapping_sub(z),
+            IIADDU..=XVIADDUI => c.x = (y << (((c.op & 0xf) >> 1) - 3)).wrapping_add(z),
+            SETH | SETMH | SETML | SETL => c.x = z,
+
+            // 비트 논리
+            OR | ORI | ORH | ORMH | ORML | ORL => c.x = y | z,
+            ORN | ORNI => c.x = y | !z,
+            NOR | NORI => c.x = !(y | z),
+            XOR | XORI => c.x = y ^ z,
+            AND | ANDI => c.x = y & z,
+            ANDN | ANDNI | ANDNH | ANDNMH | ANDNML | ANDNL => c.x = y & !z,
+            NAND | NANDI => c.x = !(y & z),
+            NXOR | NXORI => c.x = !(y ^ z),
+
+            // 시프트
+            SL | SLI => {
+                let (x, v) = int::shift_left_signed(y, z);
+                c.x = x;
+                if v {
+                    c.exc |= exc::V;
+                }
+            }
+            SLU | SLUI => c.x = int::shift_left(y, z),
+            SR | SRI => c.x = int::shift_right(y, z, false),
+            SRU | SRUI => c.x = int::shift_right(y, z, true),
+
+            // 비트 선택·개수·행렬, 바이트 단위(벡터) 포화 뺄셈
+            MUX | MUXI => c.x = (y & b) | (z & !b),
+            SADD | SADDI => c.x = (y & !z).count_ones() as u64,
+            MOR | MORI => c.x = int::bool_mult(y, z, false),
+            MXOR | MXORI => c.x = int::bool_mult(y, z, true),
+            BDIF | BDIFI => c.x = int::byte_diff(y, z),
+            WDIF | WDIFI => c.x = int::wyde_diff(y, z),
+            TDIF | TDIFI => c.x = int::tetra_diff(y, z),
+            ODIF | ODIFI => c.x = int::octa_diff(y, z),
+
+            // 곱셈·나눗셈
+            MUL | MULI => {
+                let (x, v) = int::mul_signed(y, z);
+                c.x = x;
+                if v {
+                    c.exc |= exc::V;
+                }
+            }
+            MULU | MULUI => {
+                let (x, hi) = int::mul_unsigned(y, z);
+                c.x = x;
+                c.a = hi;
+                self.g[RH] = hi;
+            }
+            DIV | DIVI => {
+                if z == 0 {
+                    // 0으로 나누면 몫 0, 나머지는 피제수
+                    c.a = y;
+                    c.exc |= exc::D;
+                } else {
+                    let (q, r, v) = int::div_signed(y, z);
+                    c.x = q;
+                    c.a = r;
+                    if v {
+                        c.exc |= exc::V;
+                    }
+                }
+                self.g[RR] = c.a;
+            }
+            DIVU | DIVUI => {
+                let (q, r) = int::div_unsigned(b, y, z);
+                c.x = q;
+                c.a = r;
+                self.g[RR] = r;
+            }
+
+            // 비교
+            CMP | CMPI => c.x = ((y as i64 > z as i64) as i64 - ((y as i64) < z as i64) as i64) as u64,
+            CMPU | CMPUI => c.x = ((y > z) as i64 - (y < z) as i64) as u64,
+
+            // 조건부 설정: 조건이 맞으면 z, 아니면 $X(CS) 또는 0(ZS)
+            CSN..=ZSEVI => c.x = if int::register_truth(y, c.op) { z } else { b },
+
             _ => return Err(illegal(c)),
+        }
+        self.store_x(c);
+        self.finish(c);
+        Ok(())
+    }
+
+    /// 명령을 마친 뒤 산술 예외를 rA 이벤트 비트에 남긴다
+    fn finish(&mut self, c: &Ctx) {
+        if c.exc != 0 {
+            self.g[RA] |= (c.exc >> 8) as u64 & 0xff;
         }
     }
 }
+
+const SIGN: u64 = 1 << 63;
 
 fn mem_fault(loc: u64, addr: u64) -> Stop {
     Stop::Fault(Fault::Memory { loc, addr })

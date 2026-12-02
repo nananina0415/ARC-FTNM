@@ -15,7 +15,7 @@ mmix-vm의 CPU 해석기(`src/cpu/`)를 MMIX 전체 명령 집합으로 구현�
 ## 단계
 
 - [x] 1. 뼈대: `Bus` 트레이트, 특수 레지스터 번호, 256개 opcode 표(이름·피연산자 형식·셋째 피연산자), CPU 상태, 명령 읽기·해독·피연산자 설치, 목적 레지스터 설치(rL 늘리기), 레지스터 링과 `stack_store`/`stack_load`
-- [ ] 2. 정수·논리·바이트 단위 연산: ADD·SUB·ADDU·SUBU·2ADDU~16ADDU·NEG(U), MUL(U)·DIV(U)(rH·rR·rD), CMP(U), SL(U)·SR(U), AND·OR·XOR 계열, MUX(rM), SADD, MOR·MXOR, BDIF·WDIF·TDIF·ODIF, SET·INC·OR·ANDN 와이드 즉치, CS·ZS, 정수 예외(V·D)
+- [x] 2. 정수·논리·바이트 단위 연산: ADD·SUB·ADDU·SUBU·2ADDU~16ADDU·NEG(U), MUL(U)·DIV(U)(rH·rR·rD), CMP(U), SL(U)·SR(U), AND·OR·XOR 계열, MUX(rM), SADD, MOR·MXOR, BDIF·WDIF·TDIF·ODIF, SET·INC·OR·ANDN 와이드 즉치, CS·ZS, 정수 예외(V·D)
 - [ ] 3. 제어 흐름과 캐시 관리: B·PB 분기, JMP, GO, GETA, SWYM, SYNC, PRELD·PREGO·PREST·SYNCD·SYNCID(`Bus` 알림)
 - [ ] 4. 메모리 접근: LD·LDU(바이트~옥타), LDHT·STHT, ST·STU(부호 있는 store의 V), STCO, CSWAP(rP), LDUNC·STUNC
 - [ ] 5. 레지스터 스택과 특수 레지스터: PUSHJ·PUSHGO·POP, SAVE·UNSAVE, GET, PUT(rA·rL·rG 제약, 읽기 전용 rN·rO·rS)
