@@ -143,6 +143,8 @@ fn run_headless(mut m: Machine, limit: Option<u64>) -> (Machine, End) {
 fn run_with_host(mut m: Machine, limit: Option<u64>, scale: usize) -> (Machine, End) {
     let shared = Arc::new(Shared::new());
     m.connect_host(shared.clone());
+    // 소리를 낼 수 없으면 소리 없이 돈다. 스트림은 기계가 끝날 때까지 쥐고 있어야 한다
+    let _audio = start_audio(&mut m);
     let done = shared.clone();
     let machine = std::thread::spawn(move || {
         let end = m.run(limit);
@@ -157,6 +159,26 @@ fn run_with_host(mut m: Machine, limit: Option<u64>, scale: usize) -> (Machine, 
         eprintln!("mmix-vm: 기계 스레드가 비정상 종료했다");
         exit(fault::kind(0x5000));
     })
+}
+
+#[cfg(feature = "audio")]
+fn start_audio(m: &mut Machine) -> Option<cpal::Stream> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    match mmix_vm::host::audio::start(rx) {
+        Ok(stream) => {
+            m.bus.connect_audio(tx);
+            Some(stream)
+        }
+        Err(e) => {
+            eprintln!("mmix-vm: 소리를 낼 수 없다: {e}");
+            None
+        }
+    }
+}
+
+#[cfg(not(feature = "audio"))]
+fn start_audio(_m: &mut Machine) -> Option<()> {
+    None
 }
 
 #[cfg(feature = "desktop")]

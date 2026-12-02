@@ -1,5 +1,7 @@
 //! 기계와 호스트(화면·입력·소리) 사이의 연결 지점. 계획은 mmix-vm/HOST_PLAN.md.
 
+#[cfg(feature = "audio")]
+pub mod audio;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 #[cfg(feature = "desktop")]
