@@ -1,5 +1,5 @@
 //! mmix-vm: 흉내 내는 보드에서 BIOS ROM부터 실행한다.
-//! 사용법: mmix-vm --rom <rom.bin> [--max 명령수]
+//! 사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수]
 
 use mmix_vm::board;
 use mmix_vm::machine::rom::BootRom;
@@ -7,17 +7,19 @@ use mmix_vm::machine::{End, Machine};
 use std::process::exit;
 
 fn usage() -> ! {
-    eprintln!("사용법: mmix-vm --rom <rom.bin> [--max 명령수]");
+    eprintln!("사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수]");
     exit(2);
 }
 
 fn main() {
     let mut rom_path = None;
+    let mut sd_path = None;
     let mut limit = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--rom" => rom_path = Some(args.next().unwrap_or_else(|| usage())),
+            "--sd" => sd_path = Some(args.next().unwrap_or_else(|| usage())),
             "--max" => limit = Some(args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage())),
             _ => usage(),
         }
@@ -33,7 +35,14 @@ fn main() {
     });
     eprintln!("mmix-vm: 보드 {}, RAM {:#x} bytes", board::NAME, board::MEM_SIZE);
 
-    let mut m = Machine::new(rom);
+    let sd = sd_path.map(|p| {
+        std::fs::OpenOptions::new().read(true).write(true).open(&p).unwrap_or_else(|e| {
+            eprintln!("{p}: {e}");
+            exit(2);
+        })
+    });
+
+    let mut m = Machine::new(rom, sd);
     let end = m.run(limit);
     let pc = m.cpu.pc;
     match end {

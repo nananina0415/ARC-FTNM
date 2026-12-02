@@ -5,6 +5,7 @@ pub mod console;
 pub mod map;
 pub mod ram;
 pub mod rom;
+pub mod sd;
 pub mod sys;
 pub mod timer;
 
@@ -12,6 +13,8 @@ use crate::board;
 use crate::cpu::{Config, Cpu, Fault, Stop};
 use bus::SystemBus;
 use rom::BootRom;
+use sd::{SdCard, SdSpi};
+use std::fs::File;
 use sys::SysEvent;
 
 /// 실행이 끝난 이유
@@ -35,9 +38,10 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// 리셋 상태의 보드. RAM 크기는 보드의 MEM_SIZE
-    pub fn new(rom: BootRom) -> Machine {
-        Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom) }
+    /// 리셋 상태의 보드. RAM 크기는 보드의 MEM_SIZE. `sd`는 SD 카드 디스크 이미지(없으면 카드 없음)
+    pub fn new(rom: BootRom, sd: Option<File>) -> Machine {
+        let sd = SdSpi::new(sd.map(SdCard::new));
+        Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom, sd) }
     }
 
     /// 명령을 `limit`개(없으면 끝날 때까지) 실행한다. 끝나면 콘솔에 남은 글자를 내보낸다

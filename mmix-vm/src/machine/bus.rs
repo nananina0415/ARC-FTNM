@@ -6,6 +6,7 @@ use super::map::{self, Target};
 use super::ram::Ram;
 use super::console::Console;
 use super::rom::BootRom;
+use super::sd::SdSpi;
 use super::sys::SysControl;
 use super::timer::Timer;
 use crate::cpu::bus::{Bus, BusError, Size};
@@ -27,11 +28,12 @@ pub struct SystemBus {
     pub sys: SysControl,
     pub timer: Timer,
     pub console: Console,
+    pub sd: SdSpi,
 }
 
 impl SystemBus {
-    pub fn new(mem_size: u64, rom: BootRom) -> SystemBus {
-        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new(), timer: Timer::new(), console: Console::new() }
+    pub fn new(mem_size: u64, rom: BootRom, sd: SdSpi) -> SystemBus {
+        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new(), timer: Timer::new(), console: Console::new(), sd }
     }
 
     /// 주소가 MMIO면 그 오프셋
@@ -51,6 +53,7 @@ impl SystemBus {
             Target::Sys => Some(&mut self.sys),
             Target::Timer => Some(&mut self.timer),
             Target::Console => Some(&mut self.console),
+            Target::Sd => Some(&mut self.sd),
             _ => None,
         }
     }
