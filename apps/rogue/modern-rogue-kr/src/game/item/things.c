@@ -118,7 +118,7 @@ format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equ
  */
 
 void
-drop()
+drop(THING *selected_item)
 {
     char ch;
     THING *obj;
@@ -130,10 +130,12 @@ drop()
 	msg(lang_text(TXT_DROP_SPACE_OCCUPIED));
 	return;
     }
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_DROP), 0)) == NULL)
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_DROP), 0);
+    if (obj == NULL || !dropcheck(obj)) {
+	if (selected_item)
+	    after = FALSE;
 	return;
-    if (!dropcheck(obj))
-	return;
+    }
     obj = leave_pack(obj, TRUE, (bool)!ISMULT(obj->o_type));
     /*
      * Link it into the level object list

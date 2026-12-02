@@ -45,7 +45,7 @@ fix_stick(THING *cur)
  */
 
 void
-do_zap()
+do_zap(THING *selected_item)
 {
     THING *obj, *tp;
     int y, x;
@@ -53,7 +53,8 @@ do_zap()
     char monster, oldch;
     static THING bolt;
 
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_USE), STICK)) == NULL)
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_USE), STICK);
+    if (obj == NULL)
 	return;
     if (obj->o_type != STICK)
     {
@@ -64,6 +65,14 @@ do_zap()
     if (obj->o_charges == 0)
     {
 	msg(lang_text(TXT_STICK_NO_EFFECT));
+	if (selected_item)
+	    after = FALSE;
+	return;
+    }
+    if (selected_item && obj->o_which != WS_LIGHT && obj->o_which != WS_DRAIN &&
+	obj->o_which != WS_NOP && !get_dir())
+    {
+	after = FALSE;
 	return;
     }
     switch (obj->o_which)
@@ -96,6 +105,8 @@ do_zap()
 	    if (pstats.s_hpt < 2)
 	    {
 		msg(lang_text(TXT_STICK_TOO_WEAK));
+		if (selected_item)
+		    after = FALSE;
 		return;
 	    }
 	    else

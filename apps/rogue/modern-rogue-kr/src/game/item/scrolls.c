@@ -20,7 +20,7 @@
  */
 
 void
-read_scroll()
+read_scroll(THING *selected_item)
 {
     THING *obj;
     int y, x;
@@ -31,7 +31,7 @@ read_scroll()
     THING *orig_obj;
     static coord mp;
 
-    obj = get_item(lang_text(TXT_ITEM_ACTION_READ), SCROLL);
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_READ), SCROLL);
     if (obj == NULL)
 	return;
     if (obj->o_type != SCROLL)

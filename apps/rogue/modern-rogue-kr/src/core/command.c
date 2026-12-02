@@ -18,14 +18,14 @@
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
-static char read_turn_command(bool allow_panel)
+static char read_turn_command(bool allow_panel, THING **selected_item)
 {
     for (;;) {
         char ch = readchar();
         if (ch == 'g' && pixel_toggle_debug_grid())
             continue;
         if (ch == '\t' && allow_panel) {
-            ch = read_panel_command(FALSE);
+            ch = read_panel_command(PANEL_TABS, selected_item);
             if (!ch)
                 continue;
         }
@@ -62,6 +62,7 @@ command()
     do_fuses(BEFORE);
     while (ntimes--)
     {
+	THING *selected_item = NULL;
 	again = FALSE;
 	if (has_hit)
 	{
@@ -100,7 +101,7 @@ command()
 		ch = countch;
 	    else
 	    {
-		ch = read_turn_command(TRUE);
+		ch = read_turn_command(TRUE, &selected_item);
 		move_on = FALSE;
 		msg("");
 	    }
@@ -130,7 +131,7 @@ command()
 		    count = count * 10 + (ch - '0');
 		    if (count > 255)
 			count = 255;
-		    ch = read_turn_command(FALSE);
+		    ch = read_turn_command(FALSE, &selected_item);
 		}
 		countch = ch;
 		/*
@@ -166,7 +167,7 @@ command()
 		l_last_comm = last_comm;
 		l_last_dir = last_dir;
 		l_last_pick = last_pick;
-		last_comm = ch;
+		last_comm = selected_item ? 'i' : ch;
 		last_dir = '\0';
 		last_pick = NULL;
 	    }
@@ -257,7 +258,7 @@ over:
 		    if (!get_dir())
 			after = FALSE;
 		    else
-			missile(delta.y, delta.x);
+			missile(delta.y, delta.x, selected_item);
 		when 'a':
 		    if (last_comm == '\0')
 		    {
@@ -270,36 +271,36 @@ over:
 			again = TRUE;
 			goto over;
 		    }
-		when 'q': quaff();
+		when 'q': quaff(selected_item);
 		when 'Q':
 		    after = FALSE;
 		    q_comm = TRUE;
 		    quit(0);
 		    q_comm = FALSE;
-		when 'i':
-		    after = FALSE;
-		    ch = read_panel_command(TRUE);
+		when 'i': case 'o':
+		    again = FALSE;
+		    ch = read_panel_command(ch == 'i' ? PANEL_INVENTORY : PANEL_OPTIONS, &selected_item);
 		    if (ch)
 			goto over;
+		    after = FALSE;
 		when 'I': after = FALSE; picky_inven();
-		when 'd': drop();
-		when 'r': read_scroll();
-		when 'e': eat();
-		when 'w': wield();
-		when 'W': wear();
-		when 'T': take_off();
-		when 'P': ring_on();
-		when 'R': ring_off();
-		when 'o': option(); after = FALSE;
-		when 'c': call(); after = FALSE;
+		when 'd': drop(selected_item);
+		when 'r': read_scroll(selected_item);
+		when 'e': eat(selected_item);
+		when 'w': wield(selected_item);
+		when 'W': wear(selected_item);
+		when 'T': take_off(selected_item);
+		when 'P': ring_on(selected_item);
+		when 'R': ring_off(selected_item);
+		when 'c': call(selected_item); after = FALSE;
 		when '>': after = FALSE; d_level();
 		when '<': after = FALSE; u_level();
 		when '?': after = FALSE; help();
 		when '/': after = FALSE; identify();
 		when 's': search();
 		when 'z':
-		    if (get_dir())
-			do_zap();
+		    if (selected_item || get_dir())
+			do_zap(selected_item);
 		    else
 			after = FALSE;
 		when 'D': after = FALSE; discovered();
@@ -726,55 +727,51 @@ levit_check()
     return TRUE;
 }
 
-/*
- * call:
- *	Allow a user to call a potion, scroll, or ring something
- */
-void
-call()
+static struct obj_info *item_name_info(const THING *item, const char **default_name)
 {
-    register THING *obj;
-    register struct obj_info *op = NULL;
-    register char **guess, *elsewise = NULL;
-    register bool *know;
+    int kind = item->o_which;
+    switch (item->o_type) {
+    case RING:
+        *default_name = r_stones[kind];
+        return &ring_info[kind];
+    case POTION:
+        *default_name = p_colors[kind];
+        return &pot_info[kind];
+    case SCROLL:
+        *default_name = s_names[kind];
+        return &scr_info[kind];
+    case STICK:
+        *default_name = ws_made[kind];
+        return &ws_info[kind];
+    default:
+        *default_name = NULL;
+        return NULL;
+    }
+}
 
-    obj = get_item(lang_text(TXT_ITEM_ACTION_NAME), CALLABLE);
-    /*
-     * Make certain that it is somethings that we want to wear
-     */
+bool can_name_item(const THING *item)
+{
+    const char *default_name;
+    const struct obj_info *info = item_name_info(item, &default_name);
+    return item->o_type != FOOD && (!info || !info->oi_know);
+}
+
+void
+call(THING *selected_item)
+{
+    THING *obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_NAME), CALLABLE);
     if (obj == NULL)
 	return;
-    switch (obj->o_type)
-    {
-	case RING:
-	    op = &ring_info[obj->o_which];
-	    elsewise = r_stones[obj->o_which];
-	    goto norm;
-	when POTION:
-	    op = &pot_info[obj->o_which];
-	    elsewise = p_colors[obj->o_which];
-	    goto norm;
-	when SCROLL:
-	    op = &scr_info[obj->o_which];
-	    elsewise = s_names[obj->o_which];
-	    goto norm;
-	when STICK:
-	    op = &ws_info[obj->o_which];
-	    elsewise = ws_made[obj->o_which];
-norm:
-	    know = &op->oi_know;
-	    guess = &op->oi_guess;
-	    if (*guess != NULL)
-		elsewise = *guess;
-	when FOOD:
-	    msg(lang_text(TXT_CALL_INVALID));
-	    return;
-	otherwise:
-	    guess = &obj->o_label;
-	    know = NULL;
-	    elsewise = obj->o_label;
+    if (obj->o_type == FOOD) {
+	msg(lang_text(TXT_CALL_INVALID));
+	return;
     }
-    if (know != NULL && *know)
+    const char *elsewise;
+    struct obj_info *info = item_name_info(obj, &elsewise);
+    char **guess = info ? &info->oi_guess : &obj->o_label;
+    if (*guess)
+	elsewise = *guess;
+    if (info && info->oi_know)
     {
 	msg(lang_text(TXT_CALL_IDENTIFIED));
 	return;
@@ -793,7 +790,7 @@ norm:
         if (label == NULL)
             return;
         strcpy(label, prbuf);
-        if (know == NULL) {
+        if (info == NULL) {
             label = keep_item_label(label);
             if (label == NULL)
                 return;

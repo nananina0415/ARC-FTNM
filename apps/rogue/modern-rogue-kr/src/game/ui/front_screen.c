@@ -83,14 +83,6 @@ static int score_count(const SCORE *scores)
     return count;
 }
 
-static unsigned int text_width(const char *text)
-{
-    unsigned int columns = 0;
-    while (*text)
-        columns += text_glyph_columns(decode_utf8(&text));
-    return columns;
-}
-
 static const char *score_ending_text(const SCORE *entry, char *buffer, size_t capacity)
 {
     const char *ending = score_outcome(entry->sc_flags);
@@ -165,39 +157,6 @@ static void draw_front_title(void)
 static unsigned int utf8_bytes(int glyph)
 {
     return glyph == 0 ? 0 : glyph < 0x80 ? 1 : glyph < 0x800 ? 2 : 3;
-}
-
-static void append_character(char *target, size_t capacity, unsigned int column_limit, int glyph)
-{
-    if (glyph < ' ' || glyph >= UI_LEFT || (glyph >= 0x7f && glyph < 0xa0) ||
-        (glyph >= 0xd800 && glyph <= 0xdfff) ||
-        text_width(target) + text_glyph_columns((uint16_t)glyph) > column_limit)
-        return;
-    size_t length = strlen(target);
-    unsigned int bytes = utf8_bytes(glyph);
-    if (length + bytes >= capacity)
-        return;
-    unsigned char *output = (unsigned char *)target + length;
-    if (bytes == 1)
-        *output++ = (unsigned char)glyph;
-    else {
-        if (bytes == 3)
-            *output++ = (unsigned char)(0xe0 | (glyph >> 12));
-        *output++ = (unsigned char)((bytes == 2 ? 0xc0 : 0x80) | ((glyph >> 6) & (bytes == 2 ? 0x1f : 0x3f)));
-        *output++ = (unsigned char)(0x80 | (glyph & 0x3f));
-    }
-    *output = 0;
-}
-
-static void remove_character(char *text)
-{
-    size_t length = strlen(text);
-    if (length) {
-        do {
-            --length;
-        } while (length && ((unsigned char)text[length] & 0xc0) == 0x80);
-        text[length] = '\0';
-    }
 }
 
 static int choose_save_slot(bool saving, int preferred, struct save_slot_info *chosen)
@@ -505,7 +464,7 @@ static struct name_jamo_step compose_name_jamo(struct name_syllable syllable, ui
 
 static void append_name_key(struct name_editor *editor, int key)
 {
-    append_character(editor->name, editor->capacity, editor->columns, key);
+    append_text_character(editor->name, editor->capacity, editor->columns, key);
 }
 
 static void commit_name_syllable(struct name_editor *editor)
@@ -539,7 +498,7 @@ static void erase_name_input(struct name_editor *editor)
     } else if (syllable->initial) {
         syllable->initial = 0;
     } else {
-        remove_character(editor->name);
+        remove_text_character(editor->name);
     }
 }
 
@@ -581,7 +540,7 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
         int pending = syllable_glyph(editor->syllable);
         snprintf(preview, editor->capacity, "%s",
                  *editor->name || pending || !fallback ? editor->name : fallback);
-        append_character(preview, editor->capacity, editor->columns, pending);
+        append_text_character(preview, editor->capacity, editor->columns, pending);
         draw(preview, context);
         int count = name_keys(keys, hangul);
         int first_row = KEY_GRID_END_ROW - (count + KEY_COLUMNS - 1) / KEY_COLUMNS;

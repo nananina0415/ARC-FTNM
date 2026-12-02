@@ -56,13 +56,13 @@ static PACT p_actions[] =
  */
 
 void
-quaff()
+quaff(THING *selected_item)
 {
     THING *obj, *tp, *mp;
     bool discardit = FALSE;
     bool show, trip;
 
-    obj = get_item(lang_text(TXT_ITEM_ACTION_DRINK), POTION);
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_DRINK), POTION);
     /*
      * Make certain that it is somethings that we want to drink
      */

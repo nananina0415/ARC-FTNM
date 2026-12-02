@@ -17,285 +17,145 @@
 #include <ctype.h>
 #include <string.h>
 #include "core/rogue.h"
+#include "game/ui/glyph_bitmap.h"
 #include "game/ui/status_panel.h"
+#include "platform/pixel_display.h"
 
 #define	EQSTR(a, b, c)	(strncmp(a, b, c) == 0)
 
-#define NUM_OPTIONS (sizeof optlist / sizeof *optlist)
-#define NUM_OPTS (NUM_OPTIONS - 1)
+#define MAXINP 50
 
-/*
- * description of an option and what to do with it
- */
-struct optstruct {
-    char	*o_name;	/* option name */
-    RogueText	o_prompt;	/* prompt for interactive entry */
-    void 	*o_opt;		/* pointer to thing to set */
-				/* function to print value */
-    void 	(*o_putfunc)(void *opt);
-				/* function to get value interactively */
-    int		(*o_getfunc)(void *opt, WINDOW *win);
-};
+enum option_kind { OPTION_LANGUAGE, OPTION_BOOL, OPTION_INVENTORY, OPTION_STRING };
 
-typedef struct optstruct	OPTION;
+typedef struct {
+    const char *o_name;
+    RogueText o_prompt;
+    void *o_opt;
+    enum option_kind kind;
+} OPTION;
 
-void	pr_optname(OPTION *op);
-static void put_language(void *value);
-static int get_language(void *value, WINDOW *win);
-static RogueLanguage selected_language;
-
-OPTION	optlist[] = {
-    {"language", TXT_OPT_LANGUAGE, &selected_language, put_language, get_language},
-    {"terse",	 TXT_OPT_TERSE,
-		 &terse,	put_bool,	get_bool	},
-    {"flush",	 TXT_OPT_FLUSH,
-		 &fight_flush,	put_bool,	get_bool	},
-    {"jump",	 TXT_OPT_JUMP,
-		 &jump,		put_bool,	get_bool	},
-    {"seefloor", TXT_OPT_SEE_FLOOR,
-		 &see_floor,	put_bool,	get_sf		},
-    {"passgo",	TXT_OPT_PASS_GO,
-		 &passgo,	put_bool,	get_bool	},
-    {"tombstone", TXT_OPT_TOMBSTONE,
-		 &tombstone,	put_bool,	get_bool	},
-    {"inven",	TXT_OPT_INVENTORY,
-		 &inv_type,	put_inv_t,	get_inv_t	},
-    {"name",	 TXT_OPT_NAME,
-		 whoami,	put_str,	get_str		},
-    {"fruit",	 TXT_OPT_FRUIT,
-		 fruit,		put_str,	get_str		},
+static const OPTION optlist[] = {
+    {"language",  TXT_OPT_LANGUAGE,  NULL,         OPTION_LANGUAGE},
+    {"terse",     TXT_OPT_TERSE,     &terse,       OPTION_BOOL},
+    {"flush",     TXT_OPT_FLUSH,     &fight_flush, OPTION_BOOL},
+    {"jump",      TXT_OPT_JUMP,      &jump,        OPTION_BOOL},
+    {"seefloor",  TXT_OPT_SEE_FLOOR,  &see_floor,   OPTION_BOOL},
+    {"passgo",    TXT_OPT_PASS_GO,   &passgo,      OPTION_BOOL},
+    {"tombstone", TXT_OPT_TOMBSTONE, &tombstone,   OPTION_BOOL},
+    {"inven",     TXT_OPT_INVENTORY, &inv_type,    OPTION_INVENTORY},
+    {"name",      TXT_OPT_NAME,      whoami,       OPTION_STRING},
+    {"fruit",     TXT_OPT_FRUIT,     fruit,        OPTION_STRING},
     /* 기존 환경 옵션으로 지정한 저장 파일은 불러오기에서 찾을 수 있다. */
-    {"file",	 TXT_OPT_SAVE_FILE,
-		 file_name,	put_str,	get_str		}
+    {"file",      TXT_OPT_SAVE_FILE, file_name,    OPTION_STRING}
 };
 
 static const RogueText inventory_labels[] = {
-        [INV_OVER] = TXT_OPT_OVERLAY, [INV_SLOW] = TXT_OPT_MESSAGES, [INV_CLEAR] = TXT_OPT_FULLSCREEN
-    };
-int panel_option_summary(int index, char *text, size_t size)
+    [INV_OVER] = TXT_OPT_OVERLAY, [INV_SLOW] = TXT_OPT_MESSAGES, [INV_CLEAR] = TXT_OPT_FULLSCREEN
+};
+static int editing_option = -1;
+static char option_draft[MAXSTR];
+
+int panel_option_count(void)
 {
-    if (index < 0 || (size_t)index >= NUM_OPTS)
-        return FALSE;
+    return sizeof optlist / sizeof *optlist - 1;
+}
+
+bool panel_option_editing(void)
+{
+    return editing_option >= 0;
+}
+
+void panel_option_summary(int index, char *text, size_t size, int columns)
+{
     const OPTION *op = &optlist[index];
+    const char *label = lang_text(op->o_prompt);
     const char *value = op->o_opt;
-    if (op->o_putfunc == put_bool)
-        value = *(bool *)op->o_opt ? lang_text(TXT_OPT_ENABLED) : lang_text(TXT_OPT_DISABLED);
-    else if (op->o_putfunc == put_inv_t)
+    switch (op->kind) {
+    case OPTION_BOOL:
+        value = lang_text(*(bool *)op->o_opt ? TXT_OPT_ENABLED : TXT_OPT_DISABLED);
+        break;
+    case OPTION_INVENTORY:
         value = lang_text(inventory_labels[*(int *)op->o_opt]);
-    else if (op->o_putfunc == put_language)
+        break;
+    case OPTION_LANGUAGE:
         value = lang_text(lang_current() == LANG_KO ? TXT_LANGUAGE_KOREAN : TXT_LANGUAGE_ENGLISH);
-    snprintf(text, size, "%s: %s", lang_text(op->o_prompt), value);
-    return TRUE;
-}
-
-/*
- * option:
- *	Print and then set options from the terminal
- */
-
-void
-option(void)
-{
-    option_at(0);
-}
-
-void
-option_at(int start_row)
-{
-    OPTION	*op;
-
-    selected_language = lang_current();
-    clear_menu_window();
-    /*
-     * Display current values of options
-     */
-    for (op = optlist; op <= &optlist[NUM_OPTS-1]; op++)
-    {
-	pr_optname(op);
-	(*op->o_putfunc)(op->o_opt);
-	waddch(hw, '\n');
-    }
-    /*
-     * Set values
-     */
-    for (int row = start_row; row < (int)NUM_OPTS;)
-    {
-	op = &optlist[row];
-	wmove(hw, row, 0);
-	pr_optname(op);
-	int result = (*op->o_getfunc)(op->o_opt, hw);
-	if (result == QUIT)
-	    break;
-	if (result != MINUS)
-	    ++row;
-	else if (row > 0)
-	    --row;
-	else
-	    putchar('\007');
-    }
-    /*
-     * Switch back to original screen
-     */
-    write_menu_text(NUMLINES - 1, 0, NUMCOLS, lang_text(TXT_HINT_RETURN_SPACE));
-    refresh_game_window(hw);
-    wait_for(' ');
-    clearok(curscr, TRUE);
-    touchwin(game_screen);
-    after = FALSE;
-    if (selected_language != lang_current() && !lang_set(selected_language))
-        msg(lang_text(TXT_LANGUAGE_SAVE_FAILED));
-}
-
-/*
- * pr_optname:
- *	Print out the option name prompt
- */
-
-void
-pr_optname(OPTION *op)
-{
-    int row = getcury(hw);
-    snprintf(prbuf, MAXSTR, "%s (%s): ", lang_text(op->o_prompt), op->o_name);
-    write_menu_text(row, 0, NUMCOLS, prbuf);
-}
-
-/*
- * put_bool
- *	Put out a boolean
- */
-
-static void option_value(const char *text)
-{
-    int row, column;
-    getyx(hw, row, column);
-    clear_menu_text_from(row, column);
-    write_menu_text(row, column, NUMCOLS, text);
-}
-
-void
-put_bool(void *value)
-{
-    option_value(lang_text(*(bool *)value ? TXT_OPT_ENABLED : TXT_OPT_DISABLED));
-}
-
-static void put_language(void *value)
-{
-    waddstr(hw, lang_code(*(RogueLanguage *)value));
-}
-
-static int get_language(void *value, WINDOW *win)
-{
-    int row, column;
-    getyx(win, row, column);
-    for (;;) {
-        wmove(win, row, column);
-        waddstr(win, lang_code(*(RogueLanguage *)value));
-        waddstr(win, "  [K] ko / [E] en");
-        refresh_game_window(win);
-        int key = readchar();
-        switch (key) {
-        case 'k': case 'K': *(RogueLanguage *)value = LANG_KO; break;
-        case 'e': case 'E': *(RogueLanguage *)value = LANG_EN; break;
-        case '\n': case '\r': break;
-        case ESCAPE: return QUIT;
-        case '-': return MINUS;
-        default: continue;
+        break;
+    case OPTION_STRING:
+        if (index == editing_option) {
+            value = option_draft;
+            int available = columns - (int)text_width(label) - (int)(sizeof ": |" - 1);
+            int width = text_width(value);
+            while (*value && width > available)
+                width -= text_glyph_columns(decode_utf8(&value));
+            snprintf(text, size, "%s: %s|", label, value);
+            return;
         }
-        wmove(win, row, column);
-        wclrtoeol(win);
-        put_language(value);
-        waddch(win, '\n');
-        return NORM;
+        break;
     }
+    snprintf(text, size, "%s: %s", label, value);
 }
 
-/*
- * put_str:
- *	Put out a string
- */
-
-void
-put_str(void *str)
+static enum panel_option_result edit_string_option(int index, char *value)
 {
-    waddstr(hw, (char *) str);
-}
-
-/*
- * put_inv_t:
- *	Put out an inventory type
- */
-
-void
-put_inv_t(void *ip)
-{
-    option_value(lang_text(inventory_labels[*(int *)ip]));
-}
-
-/*
- * get_bool:
- *	Allow changing a boolean option and print it out
- */
-int
-get_bool(void *value, WINDOW *win)
-{
-    bool *enabled = value;
-    int row, column;
-    getyx(win, row, column);
+    editing_option = index;
+    snprintf(option_draft, sizeof option_draft, "%s", value);
+    pixel_text_input(TRUE);
+    int key;
     for (;;) {
-        char text[MAXSTR];
-        snprintf(text, sizeof text, "%s  %s", lang_text(*enabled ? TXT_OPT_ENABLED : TXT_OPT_DISABLED),
-                 lang_text(TXT_OPT_BOOL_KEYS));
-        wmove(win, row, column);
-        option_value(text);
-        refresh_game_window(win);
-        switch (readchar()) {
-        case 't': case 'T': *enabled = TRUE; break;
-        case 'f': case 'F': *enabled = FALSE; break;
-        case '\n': case '\r': break;
-        case ESCAPE: wmove(win, row, column); put_bool(value); return QUIT;
-        case '-': wmove(win, row, column); put_bool(value); return MINUS;
-        default: continue;
+        refresh_game_window(game_screen);
+        int column, row;
+        key = pixel_read_ui(&column, &row);
+        if (key == PIXEL_CLOSE)
+            leave(0);
+        if (key == '\n' || key == '\r') {
+            if (*option_draft)
+                strcpy(value, option_draft);
+            break;
         }
-        wmove(win, row, column);
-        put_bool(value);
-        return NORM;
+        if (key == ESCAPE || key == '\t')
+            break;
+        if (key == '\b' || key == 127)
+            remove_text_character(option_draft);
+        else
+            append_text_character(option_draft, MAXINP + 1, MAXINP, key);
     }
+    pixel_text_input(FALSE);
+    editing_option = -1;
+    return key == '\t' ? PANEL_OPTION_LEAVE : PANEL_OPTION_DONE;
 }
 
-/*
- * get_sf:
- *	Change value and handle transition problems from see_floor to
- *	!see_floor.
- */
-int
-get_sf(void *vp, WINDOW *win)
+enum panel_option_result edit_panel_option(int index)
 {
-    bool	*bp = (bool *) vp;
-    bool	was_sf;
-    int		retval;
-
-    was_sf = see_floor;
-    retval = get_bool(bp, win);
-    if (retval != NORM) return retval;
-    if (was_sf != see_floor)
-    {
-	if (!see_floor) {
-	    see_floor = TRUE;
-	    erase_lamp(&hero, proom);
-	    see_floor = FALSE;
-	}
-	else
-	    look(FALSE);
+    const OPTION *op = &optlist[index];
+    switch (op->kind) {
+    case OPTION_LANGUAGE:
+        if (!lang_set(lang_current() == LANG_KO ? LANG_EN : LANG_KO))
+            return PANEL_OPTION_FAILED;
+        break;
+    case OPTION_BOOL: {
+        bool *enabled = op->o_opt;
+        if (enabled == &see_floor && see_floor)
+            erase_lamp(&hero, proom);
+        *enabled = !*enabled;
+        if (enabled == &see_floor && see_floor)
+            look(FALSE);
+        break;
     }
-    return(NORM);
+    case OPTION_INVENTORY: {
+        int *layout = op->o_opt;
+        *layout = (*layout + 1) % (sizeof inventory_labels / sizeof *inventory_labels);
+        break;
+    }
+    case OPTION_STRING:
+        return edit_string_option(index, op->o_opt);
+    }
+    return PANEL_OPTION_DONE;
 }
 
 /*
  * get_str:
  *	Set a string option
  */
-#define MAXINP	50	/* max string to read from terminal or environment */
-
 int
 get_str(void *vopt, WINDOW *win)
 {
@@ -367,38 +227,6 @@ get_str(void *vopt, WINDOW *win)
 	return NORM;
 }
 
-/*
- * get_inv_t
- *	Get an inventory type name
- */
-int
-get_inv_t(void *value, WINDOW *win)
-{
-    int *inventory = value;
-    int row, column;
-    getyx(win, row, column);
-    for (;;) {
-        char text[MAXSTR];
-        snprintf(text, sizeof text, "%s  %s", lang_text(inventory_labels[*inventory]),
-                 lang_text(TXT_OPT_INVENTORY_KEYS));
-        wmove(win, row, column);
-        option_value(text);
-        refresh_game_window(win);
-        switch (readchar()) {
-        case 'o': case 'O': *inventory = INV_OVER; break;
-        case 's': case 'S': *inventory = INV_SLOW; break;
-        case 'c': case 'C': *inventory = INV_CLEAR; break;
-        case '\n': case '\r': break;
-        case ESCAPE: wmove(win, row, column); put_inv_t(value); return QUIT;
-        case '-': wmove(win, row, column); put_inv_t(value); return MINUS;
-        default: continue;
-        }
-        wmove(win, row, column);
-        put_inv_t(value);
-        return NORM;
-    }
-}
-
 #ifdef MASTER
 /*
  * get_num:
@@ -430,7 +258,7 @@ void
 parse_opts(char *str)
 {
     char *sp;
-    OPTION *op;
+    const OPTION *op;
     int len;
     char **i;
     char *start;
@@ -446,16 +274,16 @@ parse_opts(char *str)
 	/*
 	 * Look it up and deal with it
 	 */
-	for (op = optlist; op < optlist + NUM_OPTIONS; op++)
+	for (op = optlist; op < optlist + (sizeof optlist / sizeof *optlist); op++)
 	    if (EQSTR(str, op->o_name, len))
 	    {
-		if (op->o_putfunc == put_language)
+		if (op->kind == OPTION_LANGUAGE)
 		{
 		    while (*sp && *sp != ',')
 			sp++;
 		    break;
 		}
-		if (op->o_putfunc == put_bool)	/* if option is a boolean */
+		if (op->kind == OPTION_BOOL)
 		    *(bool *)op->o_opt = TRUE;	/* NOSTRICT */
 		else				/* string option */
 		{
@@ -481,7 +309,7 @@ parse_opts(char *str)
 		    /*
 		     * check for type of inventory
 		     */
-		    if (op->o_putfunc == put_inv_t)
+		    if (op->kind == OPTION_INVENTORY)
 		    {
 			if (islower(*str))
 			    *str = (char) toupper(*str);
@@ -500,7 +328,7 @@ parse_opts(char *str)
 	    /*
 	     * check for "noname" for booleans
 	     */
-	    else if (op->o_putfunc == put_bool
+	    else if (op->kind == OPTION_BOOL
 	      && EQSTR(str, "no", 2) && EQSTR(str + 2, op->o_name, len - 2))
 	    {
 		*(bool *)op->o_opt = FALSE;	/* NOSTRICT */

@@ -42,17 +42,19 @@ static struct init_weaps {
  */
 
 void
-missile(int ydelta, int xdelta)
+missile(int ydelta, int xdelta, THING *selected_item)
 {
     THING *obj;
 
     /*
      * Get which thing we are hurling
      */
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_THROW), WEAPON)) == NULL)
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_THROW), WEAPON);
+    if (obj == NULL || !dropcheck(obj) || is_current(obj)) {
+	if (selected_item)
+	    after = FALSE;
 	return;
-    if (!dropcheck(obj) || is_current(obj))
-	return;
+    }
     obj = leave_pack(obj, TRUE, FALSE);
     do_motion(obj, ydelta, xdelta);
     /*
@@ -220,7 +222,7 @@ num(int n1, int n2, char type)
  */
 
 void
-wield()
+wield(THING *selected_item)
 {
     THING *obj, *oweapon;
     char *sp;
@@ -229,10 +231,17 @@ wield()
     if (!dropcheck(cur_weapon))
     {
 	cur_weapon = oweapon;
+	if (selected_item)
+	    after = FALSE;
+	return;
+    }
+    if (selected_item && selected_item == oweapon) {
+	msg(lang_text(TXT_WEAPON_UNWIELDED), inv_name(selected_item, TRUE));
 	return;
     }
     cur_weapon = oweapon;
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_WIELD), WEAPON)) == NULL)
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_WIELD), WEAPON);
+    if (obj == NULL)
     {
 bad:
 	after = FALSE;

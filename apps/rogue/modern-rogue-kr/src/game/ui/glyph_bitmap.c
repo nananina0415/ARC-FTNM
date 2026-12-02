@@ -1,4 +1,4 @@
-#include <stddef.h>
+#include <string.h>
 #include "glyph_bitmap.h"
 
 struct bitmap {
@@ -81,8 +81,63 @@ int decode_text_line(uint16_t *line, const char *text, int column_limit)
     return columns;
 }
 
+unsigned int text_width(const char *text)
+{
+    unsigned int columns = 0;
+    while (*text)
+        columns += text_glyph_columns(decode_utf8(&text));
+    return columns;
+}
+
+static unsigned int utf8_bytes(int glyph)
+{
+    return glyph < 0x80 ? 1 : glyph < 0x800 ? 2 : 3;
+}
+
+void append_text_character(char *target, size_t capacity, unsigned int column_limit, int glyph)
+{
+    if (glyph < ' ' || glyph > UINT16_MAX || (glyph >= 0x7f && glyph < 0xa0) ||
+        (glyph >= 0xd800 && glyph <= 0xdfff) ||
+        text_width(target) + text_glyph_columns((uint16_t)glyph) > column_limit)
+        return;
+    size_t length = strlen(target);
+    unsigned int bytes = utf8_bytes(glyph);
+    if (length + bytes >= capacity)
+        return;
+    unsigned char *output = (unsigned char *)target + length;
+    if (bytes == 1)
+        *output++ = (unsigned char)glyph;
+    else {
+        if (bytes == 3)
+            *output++ = (unsigned char)(0xe0 | (glyph >> 12));
+        *output++ = (unsigned char)((bytes == 2 ? 0xc0 : 0x80) | ((glyph >> 6) & (bytes == 2 ? 0x1f : 0x3f)));
+        *output++ = (unsigned char)(0x80 | (glyph & 0x3f));
+    }
+    *output = 0;
+}
+
+void remove_text_character(char *text)
+{
+    size_t length = strlen(text);
+    if (length) {
+        do {
+            --length;
+        } while (length && ((unsigned char)text[length] & 0xc0) == 0x80);
+        text[length] = '\0';
+    }
+}
+
 void raster_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert)
 {
+    if (glyph == LEFT_HALF_BLOCK || glyph == RIGHT_HALF_BLOCK) {
+        for (int row = 0; row < GLYPH_SIZE; ++row)
+            for (int column = 0; column < width; ++column) {
+                int left = column < width / 2;
+                int filled = left == (glyph == LEFT_HALF_BLOCK);
+                pixels[row * stride + column] = filled != invert ? 0xffffff : 0;
+            }
+        return;
+    }
     int text_code = glyph >= TEXT_FIRST && glyph <= TEXT_LAST ? glyph : '?';
     const uint16_t *rows;
     if (width != GLYPH_SIZE)

@@ -19,12 +19,12 @@
  */
 
 void
-ring_on()
+ring_on(THING *selected_item)
 {
     THING *obj;
     int ring;
 
-    obj = get_item(lang_text(TXT_ITEM_ACTION_RING), RING);
+    obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_RING), RING);
     /*
      * Make certain that it is somethings that we want to wear
      */
@@ -45,7 +45,7 @@ ring_on()
     if (is_current(obj))
 	return;
 
-    if (cur_ring[LEFT] == NULL && cur_ring[RIGHT] == NULL)
+    if (!selected_item && cur_ring[LEFT] == NULL && cur_ring[RIGHT] == NULL)
     {
 	if ((ring = gethand()) < 0)
 	    return;
@@ -86,12 +86,14 @@ ring_on()
  */
 
 void
-ring_off()
+ring_off(THING *selected_item)
 {
     int ring;
     THING *obj;
 
-    if (cur_ring[LEFT] == NULL && cur_ring[RIGHT] == NULL)
+    if (selected_item)
+	ring = selected_item == cur_ring[LEFT] ? LEFT : RIGHT;
+    else if (cur_ring[LEFT] == NULL && cur_ring[RIGHT] == NULL)
     {
 	msg(lang_text(TXT_RINGS_NEITHER_HAND));
 	return;
@@ -112,6 +114,8 @@ ring_off()
     }
     if (dropcheck(obj))
 	msg(lang_text(TXT_RING_REMOVED), inv_name(obj, TRUE), obj->o_packch);
+    else if (selected_item)
+	after = FALSE;
 }
 
 /*

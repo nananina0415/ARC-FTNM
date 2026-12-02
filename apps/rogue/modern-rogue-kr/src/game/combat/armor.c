@@ -17,12 +17,12 @@
  *	The player wants to wear something, so let him/her put it on.
  */
 void
-wear()
+wear(THING *selected_item)
 {
     register THING *obj;
     register char *sp;
 
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_WEAR), ARMOR)) == NULL)
+    if ((obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_WEAR), ARMOR)) == NULL)
 	return;
     if (cur_armor != NULL)
     {
@@ -47,19 +47,22 @@ wear()
  *	Get the armor off of the players back
  */
 void
-take_off()
+take_off(THING *selected_item)
 {
     register THING *obj;
 
-    if ((obj = cur_armor) == NULL)
+    obj = selected_item ? selected_item : cur_armor;
+    if (obj == NULL)
     {
 	after = FALSE;
 	msg(lang_text(TXT_ARMOR_NONE));
 	return;
     }
-    if (!dropcheck(cur_armor))
+    if (!dropcheck(obj)) {
+	if (selected_item)
+	    after = FALSE;
 	return;
-    cur_armor = NULL;
+    }
     msg(lang_text(TXT_ARMOR_REMOVED), obj->o_packch, inv_name(obj, TRUE));
 }
 

@@ -252,11 +252,11 @@ show_floor()
  */
 
 void
-eat()
+eat(THING *selected_item)
 {
     THING *obj;
 
-    if ((obj = get_item(lang_text(TXT_ITEM_ACTION_EAT), FOOD)) == NULL)
+    if ((obj = selected_item ? selected_item : get_item(lang_text(TXT_ITEM_ACTION_EAT), FOOD)) == NULL)
 	return;
     if (obj->o_type != FOOD)
     {

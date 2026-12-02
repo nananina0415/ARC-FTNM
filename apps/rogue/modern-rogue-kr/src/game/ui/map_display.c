@@ -187,7 +187,6 @@ int set_game_message(const char *text)
         /* 입력을 받은 프롬프트는 mpos가 0이므로 새 메시지로 교체한다. */
         if (mpos)
             append_panel_message(game_message);
-        select_messages_tab();
     }
 
     size_t length = 0;

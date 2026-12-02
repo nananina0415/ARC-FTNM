@@ -33,14 +33,16 @@ static uint16_t message_lines[MESSAGE_LINE_CAPACITY][CONTENT_WIDTH + 1];
 static int next_message_line, message_line_count;
 static int active_tab = MESSAGES_TAB;
 static enum panel_focus focus = MAP_FOCUS;
-static int selected_row = -1, first_visible_row, content_row_count;
+static struct panel_position {
+    int selected_row, first_visible_row;
+} tab_positions[TAB_COUNT] = {[MESSAGES_TAB] = {-1, 0}};
+static int content_row_count;
 static uint64_t selection_started;
 static int next_redraw_ms;
+static RogueText panel_notice;
 
-static void reset_content_position(void)
+static void reset_selection_timer(void)
 {
-    selected_row = active_tab == MESSAGES_TAB ? -1 : 0;
-    first_visible_row = 0;
     selection_started = pixel_ticks();
 }
 
@@ -48,20 +50,47 @@ void reset_status_panel(void)
 {
     active_tab = MESSAGES_TAB;
     focus = MAP_FOCUS;
-    reset_content_position();
+    memset(tab_positions, 0, sizeof tab_positions);
+    tab_positions[MESSAGES_TAB].selected_row = -1;
     content_row_count = 0;
-    next_redraw_ms = 0;
+    next_redraw_ms = -1;
+    panel_notice = 0;
+    reset_selection_timer();
 }
 
-static void select_content_row(int row)
+static void keep_selection_visible(struct panel_position *position, int count)
 {
-    if (row < 0 || row >= content_row_count)
+    int last_page = max(0, count - PANEL_ROWS);
+    if (position->first_visible_row > last_page)
+        position->first_visible_row = last_page;
+    if (position->selected_row < position->first_visible_row)
+        position->first_visible_row = position->selected_row;
+    else if (position->selected_row >= position->first_visible_row + PANEL_ROWS)
+        position->first_visible_row = position->selected_row - PANEL_ROWS + 1;
+}
+
+static void adjust_content_position(int tab, int count)
+{
+    struct panel_position *position = &tab_positions[tab];
+    if (tab == MESSAGES_TAB && (!count || position->selected_row < 0)) {
+        position->selected_row = count && focus == CONTENT_FOCUS ? count - 1 : -1;
+        position->first_visible_row = max(0, count - PANEL_ROWS);
         return;
-    selected_row = row;
-    int last_page_start = max(0, content_row_count - PANEL_ROWS);
-    int centered_start = max(0, row - PANEL_ROWS / 2);
-    first_visible_row = centered_start < last_page_start ? centered_start : last_page_start;
-    selection_started = pixel_ticks();
+    }
+    if (position->selected_row >= count)
+        position->selected_row = max(0, count - 1);
+    keep_selection_visible(position, count);
+}
+
+static void move_content_selection(int step)
+{
+    if (!content_row_count)
+        return;
+    struct panel_position *position = &tab_positions[active_tab];
+    int row = position->selected_row + step;
+    position->selected_row = (row + content_row_count) % content_row_count;
+    keep_selection_visible(position, content_row_count);
+    reset_selection_timer();
 }
 
 static const uint16_t *wrap_message_line(const uint16_t *text, uint16_t *line)
@@ -91,8 +120,6 @@ static const uint16_t *wrap_message_line(const uint16_t *text, uint16_t *line)
 void clear_panel_messages(void)
 {
     next_message_line = message_line_count = 0;
-    if (active_tab == MESSAGES_TAB)
-        reset_content_position();
 }
 
 void append_panel_message(const uint16_t *text)
@@ -103,12 +130,6 @@ void append_panel_message(const uint16_t *text)
         if (message_line_count < MESSAGE_LINE_CAPACITY)
             ++message_line_count;
     }
-}
-
-void select_messages_tab(void)
-{
-    active_tab = MESSAGES_TAB;
-    reset_content_position();
 }
 
 static void draw_glyph(int row, int column, uint16_t glyph, int width, int invert)
@@ -139,11 +160,6 @@ static void draw_label(int row, int start, int end, const char *text, int invert
     draw_text(row, start, end, line, invert);
 }
 
-static int content_row_visible(int row)
-{
-    return row >= first_visible_row && row < first_visible_row + PANEL_ROWS;
-}
-
 static const uint16_t *scroll_selected_text(const uint16_t *line, int width)
 {
     int steps = 0;
@@ -169,14 +185,15 @@ static const uint16_t *scroll_selected_text(const uint16_t *line, int width)
 
 static void draw_content_entry(int index, const char *text)
 {
-    int row = DUNGEON_ROWS + index - first_visible_row;
-    if (focus == CONTENT_FOCUS && index == selected_row) {
+    const struct panel_position *position = &tab_positions[active_tab];
+    int row = DUNGEON_ROWS + index - position->first_visible_row;
+    int focused = focus == CONTENT_FOCUS;
+    if (focused && index == position->selected_row && !panel_option_editing()) {
         uint16_t line[MAXSTR];
         int width = decode_text_line(line, text, MAXSTR - 1);
-        draw_text(row, CONTENT_START, CONTENT_END, scroll_selected_text(line, width),
-                  active_tab == GAME_TAB);
+        draw_text(row, CONTENT_START, CONTENT_END, scroll_selected_text(line, width), TRUE);
     } else {
-        draw_label(row, CONTENT_START, CONTENT_END, text, FALSE);
+        draw_label(row, CONTENT_START, CONTENT_END, text, focused);
     }
 }
 
@@ -217,75 +234,168 @@ static void draw_stats(void)
         draw_label(DUNGEON_ROWS + i, STATUS_SEPARATOR + 2, NUMCOLS, stats[i], FALSE);
 }
 
-static int draw_current_messages(const uint16_t *message)
+static int message_count(const uint16_t *message)
 {
     uint16_t line[CONTENT_WIDTH + 1];
-    int total = message_line_count;
-    for (const uint16_t *text = message; *text; ++total)
-        text = wrap_message_line(text, line);
-    if (selected_row < 0) {
-        first_visible_row = total > PANEL_ROWS ? total - PANEL_ROWS : 0;
-        if (focus == CONTENT_FOCUS && total)
-            selected_row = total - 1;
-    }
-    int start = first_visible_row;
+    int count = message_line_count;
+    for (; *message; ++count)
+        message = wrap_message_line(message, line);
+    return count;
+}
+
+static void draw_current_messages(const uint16_t *message, int start, int invert)
+{
+    uint16_t line[CONTENT_WIDTH + 1];
     int end = start + PANEL_ROWS;
     for (int i = start; i < message_line_count && i < end; ++i) {
         int index = (next_message_line - message_line_count + i + MESSAGE_LINE_CAPACITY) %
                     MESSAGE_LINE_CAPACITY;
-        draw_text(DUNGEON_ROWS + i - start, CONTENT_START, CONTENT_END, message_lines[index], FALSE);
+        draw_text(DUNGEON_ROWS + i - start, CONTENT_START, CONTENT_END, message_lines[index], invert);
     }
     for (int i = message_line_count; *message && i < end; ++i) {
         message = wrap_message_line(message, line);
         if (i >= start)
-            draw_text(DUNGEON_ROWS + i - start, CONTENT_START, CONTENT_END, line, FALSE);
+            draw_text(DUNGEON_ROWS + i - start, CONTENT_START, CONTENT_END, line, invert);
     }
-    return total;
 }
 
-static int draw_tab_entries(void)
+static int tab_entry_count(int tab)
+{
+    int count = 0;
+    switch (tab) {
+    case INVENTORY_TAB:
+        for (THING *item = pack; item; item = next(item))
+            ++count;
+        return count;
+    case HELP_TAB:
+        for (const struct localized_help *help = helpstr; help->h_desc; ++help)
+            count += help->h_print != 0;
+        return count;
+    case OPTIONS_TAB:
+        return panel_option_count();
+    case GAME_TAB:
+        return sizeof game_actions / sizeof *game_actions;
+    default:
+        return 0;
+    }
+}
+
+static void draw_tab_entries(int start, int end)
 {
     char text[MAXSTR];
-    int count = 0;
+    int index = 0;
     switch (active_tab) {
     case INVENTORY_TAB:
-        for (THING *item = pack; item; item = next(item), ++count) {
-            if (!content_row_visible(count))
+        for (THING *item = pack; item && index < end; item = next(item), ++index) {
+            if (index < start)
                 continue;
             char name[MAXSTR];
             format_inventory_name(item, name, sizeof name, TRUE);
             snprintf(text, sizeof text, "%c) %s", item->o_packch, name);
-            draw_content_entry(count, text);
+            draw_content_entry(index, text);
         }
-        if (!count)
-            draw_label(DUNGEON_ROWS, CONTENT_START, CONTENT_END, lang_text(TXT_INVENTORY_EMPTY), FALSE);
+        if (!pack)
+            draw_label(DUNGEON_ROWS, CONTENT_START, CONTENT_END,
+                       lang_text(TXT_INVENTORY_EMPTY), focus == CONTENT_FOCUS);
         break;
     case HELP_TAB:
-        for (const struct localized_help *help = helpstr; help->h_desc; ++help) {
+        for (const struct localized_help *help = helpstr; help->h_desc && index < end; ++help) {
             if (!help->h_print)
                 continue;
-            if (content_row_visible(count)) {
+            if (index >= start) {
                 snprintf(text, sizeof text, "%-4s%s",
                          help->h_ch ? unctrl(help->h_ch) : "", lang_text(help->h_desc));
-                draw_content_entry(count, text);
+                draw_content_entry(index, text);
             }
-            ++count;
+            ++index;
         }
         break;
     case OPTIONS_TAB:
-        while (panel_option_summary(count, text, sizeof text)) {
-            if (content_row_visible(count))
-                draw_content_entry(count, text);
-            ++count;
+        for (index = start; index < end; ++index) {
+            panel_option_summary(index, text, sizeof text, CONTENT_WIDTH);
+            draw_content_entry(index, text);
         }
         break;
     case GAME_TAB:
-        count = sizeof game_actions / sizeof *game_actions;
-        for (int i = first_visible_row; i < count && content_row_visible(i); ++i)
-            draw_content_entry(i, lang_text(game_actions[i].label));
+        for (index = start; index < end; ++index)
+            draw_content_entry(index, lang_text(game_actions[index].label));
         break;
     }
-    return count;
+}
+
+static THING *selected_inventory_item(void)
+{
+    THING *item = pack;
+    int row = tab_positions[INVENTORY_TAB].selected_row;
+    while (item && row-- > 0)
+        item = next(item);
+    return item;
+}
+
+struct inventory_action {
+    char command;
+    RogueText label;
+};
+
+static struct inventory_action primary_inventory_action(const THING *item)
+{
+    if (item == cur_weapon)
+        return (struct inventory_action){'w', TXT_ACTION_UNEQUIP};
+    if (item == cur_armor)
+        return (struct inventory_action){'T', TXT_ACTION_UNEQUIP};
+    if (item == cur_ring[LEFT] || item == cur_ring[RIGHT])
+        return (struct inventory_action){'R', TXT_ACTION_UNEQUIP};
+
+    switch (item->o_type) {
+    case POTION: return (struct inventory_action){'q', TXT_ACTION_DRINK};
+    case FOOD: return (struct inventory_action){'e', TXT_ACTION_EAT};
+    case SCROLL: return (struct inventory_action){'r', TXT_ACTION_READ};
+    case STICK: return (struct inventory_action){'z', TXT_ACTION_ZAP};
+    case WEAPON: return (struct inventory_action){'w', TXT_ACTION_EQUIP};
+    case ARMOR:
+        if (!cur_armor)
+            return (struct inventory_action){'W', TXT_ACTION_EQUIP};
+        break;
+    case RING:
+        if (!cur_ring[LEFT] || !cur_ring[RIGHT])
+            return (struct inventory_action){'P', TXT_ACTION_EQUIP};
+        break;
+    }
+    return (struct inventory_action){0};
+}
+
+enum { INVENTORY_THROW = 't', INVENTORY_NAME = 'c', INVENTORY_DROP = 'd' };
+
+static struct inventory_action inventory_action_at(const THING *item, int key)
+{
+    switch (key) {
+    case ' ': case '\n': case '\r': return primary_inventory_action(item);
+    case INVENTORY_THROW: return (struct inventory_action){INVENTORY_THROW, TXT_ACTION_THROW};
+    case INVENTORY_NAME:
+        if (can_name_item(item))
+            return (struct inventory_action){INVENTORY_NAME, TXT_ACTION_NAME};
+        break;
+    case INVENTORY_DROP: return (struct inventory_action){INVENTORY_DROP, TXT_ACTION_DROP};
+    }
+    return (struct inventory_action){0};
+}
+
+static void inventory_hint(char *text, size_t size)
+{
+    snprintf(text, size, "%s", lang_text(TXT_HINT_INVENTORY));
+    THING *item = selected_inventory_item();
+    if (!item)
+        return;
+    const int keys[] = {' ', INVENTORY_THROW, INVENTORY_NAME, INVENTORY_DROP};
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; ++i) {
+        struct inventory_action action = inventory_action_at(item, keys[i]);
+        if (!action.command)
+            continue;
+        char shortcut[] = {(char)keys[i], '\0'};
+        size_t used = strlen(text);
+        snprintf(text + used, size - used, "  %s %s",
+                 i ? shortcut : "Space/Enter", lang_text(action.label));
+    }
 }
 
 void draw_panel_hint(const char *hint)
@@ -297,31 +407,57 @@ void draw_panel_hint(const char *hint)
 
 void draw_status_panel(const uint16_t *message, const char *hint)
 {
+    int tab = focus == MAP_FOCUS && (*message || message_line_count || hint) ? MESSAGES_TAB : active_tab;
+    int tab_focused = focus == TAB_LIST_FOCUS;
+    int content_focused = focus == CONTENT_FOCUS;
     for (int i = 0; i < PANEL_ROWS; ++i) {
-        draw_glyph(DUNGEON_ROWS + i, TAB_SEPARATOR, '|', 1, FALSE);
-        draw_glyph(DUNGEON_ROWS + i, STATUS_SEPARATOR, '|', 1, FALSE);
+        int row = DUNGEON_ROWS + i;
+        if (tab_focused)
+            draw_text(row, 0, TAB_SEPARATOR, (const uint16_t[]){0}, TRUE);
+        if (content_focused)
+            draw_text(row, TAB_SEPARATOR + 1, STATUS_SEPARATOR, (const uint16_t[]){0}, TRUE);
+        draw_glyph(row, TAB_SEPARATOR,
+                   tab_focused ? LEFT_HALF_BLOCK : content_focused ? RIGHT_HALF_BLOCK : '|', 1, FALSE);
+        draw_glyph(row, STATUS_SEPARATOR, content_focused ? LEFT_HALF_BLOCK : '|', 1, FALSE);
     }
     for (int i = 0; i < TAB_COUNT; ++i) {
-        int selected = i == active_tab;
-        draw_glyph(DUNGEON_ROWS + i, 0, selected && focus != CONTENT_FOCUS ? '>' : ' ', 1, selected);
-        draw_label(DUNGEON_ROWS + i, 1, TAB_SEPARATOR, lang_text(tabs[i]), selected);
+        int selected = i == tab;
+        int invert = tab_focused || (selected && focus == MAP_FOCUS);
+        draw_glyph(DUNGEON_ROWS + i, 0, selected ? '>' : ' ', 1, invert);
+        draw_label(DUNGEON_ROWS + i, 1, TAB_SEPARATOR, lang_text(tabs[i]), invert);
     }
 
     next_redraw_ms = -1;
-    content_row_count = active_tab == MESSAGES_TAB ? draw_current_messages(message) : draw_tab_entries();
-    if (focus == CONTENT_FOCUS && content_row_count)
-        draw_glyph(DUNGEON_ROWS + selected_row - first_visible_row, CONTENT_START - 1, '>', 1, FALSE);
+    content_row_count = tab == MESSAGES_TAB ? message_count(message) : tab_entry_count(tab);
+    adjust_content_position(tab, content_row_count);
+    const struct panel_position *position = &tab_positions[tab];
+    int start = position->first_visible_row;
+    if (tab == MESSAGES_TAB) {
+        int message_start = focus == MAP_FOCUS ? max(0, content_row_count - PANEL_ROWS) : start;
+        draw_current_messages(message, message_start, content_focused);
+    } else {
+        int end = start + PANEL_ROWS;
+        draw_tab_entries(start, end < content_row_count ? end : content_row_count);
+    }
+    if (content_focused && content_row_count)
+        draw_glyph(DUNGEON_ROWS + position->selected_row - start, CONTENT_START - 1, '>', 1, TRUE);
     draw_stats();
 
+    char shortcuts[MAXSTR];
     if (!hint) {
-        if (focus == MAP_FOCUS)
+        if (panel_notice)
+            hint = lang_text(panel_notice);
+        else if (focus == MAP_FOCUS)
             hint = lang_text(TXT_HINT_MAP);
-        else if (focus == TAB_LIST_FOCUS)
+        else if (tab_focused)
             hint = lang_text(TXT_HINT_TAB_LIST);
-        else if (active_tab == GAME_TAB)
+        else if (tab == INVENTORY_TAB) {
+            inventory_hint(shortcuts, sizeof shortcuts);
+            hint = shortcuts;
+        } else if (tab == GAME_TAB)
             hint = lang_text(TXT_HINT_GAME);
-        else if (active_tab == OPTIONS_TAB)
-            hint = lang_text(TXT_HINT_SETTINGS);
+        else if (tab == OPTIONS_TAB)
+            hint = lang_text(panel_option_editing() ? TXT_HINT_OPTION_EDITING : TXT_HINT_SETTINGS);
         else if (content_row_count < 2)
             hint = lang_text(TXT_HINT_CONTENT);
         else
@@ -330,57 +466,64 @@ void draw_status_panel(const uint16_t *message, const char *hint)
     draw_panel_hint(hint);
 }
 
-int read_panel_command(int open_inventory)
+char read_panel_command(enum panel_entry entry, THING **selected_item)
 {
     int action = 0;
-    int option_row = -1;
     focus = TAB_LIST_FOCUS;
-    if (open_inventory) {
-        active_tab = INVENTORY_TAB;
+    if (entry != PANEL_TABS) {
+        active_tab = entry == PANEL_INVENTORY ? INVENTORY_TAB : OPTIONS_TAB;
         focus = CONTENT_FOCUS;
     }
-    reset_content_position();
+    reset_selection_timer();
 
     for (;;) {
         refresh_game_window(game_screen);
         int key = readchar_timeout(next_redraw_ms);
         if (key == PIXEL_TIMEOUT)
             continue;
+        panel_notice = 0;
         if (key == '\t' || key == ESCAPE)
             break;
         if (focus == TAB_LIST_FOCUS) {
             if (key == 'l') {
                 focus = CONTENT_FOCUS;
-                selection_started = pixel_ticks();
+                reset_selection_timer();
             } else if (key == 'k' || key == 'j') {
                 active_tab = (active_tab + (key == 'k' ? TAB_COUNT - 1 : 1)) % TAB_COUNT;
-                reset_content_position();
+                reset_selection_timer();
             }
         } else if (key == 'h') {
             focus = TAB_LIST_FOCUS;
         } else if (key == 'k' || key == 'j') {
-            select_content_row(selected_row + (key == 'j' ? 1 : -1));
-        } else if (key == '\n' || key == '\r') {
-            if (active_tab == OPTIONS_TAB) {
-                option_row = selected_row;
+            move_content_selection(key == 'j' ? 1 : -1);
+        } else if (active_tab == INVENTORY_TAB) {
+            THING *item = selected_inventory_item();
+            if (item && (action = inventory_action_at(item, key).command)) {
+                *selected_item = item;
                 break;
             }
-            if (active_tab == GAME_TAB) {
-                action = game_actions[selected_row].command;
+        } else if (key == ' ' || key == '\n' || key == '\r') {
+            int row = tab_positions[active_tab].selected_row;
+            if (active_tab == OPTIONS_TAB) {
+                bool pending_turn = after;
+                enum panel_option_result result = edit_panel_option(row);
+                after = pending_turn;
+                if (result == PANEL_OPTION_LEAVE)
+                    break;
+                if (result == PANEL_OPTION_FAILED)
+                    panel_notice = TXT_LANGUAGE_SAVE_FAILED;
+                reset_selection_timer();
+            } else if (active_tab == GAME_TAB && key != ' ') {
+                action = game_actions[row].command;
                 break;
             }
         }
     }
     focus = MAP_FOCUS;
-    reset_content_position();
-    if (option_row >= 0) {
-        bool pending_turn = after;
-        option_at(option_row);
-        after = pending_turn;
-    } else if (action == NEW_GAME_ACTION) {
+    if (action == NEW_GAME_ACTION) {
         restart_game();
         action = 0;
     }
     refresh_game_window(game_screen);
-    return action;
+    return (char)action;
 }
