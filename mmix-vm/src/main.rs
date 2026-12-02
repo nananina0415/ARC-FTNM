@@ -1,5 +1,5 @@
 mod board;
 
 fn main() {
-    println!("mmix-vm: RAM {:#x} bytes", board::MEM_SIZE);
+    println!("mmix-vm: 보드 {}, RAM {:#x} bytes", board::NAME, board::MEM_SIZE);
 }
