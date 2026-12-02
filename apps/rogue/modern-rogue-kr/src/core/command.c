@@ -16,6 +16,9 @@
 #include <ctype.h>
 #include "rogue.h"
 #include "game/ui/status_panel.h"
+#ifdef ROGUE_NNIX
+#include "game/ui/front_screen.h"
+#endif
 #include "platform/pixel_display.h"
 
 static void search_nearby(bool report_traps);
@@ -828,7 +831,13 @@ call(THING *selected_item)
 	strcpy(prbuf, "");
     else
 	strcpy(prbuf, elsewise);
-    if (get_str(prbuf, game_screen) == NORM)
+#ifdef ROGUE_NNIX
+    bool accepted = front_edit_panel_text(prbuf, MAXSTR, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED;
+    refresh_game_window(game_screen);
+#else
+    bool accepted = get_str(prbuf, game_screen) == NORM;
+#endif
+    if (accepted)
     {
         char *label = malloc(strlen(prbuf) + 1);
         if (label == NULL)

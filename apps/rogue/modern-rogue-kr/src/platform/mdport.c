@@ -96,6 +96,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <sys/stat.h>
+#include "platform/storage.h"
 #include <signal.h>
 #include "core/extern.h"
 
@@ -896,3 +897,18 @@ md_stop_checkout_timer()
 }
 
 #endif
+
+bool rogue_save_file_info(FILE *input, const char *path, time_t *modified, bool check_links)
+{
+    struct stat details;
+    if (fstat(fileno(input), &details) != 0 || !S_ISREG(details.st_mode))
+        return false;
+    if (check_links) {
+        extern bool is_symlink(char *path);
+        if (details.st_nlink != 1 || is_symlink((char *)path))
+            return false;
+    }
+    if (modified)
+        *modified = details.st_mtime;
+    return true;
+}

@@ -247,8 +247,13 @@ static int choose_save_slot(bool saving, int preferred, struct save_slot_info *c
 
 int front_load_slot(bool in_game)
 {
+#ifdef ROGUE_NNIX
+    (void)in_game;
+    return choose_save_slot(FALSE, SAVE_SLOT_NONE, NULL, TXT_NNIX_SLOT_LOAD_KEYS);
+#else
     return choose_save_slot(FALSE, SAVE_SLOT_NONE, NULL,
                             in_game ? TXT_GAME_LOAD_KEYS : TXT_FRONT_LOAD_KEYS);
+#endif
 }
 
 int front_menu(int *load_slot, const char *error)
@@ -381,10 +386,11 @@ static int name_keys(int *keys, bool hangul)
     return count;
 }
 
-static void draw_name_key(int first_row, int index, int key, bool selected)
+static void draw_name_key(int first_row, int index, int key, bool selected, int columns)
 {
-    int row = first_row + index / KEY_COLUMNS;
-    int col = KEY_GRID_LEFT + KEY_WIDTH * (index % KEY_COLUMNS);
+    int row = first_row + index / columns;
+    int left = (NUMCOLS - columns * KEY_WIDTH) / 2;
+    int col = left + KEY_WIDTH * (index % columns);
     draw_glyph(row, col, selected ? '>' : ' ', FALSE);
     RogueText label = TXT_NONE;
     if (key == KEY_MODE) label = TXT_NAME_MODE;
@@ -398,21 +404,21 @@ static void draw_name_key(int first_row, int index, int key, bool selected)
         draw_glyph(row, col + 2, (uint16_t)key, selected);
 }
 
-static int move_name_key(int selected, int count, int direction)
+static int move_name_key(int selected, int count, int direction, int columns)
 {
-    int row = selected / KEY_COLUMNS;
-    int column = selected % KEY_COLUMNS;
+    int row = selected / columns;
+    int column = selected % columns;
     if (direction == UI_LEFT || direction == UI_RIGHT) {
-        int remaining_keys = count - row * KEY_COLUMNS;
-        int row_size = remaining_keys < KEY_COLUMNS ? remaining_keys : KEY_COLUMNS;
+        int remaining_keys = count - row * columns;
+        int row_size = remaining_keys < columns ? remaining_keys : columns;
         int step = direction == UI_LEFT ? -1 : 1;
         column = (column + step + row_size) % row_size;
     } else {
-        int column_size = (count - column + KEY_COLUMNS - 1) / KEY_COLUMNS;
+        int column_size = (count - column + columns - 1) / columns;
         int step = direction == UI_UP ? -1 : 1;
         row = (row + step + column_size) % column_size;
     }
-    return row * KEY_COLUMNS + column;
+    return row * columns + column;
 }
 
 static int jamo_index(const uint16_t *alphabet, uint16_t key)
@@ -548,13 +554,18 @@ static void trim_name(char *name)
 }
 
 static bool edit_name(struct name_editor *editor, const char *fallback,
-                      void (*draw)(const char *, const void *), const void *context)
+                      void (*draw)(const char *, const void *), const void *context, bool *leave_panel)
 {
     bool hangul = lang_current() == LANG_KO;
     editor->syllable = (struct name_syllable){0};
     int selected = 0, keys[KEY_CAPACITY];
+    int columns = leave_panel ? NUMCOLS / KEY_WIDTH : KEY_COLUMNS;
+    int grid_left = (NUMCOLS - columns * KEY_WIDTH) / 2;
+    int grid_right = grid_left + columns * KEY_WIDTH;
+    int grid_end = leave_panel ? HINT_ROW : KEY_GRID_END_ROW;
     bool accepted = FALSE, empty = FALSE;
-    reset_front_screen();
+    if (!leave_panel)
+        reset_front_screen();
     pixel_text_input(TRUE);
     for (;;) {
         char preview[MAXSTR];
@@ -564,10 +575,14 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
         append_text_character(preview, editor->capacity, editor->columns, pending);
         draw(preview, context);
         int count = name_keys(keys, hangul);
-        int first_row = KEY_GRID_END_ROW - (count + KEY_COLUMNS - 1) / KEY_COLUMNS;
+        int first_row = grid_end - (count + columns - 1) / columns;
         for (int i = 0; i < count; ++i)
-            draw_name_key(first_row, i, keys[i], i == selected);
+            draw_name_key(first_row, i, keys[i], i == selected, columns);
+#ifdef ROGUE_NNIX
+        RogueText hint = leave_panel ? TXT_NNIX_TEXT_HINT : TXT_NNIX_TEXT_DONE;
+#else
         RogueText hint = fallback ? TXT_NAME_KEYS : empty ? TXT_SLOT_NAME_REQUIRED : TXT_SLOT_NAME_KEYS;
+#endif
         text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
         pixel_present();
         int column, row;
@@ -575,20 +590,24 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
         if (key == ESCAPE)
             break;
         if (key == UI_LEFT || key == UI_RIGHT || key == UI_UP || key == UI_DOWN) {
-            selected = move_name_key(selected, count, key);
+            selected = move_name_key(selected, count, key, columns);
             continue;
         }
         if (key == UI_CLICK) {
-            if (column < KEY_GRID_LEFT || column >= KEY_GRID_RIGHT ||
-                row < first_row || row >= KEY_GRID_END_ROW)
+            if (column < grid_left || column >= grid_right ||
+                row < first_row || row >= grid_end)
                 continue;
-            int index = (row - first_row) * KEY_COLUMNS + (column - KEY_GRID_LEFT) / KEY_WIDTH;
+            int index = (row - first_row) * columns + (column - grid_left) / KEY_WIDTH;
             if (index >= count)
                 continue;
             selected = index;
             key = '\n';
         }
         if (key == '\t') {
+            if (leave_panel) {
+                *leave_panel = TRUE;
+                break;
+            }
             selected = count - 1;
             continue;
         }
@@ -623,6 +642,26 @@ static bool edit_name(struct name_editor *editor, const char *fallback,
     return accepted;
 }
 
+#ifdef ROGUE_NNIX
+static void draw_panel_name(const char *preview, const void *context)
+{
+    refresh_game_window(game_screen);
+    for (int row = DUNGEON_ROWS; row < HINT_ROW; ++row)
+        text_at(row, 0, NUMCOLS, "", TRUE);
+    text_at(DUNGEON_ROWS, 2, NUMCOLS, context, TRUE);
+    text_at(DUNGEON_ROWS + 1, 2, NUMCOLS, preview, TRUE);
+}
+
+enum text_panel_result front_edit_panel_text(char *value, size_t capacity, const char *label)
+{
+    struct name_editor editor = {.name = value, .capacity = capacity, .columns = NUMCOLS - 4};
+    bool leave_panel = FALSE;
+    if (edit_name(&editor, NULL, draw_panel_name, label, &leave_panel))
+        return TEXT_PANEL_ACCEPTED;
+    return leave_panel ? TEXT_PANEL_LEAVE : TEXT_PANEL_CANCELLED;
+}
+#endif
+
 void front_enter_score_name(int grave_name_row, int grave_name_column)
 {
     char name[MAXSTR] = "";
@@ -631,7 +670,7 @@ void front_enter_score_name(int grave_name_row, int grave_name_column)
         .row = grave_name_row >= 0 ? grave_name_row : 0,
         .column = grave_name_row >= 0 ? grave_name_column : KEY_GRID_RIGHT - SCORE_NAME_COLUMNS
     };
-    if (edit_name(&editor, whoami, draw_score_name, &position) && *name)
+    if (edit_name(&editor, whoami, draw_score_name, &position, NULL) && *name)
         strcpy(whoami, name);
 }
 
@@ -656,7 +695,11 @@ bool front_save_slot(int *slot, char name[SAVE_SLOT_NAME_BYTES], bool *replace)
                                  .columns = SAVE_SLOT_NAME_COLUMNS};
     for (;;) {
         struct save_slot_info info;
+#ifdef ROGUE_NNIX
+        *slot = choose_save_slot(TRUE, *slot, &info, TXT_NNIX_SLOT_SAVE_KEYS);
+#else
         *slot = choose_save_slot(TRUE, *slot, &info, TXT_SLOT_SAVE_KEYS);
+#endif
         if (*slot == SAVE_SLOT_NONE)
             return FALSE;
         if (info.readable)
@@ -664,7 +707,7 @@ bool front_save_slot(int *slot, char name[SAVE_SLOT_NAME_BYTES], bool *replace)
         else
             snprintf(name, SAVE_SLOT_NAME_BYTES, lang_text(TXT_SLOT_DEFAULT_NAME), level);
         struct slot_name_prompt prompt = {*slot, info.occupied};
-        if (edit_name(&editor, NULL, draw_slot_name, &prompt)) {
+        if (edit_name(&editor, NULL, draw_slot_name, &prompt, NULL)) {
             *replace = info.occupied;
             return TRUE;
         }

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "pixel_display.h"
+#include "platform/storage.h"
 #include "lang/lang.h"
 #include "game/ui/glyph_bitmap.h"
 
@@ -19,9 +20,30 @@ static uint16_t *replay_screen;
 static const char *pending_text;
 static char *text_buffer;
 
-char *rogue_user_data_path(void)
+bool rogue_user_data_path(char *path, size_t size)
 {
-    return SDL_GetPrefPath("ARC-FTNM", "Rogue");
+    char *directory = SDL_GetPrefPath("ARC-FTNM", "Rogue");
+    if (!directory)
+        return false;
+    size_t length = SDL_strlcpy(path, directory, size);
+    SDL_free(directory);
+    return length < size;
+}
+
+bool rogue_path_exists(const char *path)
+{
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path, &info);
+}
+
+bool rogue_remove_file(const char *path)
+{
+    return SDL_RemovePath(path);
+}
+
+bool rogue_replace_file(const char *temporary, const char *path)
+{
+    return SDL_RenamePath(temporary, path);
 }
 
 static void display_error(void)

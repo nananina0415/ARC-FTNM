@@ -11,19 +11,14 @@
  */
 
 #include <stdlib.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <errno.h>
-#include <signal.h>
 #include <string.h>
 #include <curses.h>
-#include <SDL3/SDL.h>
 #include "core/rogue.h"
 #include "core/save_slot.h"
 #include "core/score.h"
 #include "game/ui/front_screen.h"
 #include "game/ui/status_panel.h"
-#include "platform/pixel_display.h"
+#include "platform/storage.h"
 
 enum { SAVE_HEADER_BYTES = 80 };
 static const char slot_name_marker[] = "slot:";
@@ -43,11 +38,10 @@ static bool save_slot_path(int slot, char path[MAXSTR])
     if (slot < 0 || slot >= SAVE_SLOT_COUNT)
         return FALSE;
     bool replay = getenv("ROGUE_REPLAY_DIRECTORY") != NULL;
-    char *directory = replay ? NULL : rogue_user_data_path();
-    if (!directory && !replay)
+    char directory[MAXSTR] = "";
+    if (!replay && !rogue_user_data_path(directory, sizeof directory))
         return FALSE;
-    int length = snprintf(path, MAXSTR, "%srogue-slot-%d.save", replay ? "" : directory, slot + 1);
-    SDL_free(directory);
+    int length = snprintf(path, MAXSTR, "%srogue-slot-%d.save", directory, slot + 1);
     return length >= 0 && length < MAXSTR;
 }
 
@@ -94,19 +88,14 @@ void read_save_slot(int slot, struct save_slot_info *info)
 
     FILE *input = legacy ? fopen(path, "rb") : md_open_utf8_file(path, "rb");
     if (!input) {
-        SDL_PathInfo details;
-        info->occupied = SDL_GetPathInfo(path, &details);
+        info->occupied = rogue_path_exists(path);
         return;
     }
     info->occupied = TRUE;
-    struct stat details;
     char header[SAVE_HEADER_BYTES + 1];
-    if (fstat(fileno(input), &details) == 0) {
-        info->saved_at = details.st_mtime;
-        if (S_ISREG(details.st_mode) && read_save_header(input, header)) {
-            snprintf(info->name, sizeof info->name, "%s", name_in_header(header));
-            info->readable = legacy || info->name[0];
-        }
+    if (rogue_save_file_info(input, path, &info->saved_at, FALSE) && read_save_header(input, header)) {
+        snprintf(info->name, sizeof info->name, "%s", name_in_header(header));
+        info->readable = legacy || info->name[0];
     }
     fclose(input);
 }
@@ -132,15 +121,14 @@ static bool write_save_slot(int slot, const char *name, bool replace)
     FILE *lock = lock_save_slot(path);
     if (!lock)
         return FALSE;
-    SDL_PathInfo previous;
-    if (!replace && SDL_GetPathInfo(path, &previous)) {
+    if (!replace && rogue_path_exists(path)) {
         fclose(lock);
         return FALSE;
     }
 
     char temporary[MAXSTR + sizeof ".tmp"];
     snprintf(temporary, sizeof temporary, "%s.tmp", path);
-    SDL_RemovePath(temporary);
+    rogue_remove_file(temporary);
     FILE *output = md_open_utf8_file(temporary, "wbx");
     bool saved = FALSE;
     if (output) {
@@ -148,9 +136,9 @@ static bool write_save_slot(int slot, const char *name, bool replace)
         if (fclose(output) != 0)
             saved = FALSE;
         if (saved)
-            saved = SDL_RenamePath(temporary, path);
+            saved = rogue_replace_file(temporary, path);
         if (!saved)
-            SDL_RemovePath(temporary);
+            rogue_remove_file(temporary);
     }
     fclose(lock);
     return saved;
@@ -216,13 +204,11 @@ static bool restore_file(char *path, int slot)
     const char *error = NULL;
     struct restore_state *previous_state = NULL;
     WINDOW *previous_screen = game_screen;
-    struct stat details;
-    if (fstat(fileno(input), &details) != 0 || !S_ISREG(details.st_mode) ||
-        (
+    bool check_links = TRUE;
 #ifdef MASTER
-            !wizard &&
+    check_links = !wizard;
 #endif
-            (details.st_nlink != 1 || is_symlink(path)))) {
+    if (!rogue_save_file_info(input, path, NULL, check_links)) {
         error = lang_text(TXT_RESTORE_LINK);
         goto failed;
     }
@@ -265,10 +251,10 @@ static bool restore_file(char *path, int slot)
 #endif
     if (from_slot) {
         fclose(input);
-        consumed = SDL_RemovePath(path);
+        consumed = rogue_remove_file(path);
     } else {
         consumed = md_unlink_open_file(path, input) == 0;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(ROGUE_NNIX)
         fclose(input);
 #endif
     }
@@ -297,7 +283,6 @@ static bool restore_file(char *path, int slot)
         snprintf(active_slot_name, sizeof active_slot_name, "%s", name_in_header(header));
     clearok(game_screen, TRUE);
     clearok(curscr, TRUE);
-    srand(md_getpid());
     set_dungeon_visible(TRUE);
     msg(lang_text(TXT_SLOT_LOADED), from_slot ? active_slot_name : lang_text(TXT_SLOT_LEGACY));
     return TRUE;
@@ -340,29 +325,29 @@ bool restore_save_slot(int slot)
 size_t
 encwrite(const char *start, size_t size, FILE *outf)
 {
-    char *e1, *e2, fb;
-    int temp;
     extern char statlist[];
-    size_t o_size = size;
-    e1 = encstr;
-    e2 = statlist;
-    fb = 0;
-
-    while(size)
-    {
-	if (putc(*start++ ^ *e1 ^ *e2 ^ fb, outf) == EOF)
+    const char *first = encstr, *second = statlist;
+    unsigned char feedback = 0;
+    size_t written = 0;
+    unsigned char block[512];
+    while (written < size) {
+        size_t count = size - written;
+        if (count > sizeof block)
+            count = sizeof block;
+        for (size_t i = 0; i < count; ++i) {
+            block[i] = start[written + i] ^ *first ^ *second ^ feedback;
+            feedback += (unsigned char)(*first++ * *second++);
+            if (!*first)
+                first = encstr;
+            if (!*second)
+                second = statlist;
+        }
+        size_t transferred = fwrite(block, 1, count, outf);
+        written += transferred;
+        if (transferred != count)
             break;
-
-	temp = *e1++;
-	fb = fb + ((char) (temp * *e2++));
-	if (*e1 == '\0')
-	    e1 = encstr;
-	if (*e2 == '\0')
-	    e2 = statlist;
-	size--;
     }
-
-    return(o_size - size);
+    return written;
 }
 
 /*

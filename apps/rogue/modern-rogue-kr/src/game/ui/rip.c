@@ -15,9 +15,7 @@
 #include <string.h>
 #include <time.h>
 #include <signal.h>
-#include <sys/types.h>
 #include <ctype.h>
-#include <fcntl.h>
 #include <curses.h>
 #include "core/rogue.h"
 #include "platform/pixel_display.h"

@@ -1,8 +1,8 @@
-#include <SDL3/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "lang.h"
-#include "platform/pixel_display.h"
+#include "platform/storage.h"
 
 static const char *const strings[TXT_COUNT][LANG_COUNT] = {
 #define ROGUE_STRING(id, ko, en) [TXT_##id] = {[LANG_KO] = ko, [LANG_EN] = en},
@@ -54,15 +54,13 @@ const char *lang_code(RogueLanguage language)
     return language_codes[language];
 }
 
-static char *language_path(void)
+static bool language_path(char *path, size_t size)
 {
-    char *directory = rogue_user_data_path();
-    if (!directory)
-        return NULL;
-    char *path = NULL;
-    SDL_asprintf(&path, "%slanguage", directory);
-    SDL_free(directory);
-    return path;
+    char directory[1024];
+    if (!rogue_user_data_path(directory, sizeof directory))
+        return false;
+    int length = snprintf(path, size, "%slanguage", directory);
+    return length >= 0 && (size_t)length < size;
 }
 
 void lang_init(void)
@@ -79,17 +77,16 @@ void lang_init(void)
     if (getenv("ROGUE_REPLAY_DIRECTORY"))
         return;
 
-    char *path = language_path();
-    if (!path)
+    char path[1024];
+    if (!language_path(path, sizeof path))
         return;
-    SDL_IOStream *file = SDL_IOFromFile(path, "rb");
-    SDL_free(path);
+    FILE *file = md_open_utf8_file(path, "rb");
     if (file) {
         char code[2];
-        if (SDL_ReadIO(file, code, sizeof code) == sizeof code &&
+        if (fread(code, 1, sizeof code, file) == sizeof code &&
             memcmp(code, lang_code(LANG_EN), sizeof code) == 0)
             current_language = LANG_EN;
-        SDL_CloseIO(file);
+        fclose(file);
     }
 }
 
@@ -99,11 +96,14 @@ bool lang_set(RogueLanguage language)
     if (getenv("ROGUE_REPLAY_DIRECTORY"))
         return true;
 
-    char *path = language_path();
-    if (!path)
+    char path[1024];
+    if (!language_path(path, sizeof path))
+        return false;
+    FILE *file = md_open_utf8_file(path, "wb");
+    if (!file)
         return false;
     const char *code = lang_code(language);
-    bool saved = SDL_SaveFile(path, code, strlen(code));
-    SDL_free(path);
-    return saved;
+    size_t size = strlen(code);
+    bool saved = fwrite(code, 1, size, file) == size;
+    return fclose(file) == 0 && saved;
 }

@@ -105,7 +105,7 @@ man6dir = $(mandir)/man6
 
 srcdir   = @srcdir@
 VPATH    = $(srcdir)
-HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/game/ui/glyph_bitmap.h
+HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/platform/storage.h src/game/ui/glyph_bitmap.h
 HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
 CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \

@@ -8,8 +8,10 @@
  * @(#)main.c	4.22 (Berkeley) 02/05/99
  */
 
+#ifndef ROGUE_NNIX
 #include <locale.h>
 #include <setjmp.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
@@ -23,7 +25,14 @@
 #endif
 
 enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_RESUME, GAME_EXIT };
+#ifdef ROGUE_NNIX
+static void *game_return[5];
+static int jump_result;
+#define setjmp(buffer) (__builtin_setjmp(buffer) ? jump_result : 0)
+#define longjmp(buffer, value) (jump_result = (value), __builtin_longjmp(buffer, 1))
+#else
 static jmp_buf game_return;
+#endif
 static bool game_active;
 #ifdef MASTER
 static bool wizard_enabled;
@@ -166,7 +175,9 @@ static enum game_result play_game(int load_slot, const char *load_file, bool dem
 
 int main(int argc, char **argv)
 {
+#ifndef ROGUE_NNIX
     setlocale(LC_CTYPE, "");
+#endif
     md_init();
     open_score();
     md_normaluser();
@@ -223,12 +234,25 @@ int main(int argc, char **argv)
     }
 }
 
+static bool confirm_game_action(RogueText prompt, RogueText controller_prompt)
+{
+#ifdef ROGUE_NNIX
+    (void)prompt;
+    msg(lang_text(controller_prompt));
+    return readchar() == '\n';
+#else
+    (void)controller_prompt;
+    msg(lang_text(prompt));
+    int answer = readchar();
+    return answer == 'y' || answer == 'Y';
+#endif
+}
+
 void restart_game(void)
 {
-    msg(lang_text(TXT_GAME_NEW_CONFIRM));
-    int answer = readchar();
+    bool confirmed = confirm_game_action(TXT_GAME_NEW_CONFIRM, TXT_NNIX_GAME_NEW_CONFIRM);
     msg("");
-    if (answer == 'y' || answer == 'Y')
+    if (confirmed)
         longjmp(game_return, GAME_RESTART);
 }
 
@@ -246,10 +270,9 @@ void load_game(void)
 
 void exit_game(void)
 {
-    msg(lang_text(TXT_GAME_QUIT_CONFIRM));
-    int answer = readchar();
+    bool confirmed = confirm_game_action(TXT_GAME_QUIT_CONFIRM, TXT_NNIX_GAME_QUIT_CONFIRM);
     msg("");
-    if (answer == 'y' || answer == 'Y')
+    if (confirmed)
         longjmp(game_return, GAME_EXIT);
 }
 
@@ -406,8 +429,7 @@ quit(int sig)
     if (!q_comm)
 	mpos = 0;
     getyx(game_screen, oy, ox);
-    msg(lang_text(TXT_GAME_TITLE_CONFIRM));
-    if (readchar() == 'y')
+    if (confirm_game_action(TXT_GAME_TITLE_CONFIRM, TXT_NNIX_GAME_TITLE_CONFIRM))
     {
 	signal(SIGINT, leave);
 	set_dungeon_visible(FALSE);
@@ -465,6 +487,10 @@ leave(int sig)
 void
 shell()
 {
+#ifdef ROGUE_NNIX
+    after = FALSE;
+    return;
+#endif
     /*
      * Set the terminal back to original mode
      */
