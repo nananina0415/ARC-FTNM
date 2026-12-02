@@ -13,7 +13,10 @@ void select_message_tab(void);
 void append_panel_message(const uint16_t *text);
 void draw_status_panel(const uint16_t *message, const char *hint);
 void draw_panel_hint(const char *hint);
-enum panel_entry { PANEL_TABS, PANEL_INVENTORY, PANEL_OPTIONS, PANEL_CONTROLS, PANEL_HELP };
+enum panel_entry {
+    PANEL_TABS, PANEL_INVENTORY_TABS, PANEL_MESSAGES_TABS,
+    PANEL_INVENTORY, PANEL_OPTIONS, PANEL_CONTROLS, PANEL_HELP
+};
 enum panel_option_result { PANEL_OPTION_DONE, PANEL_OPTION_LEAVE, PANEL_OPTION_FAILED };
 
 char read_panel_command(enum panel_entry entry, THING **selected_item);

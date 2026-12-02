@@ -89,6 +89,38 @@ unsigned int text_width(const char *text)
     return columns;
 }
 
+bool text_is_blank(const char *text)
+{
+    while (*text) {
+        uint16_t glyph = decode_utf8(&text);
+        if (glyph != ' ' && !(glyph >= '\t' && glyph <= '\r') &&
+            glyph != 0x0085 && glyph != 0x00a0 && glyph != 0x1680 &&
+            !(glyph >= 0x2000 && glyph <= 0x200a) &&
+            glyph != 0x2028 && glyph != 0x2029 && glyph != 0x202f &&
+            glyph != 0x205f && glyph != 0x3000)
+            return false;
+    }
+    return true;
+}
+
+void copy_text_columns(char *target, size_t capacity, const char *text, unsigned int columns)
+{
+    if (!capacity)
+        return;
+    const char *end = text;
+    while (*end) {
+        const char *next = end;
+        unsigned int width = (unsigned int)text_glyph_columns(decode_utf8(&next));
+        if (width > columns || (size_t)(next - text) >= capacity)
+            break;
+        columns -= width;
+        end = next;
+    }
+    size_t bytes = (size_t)(end - text);
+    memcpy(target, text, bytes);
+    target[bytes] = '\0';
+}
+
 static unsigned int utf8_bytes(int glyph)
 {
     return glyph < 0x80 ? 1 : glyph < 0x800 ? 2 : 3;
@@ -159,7 +191,44 @@ static void raster_pattern(uint32_t *pixels, int stride, const uint16_t *rows,
 void raster_tile(uint32_t *pixels, int stride, const dungeon_visual *visual, int invert, uint32_t color)
 {
     const uint16_t *rows = visual->bitmap ? visual->bitmap : lookup(visual->codepoint)->rows;
+    uint16_t combined[GLYPH_SIZE];
+    if (visual->suffix) {
+        enum { SUFFIX_WIDTH = 5 };
+        const uint16_t *suffix = lookup(visual->suffix)->rows;
+        memcpy(combined, rows, sizeof combined);
+        int y = 0;
+        for (int source_y = 0; source_y < GLYPH_SIZE; ++source_y) {
+            /* §의 위아래 둥근 획을 유지하는 두 행만 건너뛴다. */
+            if (source_y == 4 || source_y == 11)
+                continue;
+            for (int x = 0; x < SUFFIX_WIDTH; ++x) {
+                int source_x = (2 * x + 1) * GLYPH_SIZE / (2 * SUFFIX_WIDTH);
+                if (suffix[source_y] & (1u << (GLYPH_SIZE - 1 - source_x)))
+                    combined[y] |= 1u << (SUFFIX_WIDTH - 1 - x);
+            }
+            ++y;
+        }
+        rows = combined;
+    }
     raster_pattern(pixels, stride, rows, GLYPH_SIZE, color ? 0 : invert, color ? color : 0xffffff);
+    int dx = visual->facing_x, dy = visual->facing_y;
+    if (dx || dy) {
+        int half = GLYPH_SIZE / 2;
+        int quarter = GLYPH_SIZE / 4;
+        int x = dx > 0 ? quarter : dx < 0 ? GLYPH_SIZE - 1 - quarter : half;
+        int y = dy > 0 ? quarter : dy < 0 ? GLYPH_SIZE - 1 - quarter : half;
+        if (!dy)
+            x -= 2 * dx;
+        if (!dx && dy < 0)
+            ++y;
+        uint32_t marker = color ? 0xffdd55 : 0xffffff;
+        pixels[y * stride + x] ^= marker;
+        for (int i = 1; i <= 2; ++i) {
+            int back_x = x - dx * i, back_y = y - dy * i;
+            pixels[(back_y + dx * i) * stride + back_x - dy * i] ^= marker;
+            pixels[(back_y - dx * i) * stride + back_x + dy * i] ^= marker;
+        }
+    }
 }
 
 void raster_colored_glyph(uint32_t *pixels, int stride, uint16_t glyph, int width, int invert, uint32_t color)

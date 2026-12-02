@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "game/ui/dungeon_tiles.h"
 
-enum { PIXEL_CLOSE = -1, PIXEL_TIMEOUT = -2 };
+enum { PIXEL_CLOSE = -1, PIXEL_TIMEOUT = -2, PIXEL_DEBUG_ROOM = -3 };
 enum { UI_LEFT = 0x10000, UI_DOWN, UI_UP, UI_RIGHT, UI_CLICK };
 void pixel_begin(int width, int height);
 void pixel_clear(void);

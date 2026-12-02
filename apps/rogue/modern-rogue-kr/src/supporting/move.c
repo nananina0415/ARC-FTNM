@@ -26,6 +26,11 @@ void reset_player_facing(void)
     player_facing = (coord){.x = 1};
 }
 
+coord player_facing_direction(void)
+{
+    return player_facing;
+}
+
 void attack_facing(void)
 {
     coord target = {.y = hero.y + player_facing.y, .x = hero.x + player_facing.x};
@@ -34,6 +39,14 @@ void attack_facing(void)
         return;
     }
     fight(&target, cur_weapon, FALSE);
+}
+
+static bool movement_target_open(coord target)
+{
+    if (!diag_ok(&hero, &target))
+        return FALSE;
+    int symbol = dungeon_symbol_at(target.y, target.x);
+    return symbol != ' ' && symbol != '|' && symbol != '-';
 }
 
 bool direction_open(int key)
@@ -46,10 +59,7 @@ bool direction_open(int key)
     case 'l': ++target.x; break;
     default: return FALSE;
     }
-    if (!diag_ok(&hero, &target))
-        return FALSE;
-    int symbol = dungeon_symbol_at(target.y, target.x);
-    return symbol != ' ' && symbol != '|' && symbol != '-';
+    return movement_target_open(target);
 }
 
 /*
@@ -63,6 +73,8 @@ do_run(char ch)
     running = TRUE;
     after = FALSE;
     runch = ch;
+    door_stop = !on(player, ISBLIND);
+    firstmove = TRUE;
 }
 
 /*
@@ -101,9 +113,15 @@ do_move(int dy, int dx)
     else
     {
 over:
-	player_facing = (coord){.y = dy, .x = dx};
 	nh.y = hero.y + dy;
 	nh.x = hero.x + dx;
+	if (dy && dx && !movement_target_open(nh)) {
+	    if (movement_target_open((coord){.y = hero.y, .x = nh.x}))
+		nh.y = hero.y;
+	    else if (movement_target_open((coord){.y = nh.y, .x = hero.x}))
+		nh.x = hero.x;
+	}
+	player_facing = (coord){.y = nh.y - hero.y, .x = nh.x - hero.x};
     }
 
     /*

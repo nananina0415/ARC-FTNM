@@ -5,7 +5,7 @@
 #include "core/save_slot.h"
 
 enum { FRONT_NEW, FRONT_LOAD, FRONT_QUIT };
-enum { SCORE_NAME_COLUMNS = 22 };
+unsigned int front_score_name_columns(void);
 
 int front_menu(int *load_slot, const char *error);
 bool front_new_game_name(char name[SAVE_SLOT_NAME_BYTES], const char *default_name);

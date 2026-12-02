@@ -63,8 +63,10 @@ format_inventory_name(THING *obj, char *text, size_t capacity, bool describe_equ
             snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_KNOWN), lang_text(info->oi_name));
         else if (info->oi_guess)
             snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_GUESSED), info->oi_guess);
-        else
-            snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_UNKNOWN), s_names[which]);
+        else {
+            char localized[MAXSTR];
+            snprintf(text, capacity, lang_text(TXT_ITEM_SCROLL_UNKNOWN), scroll_title(which, localized));
+        }
         break;
     }
     case FOOD:

@@ -13,12 +13,12 @@ struct save_slot_info {
 };
 
 void read_save_slot(int slot, struct save_slot_info *info);
-void read_save_slot_order(int order[SAVE_SLOT_COUNT]);
 bool restore_save_slot(int slot);
 void reset_save_slot(void);
 void set_save_password(const char *password);
 int current_save_slot(void);
 void mark_save_changed(void);
+void save_initial_game(void);
 void maybe_auto_save(void);
 bool save_before_leaving(void);
 bool complete_save_slot(void);

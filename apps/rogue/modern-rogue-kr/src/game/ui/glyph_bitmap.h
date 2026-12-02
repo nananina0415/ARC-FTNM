@@ -1,6 +1,7 @@
 #ifndef ROGUE_GLYPH_BITMAP_H
 #define ROGUE_GLYPH_BITMAP_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "dungeon_tiles.h"
@@ -8,6 +9,8 @@
 enum { GLYPH_SIZE = 16, ASCII_GLYPH_WIDTH = GLYPH_SIZE / 2 };
 
 unsigned int text_width(const char *text);
+bool text_is_blank(const char *text);
+void copy_text_columns(char *target, size_t capacity, const char *text, unsigned int columns);
 void append_text_character(char *target, size_t capacity, unsigned int column_limit, int glyph);
 void remove_text_character(char *text);
 uint16_t decode_utf8(const char **text);

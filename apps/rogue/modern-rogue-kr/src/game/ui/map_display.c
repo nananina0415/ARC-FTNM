@@ -52,10 +52,14 @@ dungeon_tile dungeon_tile_at(int y, int x, int symbol)
 #define TILE_GLYPH(id, codepoint, color)
 #define TILE_BITMAP(id, codepoint, color, ...)
 #define TILE_SYMBOL(id, symbol, codepoint, color) case symbol: return DUNGEON_TILE_##id;
+#define TILE_TAGGED_SYMBOL(id, symbol, codepoint, color, suffix) case symbol: return DUNGEON_TILE_##id;
 #include "dungeon_tiles.def"
 #undef TILE_GLYPH
 #undef TILE_BITMAP
 #undef TILE_SYMBOL
+#undef TILE_TAGGED_SYMBOL
+    case STAIRS:
+        return DUNGEON_TILE_STAIRS;
     case '-': case '|':
         return wall_tile(y, x, symbol);
     case PASSAGE: {
@@ -74,13 +78,15 @@ dungeon_tile dungeon_tile_at(int y, int x, int symbol)
 }
 
 static const dungeon_visual dungeon_visuals[] = {
-#define TILE_GLYPH(id, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL},
-#define TILE_BITMAP(id, codepoint, color, ...) [DUNGEON_TILE_##id] = {codepoint, color, (const uint16_t[GLYPH_SIZE]){__VA_ARGS__}},
-#define TILE_SYMBOL(id, symbol, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL},
+#define TILE_GLYPH(id, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL, 0},
+#define TILE_BITMAP(id, codepoint, color, ...) [DUNGEON_TILE_##id] = {codepoint, color, (const uint16_t[GLYPH_SIZE]){__VA_ARGS__}, 0},
+#define TILE_SYMBOL(id, symbol, codepoint, color) [DUNGEON_TILE_##id] = {codepoint, color, NULL, 0},
+#define TILE_TAGGED_SYMBOL(id, symbol, codepoint, color, suffix) [DUNGEON_TILE_##id] = {codepoint, color, NULL, suffix},
 #include "dungeon_tiles.def"
 #undef TILE_GLYPH
 #undef TILE_BITMAP
 #undef TILE_SYMBOL
+#undef TILE_TAGGED_SYMBOL
 };
 
 dungeon_visual dungeon_tile_visual(dungeon_tile tile)
@@ -208,18 +214,17 @@ void set_dungeon_hint(const char *text)
     dungeon_hint = text;
 }
 
-static int draw_text_line(const uint16_t *line, int row)
+static int draw_text_line(const uint16_t *line, int row, int column)
 {
-    int columns = 0;
     for (; *line && *line != '\n'; ++line) {
         int width = text_glyph_columns(*line);
-        if (columns + width > NUMCOLS)
+        if (column + width > NUMCOLS)
             break;
-        pixel_glyph(columns * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE,
+        pixel_glyph(column * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE,
                     *line, width * ASCII_GLYPH_WIDTH, FALSE);
-        columns += width;
+        column += width;
     }
-    return columns;
+    return column;
 }
 
 static void draw_dungeon_panel(void)
@@ -306,11 +311,12 @@ static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int
     int last_row = dungeon ? STATLINE : rows;
     if (last_row > row_limit)
         last_row = row_limit;
+    coord facing = player_facing_direction();
     for (int y = first_row; y < last_row; ++y) {
         int display_row = dungeon ? y - first_row : y;
         int first = dungeon ? left : 0;
         if (!dungeon && source == game_screen && y == 0)
-            first = draw_text_line(game_message, display_row);
+            first = draw_text_line(game_message, display_row, 0);
         int end = dungeon ? left + VIEW_COLS : cols;
         for (int x = first; x < end; ++x) {
             uint16_t text = 0;
@@ -333,6 +339,10 @@ static void draw_window(WINDOW *source, int dungeon, int start, int overlay, int
                 bool is_player = tile == DUNGEON_TILE_PLAYER && y == hero.y && x == hero.x;
                 if (is_player)
                     invert = FALSE;
+                if (y == hero.y + facing.y && x == hero.x + facing.x) {
+                    visual.facing_x = facing.x;
+                    visual.facing_y = facing.y;
+                }
                 uint32_t color = 0;
 #if ROGUE_COLOR
                 if (dungeon_colors && (tile != DUNGEON_TILE_PLAYER || is_player))
@@ -369,6 +379,65 @@ int refresh_game_window(WINDOW *win)
 void draw_map_result(void)
 {
     draw_window(game_screen, FALSE, 0, FALSE, DUNGEON_ROWS);
+}
+
+static void draw_debug_tile(dungeon_tile tile, int x, int y)
+{
+    dungeon_visual visual = dungeon_tile_visual(tile);
+    uint32_t color = 0;
+#if ROGUE_COLOR
+    if (dungeon_colors)
+        color = visual.color;
+#endif
+    pixel_tile(x * GLYPH_SIZE, y * GLYPH_SIZE, &visual, FALSE, color);
+}
+
+static void draw_debug_group(int title_row, RogueText title, dungeon_tile first, dungeon_tile end)
+{
+    uint16_t label[NUMCOLS + 1];
+    decode_text_line(label, lang_text(title), NUMCOLS);
+    draw_text_line(label, title_row, 4);
+    enum { TILES_PER_ROW = 13, START_COLUMN = (VIEW_COLS - 2 * TILES_PER_ROW) / 2 };
+    for (int tile = first; tile < (int)end; ++tile) {
+        int index = tile - first;
+        draw_debug_tile((dungeon_tile)tile, START_COLUMN + 2 * (index % TILES_PER_ROW),
+                        title_row + 2 + 2 * (index / TILES_PER_ROW));
+    }
+}
+
+void show_debug_room(void)
+{
+    pixel_begin(VIEW_COLS * GLYPH_SIZE, DISPLAY_ROWS * GLYPH_SIZE);
+    pixel_clear();
+    int last_row = DUNGEON_ROWS - 2;
+    int last_column = VIEW_COLS - 2;
+    for (int y = 1; y <= last_row; ++y) {
+        for (int x = 1; x <= last_column; ++x) {
+            dungeon_tile tile;
+            if (y == 1)
+                tile = x == 1 ? DUNGEON_TILE_WALL_NW :
+                       x == last_column ? DUNGEON_TILE_WALL_NE : DUNGEON_TILE_WALL_H;
+            else if (y == last_row)
+                tile = x == 1 ? DUNGEON_TILE_WALL_SW :
+                       x == last_column ? DUNGEON_TILE_WALL_SE : DUNGEON_TILE_WALL_H;
+            else
+                tile = x == 1 || x == last_column ? DUNGEON_TILE_WALL_V : DUNGEON_TILE_FLOOR;
+            draw_debug_tile(tile, x, y);
+        }
+    }
+    draw_debug_group(2, TXT_DEBUG_MONSTERS, DUNGEON_TILE_AQUATOR, DUNGEON_TILE_DOOR);
+    draw_debug_group(8, TXT_DEBUG_ITEMS, DUNGEON_TILE_DOOR, DUNGEON_TILE_ASCII_FIRST);
+    draw_debug_group(14, TXT_DEBUG_TERRAIN, DUNGEON_TILE_PASSAGE_ISOLATED, DUNGEON_TILE_AQUATOR);
+    draw_panel_hint(lang_text(TXT_DEBUG_ROOM_KEYS));
+    pixel_present();
+
+    int key;
+    do {
+        key = dungeon_input(-1);
+        if (key == 'g')
+            pixel_toggle_debug_grid();
+    } while (key != PIXEL_DEBUG_ROOM && key != ESCAPE && key != PIXEL_CLOSE);
+    refresh_game_window(game_screen);
 }
 
 void refresh_inventory_overlay(WINDOW *win)

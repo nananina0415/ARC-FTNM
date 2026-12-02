@@ -111,23 +111,44 @@ char *rainbow[] = {
 #define NCOLORS (sizeof rainbow / sizeof (char *))
 int cNCOLORS = NCOLORS;
 
-static char *sylls[] = {
-    "a", "ab", "ag", "aks", "ala", "an", "app", "arg", "arze", "ash",
-    "bek", "bie", "bit", "bjor", "blu", "bot", "bu", "byt", "comp",
-    "con", "cos", "cre", "dalf", "dan", "den", "do", "e", "eep", "el",
-    "eng", "er", "ere", "erk", "esh", "evs", "fa", "fid", "fri", "fu",
-    "gan", "gar", "glen", "gop", "gre", "ha", "hyd", "i", "ing", "ip",
-    "ish", "it", "ite", "iv", "jo", "kho", "kli", "klis", "la", "lech",
-    "mar", "me", "mi", "mic", "mik", "mon", "mung", "mur", "nej",
-    "nelg", "nep", "ner", "nes", "nes", "nih", "nin", "o", "od", "ood",
-    "org", "orn", "ox", "oxy", "pay", "ple", "plu", "po", "pot",
-    "prok", "re", "rea", "rhov", "ri", "ro", "rog", "rok", "rol", "sa",
-    "san", "sat", "sef", "seh", "shu", "ski", "sna", "sne", "snik",
-    "sno", "so", "sol", "sri", "sta", "sun", "ta", "tab", "tem",
-    "ther", "ti", "tox", "trol", "tue", "turs", "u", "ulk", "um", "un",
-    "uni", "ur", "val", "viv", "vly", "vom", "wah", "wed", "werg",
-    "wex", "whon", "wun", "xo", "y", "yot", "yu", "zant", "zeb", "zim",
-    "zok", "zon", "zum",
+static const struct scroll_syllable { const char *roman, *korean; } sylls[] = {
+    {"a", "아"}, {"ab", "압"}, {"ag", "아그"}, {"aks", "악스"},
+    {"ala", "알라"}, {"an", "안"}, {"app", "앱"}, {"arg", "아르그"},
+    {"arze", "아르제"}, {"ash", "애시"}, {"bek", "베크"}, {"bie", "비에"},
+    {"bit", "비트"}, {"bjor", "뵤르"}, {"blu", "블루"}, {"bot", "보트"},
+    {"bu", "부"}, {"byt", "비트"}, {"comp", "콤프"}, {"con", "콘"},
+    {"cos", "코스"}, {"cre", "크레"}, {"dalf", "달프"}, {"dan", "단"},
+    {"den", "덴"}, {"do", "도"}, {"e", "에"}, {"eep", "이프"},
+    {"el", "엘"}, {"eng", "엥"}, {"er", "에르"}, {"ere", "에레"},
+    {"erk", "에르크"}, {"esh", "에시"}, {"evs", "에브스"}, {"fa", "파"},
+    {"fid", "피드"}, {"fri", "프리"}, {"fu", "푸"}, {"gan", "간"},
+    {"gar", "가르"}, {"glen", "글렌"}, {"gop", "고프"}, {"gre", "그레"},
+    {"ha", "하"}, {"hyd", "히드"}, {"i", "이"}, {"ing", "잉"},
+    {"ip", "입"}, {"ish", "이시"}, {"it", "이트"}, {"ite", "이테"},
+    {"iv", "이브"}, {"jo", "조"}, {"kho", "코"}, {"kli", "클리"},
+    {"klis", "클리스"}, {"la", "라"}, {"lech", "레크"}, {"mar", "마르"},
+    {"me", "메"}, {"mi", "미"}, {"mic", "미크"}, {"mik", "믹"},
+    {"mon", "몬"}, {"mung", "뭉"}, {"mur", "무르"}, {"nej", "네이"},
+    {"nelg", "넬그"}, {"nep", "네프"}, {"ner", "네르"}, {"nes", "네스"},
+    {"nes", "네스"}, {"nih", "니"}, {"nin", "닌"}, {"o", "오"},
+    {"od", "오드"}, {"ood", "우드"}, {"org", "오르그"}, {"orn", "오른"},
+    {"ox", "옥스"}, {"oxy", "옥시"}, {"pay", "페이"}, {"ple", "플레"},
+    {"plu", "플루"}, {"po", "포"}, {"pot", "포트"}, {"prok", "프로크"},
+    {"re", "레"}, {"rea", "레아"}, {"rhov", "로브"}, {"ri", "리"},
+    {"ro", "로"}, {"rog", "로그"}, {"rok", "로크"}, {"rol", "롤"},
+    {"sa", "사"}, {"san", "산"}, {"sat", "사트"}, {"sef", "세프"},
+    {"seh", "세"}, {"shu", "슈"}, {"ski", "스키"}, {"sna", "스나"},
+    {"sne", "스네"}, {"snik", "스니크"}, {"sno", "스노"}, {"so", "소"},
+    {"sol", "솔"}, {"sri", "스리"}, {"sta", "스타"}, {"sun", "순"},
+    {"ta", "타"}, {"tab", "타브"}, {"tem", "템"}, {"ther", "테르"},
+    {"ti", "티"}, {"tox", "톡스"}, {"trol", "트롤"}, {"tue", "투에"},
+    {"turs", "투르스"}, {"u", "우"}, {"ulk", "울크"}, {"um", "움"},
+    {"un", "운"}, {"uni", "우니"}, {"ur", "우르"}, {"val", "발"},
+    {"viv", "비브"}, {"vly", "블리"}, {"vom", "봄"}, {"wah", "와"},
+    {"wed", "웨드"}, {"werg", "웨르그"}, {"wex", "웩스"}, {"whon", "혼"},
+    {"wun", "운"}, {"xo", "조"}, {"y", "이"}, {"yot", "요트"},
+    {"yu", "유"}, {"zant", "잔트"}, {"zeb", "제브"}, {"zim", "짐"},
+    {"zok", "조크"}, {"zon", "존"}, {"zum", "줌"},
 };
 
 STONE stones[] = {
@@ -259,11 +280,61 @@ init_colors()
  */
 #define MAXNAME	40	/* Max number of characters in a name */
 
+const char *scroll_title(int which, char localized[MAXSTR])
+{
+    const char *title = s_names[which];
+    if (!title || lang_current() != LANG_KO)
+        return title ? title : "";
+
+    /* 저장된 음절의 로마자 표기에서 현재 언어의 제목을 구성한다. */
+    size_t used = 0;
+    for (const char *word = title; *word;) {
+        if (*word == ' ') {
+            if (used == MAXSTR - 1)
+                return title;
+            localized[used++] = *word++;
+            continue;
+        }
+        const char *end = strchr(word, ' ');
+        size_t length = end ? (size_t)(end - word) : strlen(word);
+        if (length > MAXNAME)
+            return title;
+        const struct scroll_syllable *matches[MAXNAME] = {0};
+        size_t spans[MAXNAME];
+        for (size_t start = length; start-- > 0;) {
+            size_t longest = 0;
+            for (size_t i = 0; i < sizeof sylls / sizeof *sylls; ++i) {
+                size_t span = strlen(sylls[i].roman);
+                size_t next = start + span;
+                if (span > longest && next <= length && (next == length || matches[next]) &&
+                    memcmp(word + start, sylls[i].roman, span) == 0) {
+                    matches[start] = &sylls[i];
+                    spans[start] = longest = span;
+                }
+            }
+        }
+        if (!matches[0])
+            return title;
+        for (size_t start = 0; start < length; start += spans[start]) {
+            const char *syllable = matches[start]->korean;
+            size_t bytes = strlen(syllable);
+            if (bytes >= MAXSTR - used)
+                return title;
+            memcpy(localized + used, syllable, bytes);
+            used += bytes;
+        }
+        word += length;
+    }
+    localized[used] = '\0';
+    return localized;
+}
+
 void
 init_names()
 {
     register int nsyl;
-    register char *cp, *sp;
+    register char *cp;
+    const char *sp;
     register int i, nwords;
 
     for (i = 0; i < MAXSCROLLS; i++)
@@ -275,7 +346,7 @@ init_names()
 	    nsyl = rnd(3) + 1;
 	    while (nsyl--)
 	    {
-		sp = sylls[rnd((sizeof sylls) / (sizeof (char *)))];
+		sp = sylls[rnd(sizeof sylls / sizeof *sylls)].roman;
 		if (&cp[strlen(sp)] > &prbuf[MAXNAME])
 			break;
 		while (*sp)

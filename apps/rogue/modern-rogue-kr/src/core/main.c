@@ -16,6 +16,7 @@
 #include <time.h>
 #include <curses.h>
 #include "rogue.h"
+#include "game/ui/glyph_bitmap.h"
 #include "game/ui/front_screen.h"
 
 enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_EXIT };
@@ -26,7 +27,7 @@ static char previous_player_name[SAVE_SLOT_NAME_BYTES];
 static bool wizard_enabled;
 #endif
 
-static void playit(void);
+static void playit(bool new_game);
 
 static void prepare_game(void)
 {
@@ -38,7 +39,7 @@ static void prepare_game(void)
         parse_opts(options);
     if (getenv("ROGUE_REPLAY_DIRECTORY"))
         strcpy(file_name, "rogue.save");
-    if (!whoami[0])
+    if (text_is_blank(whoami))
         snprintf(whoami, MAXSTR, "%s", ROGUE_DEFAULT_PLAYER_NAME);
 #ifdef MASTER
     wizard = wizard_enabled;
@@ -90,7 +91,6 @@ static void start_new_game(void)
     start_daemon(doctor, 0, AFTER);
     fuse(swander, 0, WANDERTIME, AFTER);
     start_daemon(stomach, 0, AFTER);
-    mark_save_changed();
 }
 
 static bool enter_new_game_identity(void)
@@ -151,7 +151,7 @@ static enum game_result run_game(int load_slot, const char *load_file, bool demo
             break;
         }
         if (ready)
-            playit();
+            playit(!demo && !load_file && load_slot == SAVE_SLOT_NONE);
         result = ready ? GAME_FINISHED : GAME_LOAD_FAILED;
         break;
     }
@@ -364,7 +364,7 @@ tstp(int ignored)
  */
 
 static void
-playit(void)
+playit(bool new_game)
 {
     char *opts;
 
@@ -391,6 +391,8 @@ playit(void)
 
     oldpos = hero;
     oldrp = roomin(&hero);
+    if (new_game)
+        save_initial_game();
     while (playing)
 	command();			/* Command execution */
 }

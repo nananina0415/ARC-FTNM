@@ -18,6 +18,7 @@
 #include "core/save_slot.h"
 #include "core/score.h"
 #include "game/ui/front_screen.h"
+#include "game/ui/glyph_bitmap.h"
 #include "platform/storage.h"
 
 enum { SAVE_HEADER_BYTES = 80, AUTO_SAVE_SECONDS = 60 };
@@ -100,7 +101,7 @@ static bool order_path(char path[MAXSTR])
     return save_data_path("rogue-slot-order.save", path);
 }
 
-void read_save_slot_order(int order[SAVE_SLOT_COUNT])
+static void read_save_slot_order(int order[SAVE_SLOT_COUNT])
 {
     char path[MAXSTR];
     unsigned char stored[SAVE_SLOT_COUNT];
@@ -206,6 +207,8 @@ void read_save_slot(int slot, struct save_slot_info *info)
     if (rogue_save_file_info(input, path, NULL, FALSE) && read_save_header(input, header)) {
         snprintf(info->name, sizeof info->name, "%s", name_in_header(header));
         info->readable = legacy || info->name[0];
+        if (info->readable && text_is_blank(info->name))
+            snprintf(info->name, sizeof info->name, "%s", ROGUE_DEFAULT_PLAYER_NAME);
     }
     fclose(input);
 }
@@ -290,19 +293,21 @@ static bool save_current_game(void)
         fclose(slot_lock);
     }
     fclose(index_lock);
-    if (saved) {
+    if (saved)
         save_changed = FALSE;
-        mpos = 0;
-        msg(lang_text(TXT_SLOT_SAVED), slot + 1);
-    }
     return saved;
 }
 
-static bool save_and_report(void)
+static bool save_and_report(bool manual)
 {
     last_auto_save = time(NULL);
-    if (save_current_game())
+    if (save_current_game()) {
+        if (manual) {
+            mpos = 0;
+            msg(lang_text(TXT_SLOT_SAVED), active_slot + 1);
+        }
         return TRUE;
+    }
     mpos = 0;
     msg(lang_text(TXT_SLOT_SAVE_ERROR));
     return FALSE;
@@ -310,18 +315,27 @@ static bool save_and_report(void)
 
 void save_game(void)
 {
-    save_and_report();
+    save_and_report(TRUE);
+}
+
+void save_initial_game(void)
+{
+    mark_save_changed();
+    save_and_report(FALSE);
 }
 
 void maybe_auto_save(void)
 {
-    if (save_changed && time(NULL) - last_auto_save >= AUTO_SAVE_SECONDS)
-        save_and_report();
+    time_t now = time(NULL);
+    if (save_changed && now - last_auto_save >= AUTO_SAVE_SECONDS) {
+        last_auto_save = now;
+        save_current_game();
+    }
 }
 
 bool save_before_leaving(void)
 {
-    return adventure_finished || !save_changed || save_and_report();
+    return adventure_finished || !save_changed || save_and_report(FALSE);
 }
 
 bool complete_save_slot(void)
@@ -401,6 +415,8 @@ static bool restore_file(char *path, int slot)
         error = lang_text(TXT_RESTORE_BAD_DUNGEON);
         goto failed;
     }
+    if (text_is_blank(whoami))
+        snprintf(whoami, MAXSTR, "%s", ROGUE_DEFAULT_PLAYER_NAME);
 
     fclose(input);
     if (from_slot) {
@@ -420,7 +436,8 @@ static bool restore_file(char *path, int slot)
         }
         active_slot = slot;
         active_slot_lock = lock;
-        snprintf(active_slot_name, sizeof active_slot_name, "%s", name_in_header(header));
+        const char *slot_name = name_in_header(header);
+        snprintf(active_slot_name, sizeof active_slot_name, "%s", text_is_blank(slot_name) ? whoami : slot_name);
     } else {
         snprintf(legacy_save, sizeof legacy_save, "%s", path);
     }

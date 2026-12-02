@@ -232,6 +232,24 @@ static void draw_content_entry(int index, const char *text)
     }
 }
 
+enum { JOURNAL_SUMMARY, JOURNAL_DISCOVERY_HEADER, JOURNAL_FIRST_DISCOVERY };
+
+static void draw_journal_summary(void)
+{
+    char date[MAXSTR];
+    format_adventure_time(date, sizeof date, adventure_turns, TRUE);
+    int slot = current_save_slot();
+    bool focused = focus == CONTENT_FOCUS;
+    int date_end = CONTENT_END;
+    if (slot != SAVE_SLOT_NONE) {
+        char saved[64];
+        snprintf(saved, sizeof saved, lang_text(TXT_SLOT_SAVED), slot + 1);
+        date_end -= (int)text_width(saved);
+        draw_label(DUNGEON_ROWS, date_end, CONTENT_END, saved, focused);
+    }
+    draw_label(DUNGEON_ROWS, CONTENT_START, date_end, date, focused);
+}
+
 static int player_defense(void)
 {
     return 10 - (cur_armor ? cur_armor->o_arm : pstats.s_arm);
@@ -350,7 +368,7 @@ static int tab_entry_count(int tab)
             ++count;
         return count;
     case JOURNAL_TAB:
-        return 1 + (current_save_slot() != SAVE_SLOT_NONE) + max(1, discovery_entry(-1, NULL, 0));
+        return JOURNAL_FIRST_DISCOVERY + max(1, discovery_entry(-1, NULL, 0));
     case HELP_TAB:
         return layout_help(0, 0);
     case CONTROLS_TAB:
@@ -386,14 +404,15 @@ static void draw_tab_entries(int start, int end)
         break;
     case JOURNAL_TAB: {
         int discoveries = discovery_entry(-1, NULL, 0);
-        int slot = current_save_slot();
         for (index = start; index < end; ++index) {
-            if (index == 0)
-                format_adventure_time(text, sizeof text, adventure_turns, TRUE);
-            else if (index == 1 && slot != SAVE_SLOT_NONE)
-                snprintf(text, sizeof text, lang_text(TXT_SLOT_SAVED), slot + 1);
+            if (index == JOURNAL_SUMMARY) {
+                draw_journal_summary();
+                continue;
+            }
+            if (index == JOURNAL_DISCOVERY_HEADER)
+                snprintf(text, sizeof text, "%s", lang_text(TXT_JOURNAL_DISCOVERIES));
             else if (discoveries)
-                discovery_entry(index - 1 - (slot != SAVE_SLOT_NONE), text, sizeof text);
+                discovery_entry(index - JOURNAL_FIRST_DISCOVERY, text, sizeof text);
             else
                 snprintf(text, sizeof text, "%s", lang_text(TXT_DISCOVERY_NONE));
             draw_content_entry(index, text);
@@ -583,13 +602,15 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
     focus = TAB_LIST_FOCUS;
     if (entry != PANEL_TABS) {
         switch (entry) {
-        case PANEL_INVENTORY: active_tab = INVENTORY_TAB; break;
+        case PANEL_INVENTORY_TABS: case PANEL_INVENTORY: active_tab = INVENTORY_TAB; break;
+        case PANEL_MESSAGES_TABS: active_tab = MESSAGES_TAB; break;
         case PANEL_OPTIONS: active_tab = OPTIONS_TAB; break;
         case PANEL_CONTROLS: active_tab = CONTROLS_TAB; break;
         case PANEL_HELP: active_tab = HELP_TAB; break;
         default: break;
         }
-        focus = CONTENT_FOCUS;
+        if (entry != PANEL_INVENTORY_TABS && entry != PANEL_MESSAGES_TABS)
+            focus = CONTENT_FOCUS;
     }
     reset_selection_timer();
 
@@ -632,7 +653,19 @@ char read_panel_command(enum panel_entry entry, THING **selected_item)
                 reset_selection_timer();
             } else if (active_tab == GAME_TAB && key != ' ') {
                 action = game_actions[row].command;
-                break;
+                if (action == 'S') {
+                    archive_game_messages();
+                    save_game();
+                    archive_game_messages();
+                    active_tab = MESSAGES_TAB;
+                } else if (action == CTRL('R')) {
+                    clearok(curscr, TRUE);
+                } else {
+                    break;
+                }
+                action = 0;
+                focus = TAB_LIST_FOCUS;
+                reset_selection_timer();
             }
         }
     }

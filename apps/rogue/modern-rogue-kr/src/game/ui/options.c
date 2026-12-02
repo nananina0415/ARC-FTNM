@@ -18,6 +18,7 @@
 #include <string.h>
 #include "core/rogue.h"
 #include "core/save_slot.h"
+#include "game/ui/front_screen.h"
 #include "game/ui/glyph_bitmap.h"
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
@@ -102,7 +103,11 @@ void panel_option_summary(int index, char *text, size_t size, int columns)
 static enum panel_option_result edit_string_option(int index, char *value)
 {
     editing_option = index;
-    snprintf(option_draft, sizeof option_draft, "%s", value);
+    unsigned int columns = value == whoami ? front_score_name_columns() : MAXINP;
+    if (value == whoami)
+        copy_text_columns(option_draft, sizeof option_draft, value, columns);
+    else
+        snprintf(option_draft, sizeof option_draft, "%s", value);
     pixel_text_input(TRUE);
     int key;
     for (;;) {
@@ -112,7 +117,8 @@ static enum panel_option_result edit_string_option(int index, char *value)
         if (key == PIXEL_CLOSE)
             leave(0);
         if (key == '\n' || key == '\r') {
-            if (*option_draft && strcmp(value, option_draft) != 0) {
+            if (*option_draft && (value != whoami || !text_is_blank(option_draft)) &&
+                strcmp(value, option_draft) != 0) {
                 strcpy(value, option_draft);
                 mark_save_changed();
             }
@@ -123,7 +129,7 @@ static enum panel_option_result edit_string_option(int index, char *value)
         if (key == '\b' || key == 127)
             remove_text_character(option_draft);
         else
-            append_text_character(option_draft, MAXINP + 1, MAXINP, key);
+            append_text_character(option_draft, MAXINP + 1, columns, key);
     }
     pixel_text_input(FALSE);
     editing_option = -1;

@@ -20,25 +20,57 @@
 #include "core/rogue.h"
 #include "platform/pixel_display.h"
 #include "game/ui/front_screen.h"
+#include "game/ui/glyph_bitmap.h"
 
-enum { GRAVE_TOP = 4, GRAVE_EPITAPH_ROW = GRAVE_TOP + 6, GRAVE_NAME_ROW = GRAVE_TOP + 8,
-       GRAVE_NAME_LEFT = (NUMCOLS - SCORE_NAME_COLUMNS) / 2 };
+enum { GRAVE_TOP = 4, GRAVE_OFFSET = NUMCOLS / 2 - 28,
+       GRAVE_TEXT_LEFT = GRAVE_OFFSET + 19, GRAVE_TEXT_RIGHT = GRAVE_OFFSET + 37 };
 
 static const char *const rip[] = {
-    "____________________",
-    "/                    \\",
-    "/                      \\",
-    "/                        \\",
-    "/                          \\",
-    "/                            \\",
-    "|                            |",
-    "|                            |",
-    "|                            |",
-    "|                            |",
-    "|                            |",
-    "*|     *       *       *      | *",
-    "________)/\\_//(\\/(/\\)/\\//\\|_/\\_____)_______"
+    "                       __________",
+    "                      /          \\",
+    "                     /    REST    \\",
+    "                    /      IN      \\",
+    "                   /     PEACE      \\",
+    "                  /                  \\",
+    "                  |                  |",
+    "                  |                  |",
+    "                  |                  |",
+    "                  |                  |",
+    "                  |                  |",
+    "                 *|     *  *  *      | *",
+    "         ________)/\\\\_//(\\/(/\\)/\\//\\/|_)_______",
 };
+
+static void grave_line(int row, const char *text)
+{
+    int width = (int)text_width(text);
+    int column = GRAVE_TEXT_LEFT + max(0, GRAVE_TEXT_RIGHT - GRAVE_TEXT_LEFT - width) / 2;
+    write_result_text_at(GRAVE_TOP + row, column, GRAVE_TEXT_RIGHT, text);
+}
+
+static void grave_name(void)
+{
+    const char *tail = whoami;
+    int columns = 0;
+    while (*tail) {
+        const char *next = tail;
+        int width = text_glyph_columns(decode_utf8(&next));
+        if (columns + width > GRAVE_TEXT_RIGHT - GRAVE_TEXT_LEFT)
+            break;
+        columns += width;
+        tail = next;
+    }
+    if (*tail) {
+        char first[MAXSTR];
+        size_t bytes = (size_t)(tail - whoami);
+        memcpy(first, whoami, bytes);
+        first[bytes] = '\0';
+        grave_line(5, first);
+    } else {
+        tail = whoami;
+    }
+    grave_line(6, tail);
+}
 
 const char *score_outcome(unsigned int reason)
 {
@@ -207,25 +239,31 @@ death(char monst)
     purse -= purse / 10;
     set_dungeon_visible(FALSE);
     wclear(game_screen);
+    clear_game_text();
 
     if (!removed)
         write_result_text(1, lang_text(TXT_SLOT_DELETE_ERROR));
     write_result_text(2, lang_text(TXT_END_DEATH_TITLE));
+    char text[MAXSTR];
     if (tombstone) {
-        for (size_t i = 0; i < sizeof rip / sizeof *rip; ++i) {
-            int column = (NUMCOLS - (int)strlen(rip[i])) / 2;
-            mvwaddstr(game_screen, GRAVE_TOP + (int)i, column, rip[i]);
+        for (size_t i = 0; i < sizeof rip / sizeof *rip; ++i)
+            mvwaddstr(game_screen, GRAVE_TOP + (int)i, GRAVE_OFFSET, rip[i]);
+        grave_name();
+        snprintf(text, sizeof text, "%d Au", purse);
+        grave_line(7, text);
+        grave_line(8, lang_text(TXT_END_GRAVE_CAUSE));
+        grave_line(9, killname(monst, TRUE));
+        time_t now = time(NULL);
+        struct tm *date = localtime(&now);
+        if (date && date->tm_year > 70) {
+            snprintf(text, sizeof text, "%d", date->tm_year + 1900);
+            grave_line(10, text);
         }
-        int name_end = GRAVE_NAME_LEFT + SCORE_NAME_COLUMNS;
-        mvwaddch(game_screen, GRAVE_NAME_ROW, GRAVE_NAME_LEFT - 1, '[');
-        mvwaddch(game_screen, GRAVE_NAME_ROW, name_end, ']');
-        write_result_text_at(GRAVE_EPITAPH_ROW, GRAVE_NAME_LEFT, name_end, lang_text(TXT_END_GRAVE));
-        write_result_text_at(GRAVE_NAME_ROW, GRAVE_NAME_LEFT, name_end, whoami);
+    } else {
+        snprintf(text, sizeof text, lang_text(TXT_END_DEATH_CAUSE), killname(monst, TRUE));
+        write_result_text(18, text);
     }
 
-    char text[MAXSTR];
-    snprintf(text, sizeof text, lang_text(TXT_END_DEATH_CAUSE), killname(monst, TRUE));
-    write_result_text(18, text);
     snprintf(text, sizeof text, lang_text(TXT_END_DEATH_DETAILS), level, purse);
     write_result_text(20, text);
     score(purse, amulet ? 3 : 0, monst);

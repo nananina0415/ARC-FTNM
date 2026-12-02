@@ -87,7 +87,7 @@ void pixel_begin(int width, int height)
         debug_mode = debug_setting && SDL_strcmp(debug_setting, "1") == 0;
         if (!SDL_Init(SDL_INIT_VIDEO))
             display_error();
-        const char *title = debug_mode ? "Rogue [Debug] - g: Grid" : "Rogue";
+        const char *title = debug_mode ? "Rogue [Debug] - g: Grid | F1: Tiles" : "Rogue";
         window = SDL_CreateWindow(title, width, height, SDL_WINDOW_RESIZABLE);
         float aspect = (float)width / height;
         if (!window || !SDL_SetWindowAspectRatio(window, aspect, aspect))
@@ -114,7 +114,7 @@ void pixel_begin(int width, int height)
     pixel_clear();
 }
 
-static void record_glyph(int x, int y, uint32_t glyph, int width)
+static void record_glyph(int x, int y, uint32_t glyph, int width, uint32_t suffix)
 {
     int columns = frame->w / ASCII_GLYPH_WIDTH;
     int column = x / ASCII_GLYPH_WIDTH;
@@ -129,6 +129,8 @@ static void record_glyph(int x, int y, uint32_t glyph, int width)
     row[column] = glyph < ' ' ? ' ' : glyph;
     for (int i = column + 1; i < end; ++i)
         row[i] = 0;
+    if (suffix && column + 1 < end)
+        row[column + 1] = suffix;
 }
 
 void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, int invert, uint32_t color)
@@ -138,7 +140,7 @@ void pixel_colored_glyph(int x, int y, uint16_t glyph, int width, int invert, ui
     int stride = frame->pitch / sizeof(uint32_t);
     raster_colored_glyph((uint32_t *)frame->pixels + y * stride + x, stride, glyph, width, invert, color);
     if (replay_screen)
-        record_glyph(x, y, glyph, width);
+        record_glyph(x, y, glyph, width, 0);
 }
 
 void pixel_glyph(int x, int y, uint16_t glyph, int width, int invert)
@@ -154,7 +156,7 @@ void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t
     uint32_t *pixels = (uint32_t *)frame->pixels + y * stride + x;
     raster_tile(pixels, stride, visual, invert, color);
     if (replay_screen)
-        record_glyph(x, y, visual->codepoint, GLYPH_SIZE);
+        record_glyph(x, y, visual->codepoint, GLYPH_SIZE, visual->suffix);
 }
 
 void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale)
@@ -172,7 +174,7 @@ void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale)
         for (int column = 0; column < scaled_width; ++column)
             pixels[row * stride + column] = bitmap[(row / scale) * GLYPH_SIZE + column / scale];
     if (replay_screen)
-        record_glyph(x, y, glyph, scaled_width);
+        record_glyph(x, y, glyph, scaled_width, 0);
 }
 
 void pixel_clear(void)
@@ -334,6 +336,10 @@ static int newest_arrow(void)
 static int held_direction(int newest)
 {
     int command = arrow_commands[newest];
+    int horizontal = arrow_order[0] > arrow_order[3] ? -1 : arrow_order[3] ? 1 : 0;
+    int vertical = arrow_order[2] > arrow_order[1] ? -1 : arrow_order[1] ? 1 : 0;
+    if (horizontal && vertical)
+        return vertical < 0 ? (horizontal < 0 ? 'y' : 'u') : (horizontal < 0 ? 'b' : 'n');
     if (direction_open(command))
         return command;
     int alternative = -1;
@@ -444,6 +450,10 @@ static int read_event(int timeout_ms, int *column, int *row)
             return move;
         }
         switch (event.key.key) {
+        case SDLK_F1:
+            if (debug_mode && movement_input && !ui && !event.key.repeat)
+                return PIXEL_DEBUG_ROOM;
+            continue;
         case SDLK_RETURN: case SDLK_KP_ENTER: return '\n';
         case SDLK_ESCAPE: return 27;
         case SDLK_BACKSPACE: return 8;

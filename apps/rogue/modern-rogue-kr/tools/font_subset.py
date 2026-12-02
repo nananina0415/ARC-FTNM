@@ -63,11 +63,15 @@ def tile_codepoints(mapping):
             yield int(line.split(",")[1], 16)
         elif line.startswith("TILE_SYMBOL("):
             yield int(line.split(",")[2], 16)
+        elif line.startswith("TILE_TAGGED_SYMBOL("):
+            fields = line.removesuffix(")").split(",")
+            yield int(fields[2], 16)
+            yield int(fields[4], 16)
 
 
 def generate(bdf, upper, mapping, output):
     needed = set(TEXT_CODES)
-    needed.update({0x2014, 0x265b})
+    needed.add(0x2014)
     needed.update(range(0x2190, 0x219A))
     needed.update(range(0x3131, 0x3164))
     needed.update(tile_codepoints(mapping))

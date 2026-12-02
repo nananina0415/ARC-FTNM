@@ -19,13 +19,19 @@
 #include "game/ui/status_panel.h"
 #include "platform/pixel_display.h"
 
-static void search_nearby(bool report_traps);
+static void search_nearby(bool report_results);
 
 static char read_turn_command(bool allow_panel, THING **selected_item)
 {
     for (;;) {
         pixel_movement_input(allow_panel);
-        char ch = readchar();
+        int key = readchar_timeout(-1);
+        if (key == PIXEL_DEBUG_ROOM) {
+            show_debug_room();
+            pixel_movement_input(FALSE);
+            continue;
+        }
+        char ch = (char)key;
         pixel_movement_input(FALSE);
         if (ch == 'g' && pixel_toggle_debug_grid())
             continue;
@@ -238,11 +244,6 @@ over:
 		when CTRL('H'): case CTRL('J'): case CTRL('K'): case CTRL('L'):
 		case CTRL('Y'): case CTRL('U'): case CTRL('B'): case CTRL('N'):
 		{
-		    if (!on(player, ISBLIND))
-		    {
-			door_stop = TRUE;
-			firstmove = TRUE;
-		    }
 		    if (count && !newcount)
 			ch = direction;
 		    else
@@ -342,6 +343,10 @@ over:
 		when 'S': 
 		    after = FALSE;
 		    save_game();
+		    archive_game_messages();
+		    ch = read_panel_command(PANEL_MESSAGES_TABS, &selected_item);
+		    if (ch)
+			goto over;
 		when '.': ;			/* Rest command */
 		when ' ': after = FALSE;	/* "Legal" illegal command */
 		when '^':
@@ -524,14 +529,15 @@ search()
     search_nearby(FALSE);
 }
 
-static void search_nearby(bool report_traps)
+static void search_nearby(bool report_results)
 {
     static const char *const direction_marks[3][3] = {
         {"\xe2\x86\x96", "\xe2\x86\x91", "\xe2\x86\x97"},
         {"\xe2\x86\x90", "", "\xe2\x86\x92"},
         {"\xe2\x86\x99", "\xe2\x86\x93", "\xe2\x86\x98"}
     };
-    bool reported = FALSE;
+    bool reported_trap = FALSE;
+    bool found_path = FALSE;
     register int y, x;
     register int flags;
     register int ey, ex;
@@ -557,7 +563,9 @@ static void search_nearby(bool report_traps)
 			if (rnd(5 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_DOOR);
-                        msg(lang_text(TXT_SECRET_DOOR_FOUND));
+			found_path = TRUE;
+			if (!report_results)
+			    msg(lang_text(TXT_SECRET_DOOR_FOUND));
 foundone:
 			found = TRUE;
 			mark_terrain(y, x, F_REAL);
@@ -568,7 +576,7 @@ foundone:
 			if (rnd(2 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_TRAP);
-			if (!report_traps)
+			if (!report_results)
 			    msg(lang_text(TXT_FOUND_TRAP),
 				lang_text(tr_name[on(player, ISHALU) ? rnd(NTRAPS) : flags & F_TMASK]));
 			mark_terrain(y, x, F_SEEN);
@@ -578,17 +586,21 @@ foundone:
 			if (rnd(3 + probinc) != 0)
 			    break;
 			set_terrain(y, x, TERRAIN_PASSAGE);
+			found_path = TRUE;
 			goto foundone;
 		}
-	    if (report_traps && terrain_at(y, x) == TERRAIN_TRAP) {
+	    if (report_results && terrain_at(y, x) == TERRAIN_TRAP) {
 		int trap = on(player, ISHALU) ? rnd(NTRAPS) : flags & F_TMASK;
 		msg("%s: %s", direction_marks[y - hero.y + 1][x - hero.x + 1],
 		    lang_text(tr_name[trap]));
-		reported = TRUE;
+		reported_trap = TRUE;
 	    }
 	}
-    if (report_traps && !reported && !found)
-        msg(lang_text(TXT_NO_NEARBY_TRAPS));
+    if (report_results) {
+	if (!reported_trap)
+	    msg(lang_text(TXT_NO_NEARBY_TRAPS));
+	msg(lang_text(found_path ? TXT_HIDDEN_PATH_FOUND : TXT_HIDDEN_PATH_NOT_FOUND));
+    }
     if (found)
 	look(FALSE);
 }
@@ -822,6 +834,9 @@ call(THING *selected_item)
     const char *elsewise;
     struct obj_info *info = item_name_info(obj, &elsewise);
     char **guess = info ? &info->oi_guess : &obj->o_label;
+    char localized_title[MAXSTR];
+    if (obj->o_type == SCROLL)
+        elsewise = scroll_title(obj->o_which, localized_title);
     if (*guess)
 	elsewise = *guess;
     if (info && info->oi_know)

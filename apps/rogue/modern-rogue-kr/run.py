@@ -10,7 +10,7 @@ from build import build
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--debug", action="store_true", help="g 키로 격자 표시")
+    parser.add_argument("--debug", action="store_true", help="g 격자 표시와 F1 타일 확인방")
     args = parser.parse_args()
     executable = build(if_needed=True)
     env = {**os.environ, "ROGUE_DEBUG": "1"} if args.debug else None
