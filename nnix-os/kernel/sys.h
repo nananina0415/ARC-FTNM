@@ -19,6 +19,16 @@ long sys_fwrite(int handle, const void* buf, long total);
 long sys_fseek(int handle, long offset, int whence);
 long sys_ftell(int handle);
 
+// 파일 교체 작업의 완료를 기다리지 않고 0 이상의 작업 번호를 반환한다. 접수 실패는 -1이다.
+// 호출자는 wait가 반환할 때까지 경로와 버퍼를 유효하게 유지하고 내용을 변경하지 않는다.
+// size는 바이트 수다. 성공 시 임시 파일 쓰기와 닫기, 대상 파일 교체까지 끝난다.
+// 실패 시 교체 전 대상 파일은 보존한다.
+long sys_file_replace_async(const char *path, const void *buffer, long size);
+// 진행 중은 0, 성공은 1, 실패 또는 유효하지 않은 작업 번호는 -1이다. 작업 번호는 유지한다.
+long sys_file_job_poll(long job);
+// 완료까지 기다린 뒤 작업 번호를 해제한다. 성공은 0, 실패 또는 잘못된 작업 번호는 -1이다.
+long sys_file_job_wait(long job);
+
 // 프로그램. 성공하면 반환하지 않는다.
 long sys_execve(const char* path);
 long sys_link_read(char* buf, long size, long cluster);  // 링크파일 내용, 읽은 바이트 수
