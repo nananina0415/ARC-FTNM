@@ -421,10 +421,195 @@ impl Cpu {
                 }
             }
 
+            // 레지스터 스택
+            PUSHGO | PUSHGOI => {
+                self.pc = c.w;
+                self.push(c, bus)?;
+            }
+            PUSHJ | PUSHJB => {
+                self.pc = z;
+                self.push(c, bus)?;
+            }
+            POP => self.pop(c, bus)?,
+            SAVE => {
+                if (c.xx as u32) < self.big_g || c.yy != 0 || c.zz != 0 {
+                    return Err(illegal(c));
+                }
+                self.save(c, bus)?;
+            }
+            UNSAVE => {
+                if c.xx != 0 || c.yy != 0 {
+                    return Err(illegal(c));
+                }
+                self.unsave(c, bus)?;
+            }
+
+            // 특수 레지스터
+            GET => {
+                if c.yy != 0 || c.zz >= 32 {
+                    return Err(illegal(c));
+                }
+                c.x = self.g[c.zz];
+            }
+            PUT | PUTI => self.put(c)?,
+
             _ => return Err(illegal(c)),
         }
         self.store_x(c);
         self.finish(c);
+        Ok(())
+    }
+
+    /// PUSHJ·PUSHGO: $X(전역이면 rL 자리)를 구멍으로 남기고 그 아래 로컬을 감춘다. rJ = 다음 명령 주소
+    fn push<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
+        let mut xx = c.xx as u32;
+        if xx >= self.big_g {
+            xx = self.big_l;
+            self.big_l += 1;
+            if self.s.wrapping_sub(self.o).wrapping_sub(self.big_l) & self.lmask == 0 {
+                self.stack_store(bus, c.loc)?;
+            }
+        }
+        // 구멍에 감춘 레지스터 수를 적는다
+        let k = self.ring(xx);
+        self.l[k] = xx as u64;
+        c.x = c.loc.wrapping_add(4);
+        self.g[RJ] = c.x;
+        self.big_l -= xx + 1;
+        self.o = self.o.wrapping_add(xx + 1);
+        self.g[RO] = self.g[RO].wrapping_add(((xx + 1) as u64) << 3);
+        self.g[RL] = self.big_l as u64;
+        c.dest = None;
+        Ok(())
+    }
+
+    /// POP X,YZ: 결과 X개를 남기고 감췄던 로컬을 되살린 뒤 rJ + 4·YZ로 간다
+    fn pop<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
+        let xx = c.xx as u32;
+        let mut y = 0;
+        if xx != 0 && xx <= self.big_l {
+            y = self.l[self.ring(xx - 1)];
+        }
+        if self.g[RS] == self.g[RO] {
+            self.stack_load(bus, c.loc)?;
+        }
+        let k = (self.l[self.ring(self.lmask)] & 0xff) as u32; // 칸 O-1: 구멍
+        while self.o.wrapping_sub(self.s) <= k {
+            self.stack_load(bus, c.loc)?;
+        }
+        self.big_l = (k + if xx <= self.big_l { xx } else { self.big_l + 1 }).min(self.big_g);
+        if self.big_l > k {
+            let hole = self.ring(self.lmask);
+            self.l[hole] = y;
+        }
+        self.pc = self.g[RJ].wrapping_add(c.yz << 2);
+        self.o = self.o.wrapping_sub(k + 1);
+        self.g[RO] = self.g[RO].wrapping_sub(((k + 1) as u64) << 3);
+        self.g[RL] = self.big_l as u64;
+        Ok(())
+    }
+
+    /// SAVE $X,0: 로컬 전부와 전역·특수 레지스터를 레지스터 스택에 쌓고 $X = 마지막 칸 주소
+    fn save<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
+        let k = self.ring(self.big_l);
+        self.l[k] = self.big_l as u64;
+        self.big_l += 1;
+        if self.s.wrapping_sub(self.o).wrapping_sub(self.big_l) & self.lmask == 0 {
+            self.stack_store(bus, c.loc)?;
+        }
+        self.o = self.o.wrapping_add(self.big_l);
+        self.g[RO] = self.g[RO].wrapping_add((self.big_l as u64) << 3);
+        self.big_l = 0;
+        self.g[RL] = 0;
+        while self.g[RO] != self.g[RS] {
+            self.stack_store(bus, c.loc)?;
+        }
+        // 순서: $G..$255, rB, rD, rE, rH, rJ, rM, rR, rP, rW, rX, rY, rZ, (rG,rA)
+        let mut k = self.big_g as usize;
+        loop {
+            let v = if k == RZ + 1 { ((self.big_g as u64) << 56) | (self.g[RA] & 0xffff_ffff) } else { self.g[k] };
+            let addr = self.g[RS];
+            bus.store(Size::Octa.align(addr), Size::Octa, v).map_err(|_| mem_fault(c.loc, addr))?;
+            self.s = self.s.wrapping_add(1);
+            self.g[RS] = addr.wrapping_add(8);
+            k = match k {
+                255 => RB,
+                RR => RP,
+                k if k == RZ + 1 => break,
+                k => k + 1,
+            };
+        }
+        self.o = self.s;
+        self.g[RO] = self.g[RS];
+        c.x = self.g[RO].wrapping_sub(8);
+        Ok(())
+    }
+
+    /// UNSAVE $Z: SAVE의 반대. $Z는 SAVE가 돌려준 주소
+    fn unsave<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
+        self.g[RS] = (c.z & !7).wrapping_add(8);
+        let mut k = RZ + 1;
+        loop {
+            let addr = self.g[RS].wrapping_sub(8);
+            self.g[RS] = addr;
+            let v = bus.load(Size::Octa.align(addr), Size::Octa).map_err(|_| mem_fault(c.loc, addr))?;
+            if k == RZ + 1 {
+                self.big_g = ((v >> 56) as u32).max(32);
+                self.g[RG] = self.big_g as u64;
+                self.g[RA] = v & 0x3ffff;
+            } else {
+                self.g[k] = v;
+            }
+            k = match k {
+                RP => RR,
+                RB => 255,
+                k if k == self.big_g as usize => break,
+                k => k - 1,
+            };
+        }
+        self.s = (self.g[RS] >> 3) as u32;
+        self.stack_load(bus, c.loc)?;
+        let k = (self.l[(self.s & self.lmask) as usize] & 0xff) as u32;
+        for _ in 0..k {
+            self.stack_load(bus, c.loc)?;
+        }
+        self.o = self.s;
+        self.g[RO] = self.g[RS];
+        self.big_l = k.min(self.big_g);
+        self.g[RL] = self.big_l as u64;
+        self.g[RG] = self.big_g as u64;
+        Ok(())
+    }
+
+    /// PUT X,$Z(또는 Z). rN·rO·rS는 바꿀 수 없고, rA·rL·rG는 값의 제약이 있다
+    fn put(&mut self, c: &mut Ctx) -> Result<(), Stop> {
+        let xx = c.xx;
+        if c.yy != 0 || xx >= 32 || matches!(xx, RN | RO | RS) {
+            return Err(illegal(c));
+        }
+        let mut z = c.z;
+        match xx {
+            RA if z >= 0x40000 => return Err(illegal(c)),
+            // rL은 줄이기만 한다
+            RL => {
+                if z > self.big_l as u64 {
+                    z = self.big_l as u64;
+                } else {
+                    self.big_l = z as u32;
+                }
+            }
+            RG => {
+                if z > 255 || z < self.big_l as u64 || z < 32 {
+                    return Err(illegal(c));
+                }
+                for j in z as usize..self.big_g as usize {
+                    self.g[j] = 0;
+                }
+                self.big_g = z as u32;
+            }
+            _ => {}
+        }
+        self.g[xx] = z;
         Ok(())
     }
 
