@@ -1,10 +1,12 @@
 //! 흉내 내는 보드: CPU, 시스템 버스(RAM과 MMIO 장치). 계획은 mmix-vm/DEVICE_PLAN.md.
 
 pub mod bus;
+pub mod console;
 pub mod map;
 pub mod ram;
 pub mod rom;
 pub mod sys;
+pub mod timer;
 
 use crate::board;
 use crate::cpu::{Config, Cpu, Fault, Stop};
@@ -38,8 +40,14 @@ impl Machine {
         Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom) }
     }
 
-    /// 명령을 `limit`개(없으면 끝날 때까지) 실행한다
+    /// 명령을 `limit`개(없으면 끝날 때까지) 실행한다. 끝나면 콘솔에 남은 글자를 내보낸다
     pub fn run(&mut self, limit: Option<u64>) -> End {
+        let end = self.run_inner(limit);
+        self.bus.console.flush();
+        end
+    }
+
+    fn run_inner(&mut self, limit: Option<u64>) -> End {
         let mut n = 0u64;
         loop {
             if limit.is_some_and(|l| n >= l) {

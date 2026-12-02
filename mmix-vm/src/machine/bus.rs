@@ -4,8 +4,10 @@
 
 use super::map::{self, Target};
 use super::ram::Ram;
+use super::console::Console;
 use super::rom::BootRom;
 use super::sys::SysControl;
+use super::timer::Timer;
 use crate::cpu::bus::{Bus, BusError, Size};
 
 const MMIO_BASE: u64 = 1 << 48;
@@ -23,11 +25,13 @@ pub struct SystemBus {
     pub rom: BootRom,
     /// boot 겹침(sys.boot), FAULT·OFF·BEEP
     pub sys: SysControl,
+    pub timer: Timer,
+    pub console: Console,
 }
 
 impl SystemBus {
     pub fn new(mem_size: u64, rom: BootRom) -> SystemBus {
-        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new() }
+        SystemBus { ram: Ram::new(mem_size), rom, sys: SysControl::new(), timer: Timer::new(), console: Console::new() }
     }
 
     /// 주소가 MMIO면 그 오프셋
@@ -45,6 +49,8 @@ impl SystemBus {
         match target {
             Target::Rom => Some(&mut self.rom),
             Target::Sys => Some(&mut self.sys),
+            Target::Timer => Some(&mut self.timer),
+            Target::Console => Some(&mut self.console),
             _ => None,
         }
     }
