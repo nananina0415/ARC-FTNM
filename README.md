@@ -246,12 +246,13 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   ```
   ARC-FTNM/
   ├── apps/
-  │   └── doom/                         — GPL v2  (PureDOOM-Global와 결합)
-  │       ├── PureDOOM/                 — GPL v2  (Daivuk/PureDOOM의 PureDOOM-Global 포크)
-  │       │   ├── res/unifont-17.0.05.bdf — SIL OFL v1.1  (VGA 텍스트 박스 글꼴)
-  │       │   ├── src/DOOM/v_font_data.c  — SIL OFL v1.1  (Unifont 비트맵 데이터)
-  │       │   └── thirdparty/SDL/        — Zlib  (데스크톱 예제용 SDL3)
-  │       └── freedoom-0.13.0/          — BSD 3-Clause  (외부 리소스)
+  │   ├── doom/                         — GPL v2  (PureDOOM-Global와 결합)
+  │   │   ├── PureDOOM/                 — GPL v2  (Daivuk/PureDOOM의 PureDOOM-Global 포크)
+  │   │   │   ├── res/unifont-17.0.05.bdf — SIL OFL v1.1  (VGA 텍스트 박스 글꼴)
+  │   │   │   ├── src/DOOM/v_font_data.c  — SIL OFL v1.1  (Unifont 비트맵 데이터)
+  │   │   │   └── thirdparty/SDL/        — Zlib  (데스크톱 예제용 SDL3)
+  │   │   └── freedoom-0.13.0/          — BSD 3-Clause  (외부 리소스)
+  │   └── rogue/modern-rogue-kr/res/unifont_upper-17.0.05.hex — SIL OFL v1.1 (BMP 밖 기호용 GNU Unifont Upper)
   ├── mmix-fpga/
   │   └── third_party/
   │       ├── gtaylormb_opl3_fpga/      — LGPL v3  (외부 라이브러리)
