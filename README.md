@@ -95,6 +95,18 @@ mmix-fpga/build.sh [보드명] [cpu|system] [--rebuild-rom]
 - `pins.xdc` — 핀 배치, 타이밍, 비트스트림 설정
 - `mig.prj` — DDR3 MIG IP 설정
 
+### 가상 머신 (mmix-vm)
+
+FPGA용 바이너리(BIOS ROM, nnix.os, 앱)를 PC와 라즈베리파이에서 그대로 실행하는 Rust VM이다. Rust 1.100 이상이 필요하다.
+
+```sh
+cd mmix-vm
+cargo build --release
+../build/mmix-vm/release/mmix-vm --rom ../build/nnix-os/rom/rom.bin --sd <SD 카드 이미지>
+```
+
+흉내 낼 보드는 `MMIX_BOARD`로 고른다(실제 보드가 하나면 자동). 기능 선택(데스크톱 창, 소리, Linux 키오스크), 실행 인자, 입력 배치, 종료 코드는 `mmix-vm/README.md` 참고.
+
 
 ## 디렉터리 구조
 
@@ -133,8 +145,16 @@ ARC-FTNM/
 │   │   ├── usb.c                  — USB HID 조이스틱
 │   │   └── timer.c                — 하드웨어 타이머 (블록 34 MICROS, 부팅 이후 µs)
 │   ├── usb-joystick-arc-968/      — USB 조이스틱(0079:0006) 입력 리포트 측정 기록
+│   ├── vm/board.ld                — VM용 BIOS ROM 보드 상수 (VIRTUAL_BOARD: 실제 보드 아님)
 │   ├── monitor.cmake              — 모니터 선택 (-DMONITOR=<이름>)
 │   └── monitor-dell-1708fp/       — Dell 1708FP 스펙 (640×480을 5:4 패널에 늘림, 4:3 레터박스 네 값)
+├── mmix-vm/                       — FPGA 바이너리를 그대로 실행하는 Rust 가상 머신 (README.md)
+│   ├── src/cpu/                   — MMIX 전체 명령 집합 해석기 (CPU_PLAN.md)
+│   ├── src/machine/               — 흉내 내는 보드의 RAM·MMIO 장치 (DEVICE_PLAN.md)
+│   ├── src/host/                  — 화면·입력·소리 연결 (HOST_PLAN.md)
+│   ├── src/bin/mmo.rs             — MMIXware mmix와 결과를 맞춰 보는 .mmo 실행기
+│   ├── notice-map.json            — 라이선스 고지 매핑
+│   └── licenses/                  — 외부 크레이트(MIT) 라이선스 전문
 ├── mmix-fpga/                     — FPGA 컴퓨터 (회로 의사코드 → Verilog)
 │   ├── README.md                  — 시스템 구성, MMIO 맵, 부트, DMA, 오디오
 │   ├── build.sh                   — 빌드 자동화 (crosscompiler → 부트 ROM → Vivado)
@@ -259,6 +279,8 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   │       ├── hdl-util_hdmi/            — MIT / Apache-2.0  (외부 라이브러리)
   │       ├── m1nl_usb_hid_host/        — Apache-2.0  (외부 라이브러리)
   │       └── T-head-Semi_openc906/     — Apache-2.0  (외부 라이브러리)
+  ├── mmix-vm/
+  │   └── licenses/                     — 외부 크레이트 라이선스 전문 (opal_nrp MIT, drm MIT)
   └── nnix-os/
       ├── res/
       │   └── unifont-17.0.05.bdf       — SIL OFL v1.1  (외부 리소스)
