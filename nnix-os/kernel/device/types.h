@@ -19,6 +19,7 @@ typedef enum {
     DEV_USB,        // USB HID 컨트롤러 (조이스틱)
     DEV_SYS,        // 시스템 제어 (FPGA 내부, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
     DEV_FRAME,      // 프레임 변환기: 8비트 화면 → HDMI RGB (FPGA 내부, mmix-fpga/pseudo/frame/frame.pseudo)
+    DEV_RENDER,     // 렌더 가속기: 원본 창에 기둥·span·어둡게 하기 (FPGA 내부, mmix-fpga/pseudo/render/render.pseudo)
 } dev_id_t;
 
 typedef struct {
