@@ -385,8 +385,13 @@ int main(void)
         int ok   = (js.buttons & JOY_BTN_A) && !(prev.buttons & JOY_BTN_A);
         prev = js;
 
-        if (up   && sel > 0)             { sel--; adjust_scroll(); render_menu(); }
-        if (down && sel < app_count - 1) { sel++; adjust_scroll(); render_menu(); }
+        // 양 끝에서 더 가면 반대쪽 끝으로 돈다
+        if ((up || down) && app_count > 1) {
+            if (up)   sel = (sel > 0) ? sel - 1 : app_count - 1;
+            if (down) sel = (sel < app_count - 1) ? sel + 1 : 0;
+            adjust_scroll();
+            render_menu();
+        }
         if (ok   && app_count > 0) {
             if (apps[sel].is_link) exec_link(&apps[sel]);
             else                   exec_app(&apps[sel]);
