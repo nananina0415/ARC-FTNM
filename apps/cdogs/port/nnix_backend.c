@@ -64,14 +64,14 @@ bool cdogs_nnix_poll_input(struct cdogs_nnix_input *input)
     joystick_t joystick = {0};
     bool connected = sys_input_joystick(0, &joystick) == 0;
     uint32_t previous = input->held;
-    /* 전원 버튼은 해제 순간의 펄스라 게임의 버튼 유지 상태에 포함하지 않는다. */
     uint32_t held = connected ? joystick.buttons & ~JOY_BTN_P : 0;
+    uint32_t pulse = connected ? joystick.buttons & JOY_BTN_P : 0;
     enum { AXIS_SCALE = 256 };
     *input = (struct cdogs_nnix_input){
         .axis_x = connected ? joystick.axis_x * AXIS_SCALE : 0,
         .axis_y = connected ? joystick.axis_y * AXIS_SCALE : 0,
         .held = held,
-        .pressed = held & ~previous,
+        .pressed = (held & ~previous) | pulse,
         .released = previous & ~held,
     };
     return connected;

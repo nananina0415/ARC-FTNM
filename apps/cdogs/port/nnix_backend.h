@@ -29,6 +29,7 @@ enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width
                                          size_t pitch_pixels);
 
 /* 처음에는 *input을 0으로 초기화한다. 버튼은 JOY_BTN_* 비트이며 축은 16비트 범위로 환산한다.
+ * 짧게 눌렀다 놓은 P 버튼은 pressed에 한 번만 포함한다.
  * 장치가 없으면 false를 반환하고 축과 held를 비우며 직전 버튼을 released에 표시한다. */
 bool cdogs_nnix_poll_input(struct cdogs_nnix_input *input);
 

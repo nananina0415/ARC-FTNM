@@ -1,8 +1,24 @@
-# C-Dogs SDL 기본 조작
+# C-Dogs SDL 조작
+
+## NNIX 패널
+
+| 입력 | 행동 | 대응하는 원작 패드 입력 |
+| --- | --- | --- |
+| 스틱 | 이동·조준 방향 | 왼쪽 스틱 |
+| `A` | 누르는 동안 바라보는 방향을 고정한다. 스틱으로 이동하고 `W`로 그 방향에 공격할 수 있다. | — |
+| `W` | 공격·메뉴 확인 | `A` |
+| `X` | 무기 교체·직접 줍기·탑승·하차, 방향과 함께 누르면 슬라이딩, 메뉴 뒤로 | `B` |
+| `Y` | 수류탄 투척 | `RB` |
+| `P` | 짧게 눌렀다 떼면 일시정지 메뉴를 열거나 닫는다. | `Start` |
+| `M` | 지도 열기·닫기 | `Back` |
+
+NNIX 패널의 대상은 로컬 플레이이며 관전은 지원하지 않는다. [패널 매핑](port/nnix_input.c)
+
+## 원작 PC 기본 조작
 
 `cdogs-sdl-kr`의 `bc5598c8` 기준 PC 기본 조작이다. `Num`은 숫자 키패드이며, 패드의 `A`와 `B`는 Xbox 배열 기준이다. 키보드 배치는 **Options → Redefine keys…**에서 변경할 수 있다. [키보드 기본값](cdogs-sdl-kr/src/cdogs/config.c#L661) · [패드 기본값](cdogs-sdl-kr/src/cdogs/joystick.c#L233) · [키 변경 메뉴](cdogs-sdl-kr/src/options_menu.c#L157)
 
-## 게임 중
+### 게임 중
 
 | 행동 | 키보드 1 | 키보드 2 | 게임패드 | 조작 방법 |
 | --- | --- | --- | --- | --- |
@@ -20,7 +36,7 @@
 
 [공격·이동·직접 줍기](cdogs-sdl-kr/src/cdogs/actors.c#L1068) · [무기 교체와 슬라이딩](cdogs-sdl-kr/src/game.c#L76) · [지도](cdogs-sdl-kr/src/game.c#L364) · [일시정지](cdogs-sdl-kr/src/pause_menu.c#L74) · [관전](cdogs-sdl-kr/src/cdogs/camera.c#L62)
 
-## 메뉴와 준비 화면
+### 메뉴와 준비 화면
 
 | 행동 | 키보드 | 게임패드 또는 마우스 | 조작 방법 |
 | --- | --- | --- | --- |
