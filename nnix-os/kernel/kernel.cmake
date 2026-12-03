@@ -33,6 +33,7 @@ add_library(nnix_kernel STATIC
     ${NNIX_DRIVERS}/fpga/memmap.c
     ${NNIX_DRIVERS}/fpga/audio.c
     ${NNIX_DRIVERS}/fpga/frame.c
+    ${NNIX_DRIVERS}/fpga/render.c
 )
 
 target_include_directories(nnix_kernel

@@ -7,6 +7,7 @@
 #include "midi.h"
 #include "device/hdmi.h"
 #include "device/frame.h"
+#include "device/render.h"
 #include "device/lcd.h"
 #include "device/audio.h"
 #include "device/usb.h"
@@ -221,6 +222,13 @@ long sys_video_indexed_target(void** rgb) {
 long sys_video_indexed_present(const void* palette) {
     video_started();
     frame_present((const uint8_t*)palette);
+    return 0;
+}
+
+long sys_render_open(void** regs) {
+    render_regs_t* r = render_init();
+    if (!r) return -1;
+    *regs = (void*)r;
     return 0;
 }
 

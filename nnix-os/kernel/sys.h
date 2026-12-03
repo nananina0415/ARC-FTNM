@@ -57,6 +57,8 @@ long sys_video_present(int dev, const void* buf);  // dev: 0=기본 1=HDMI 2=LCD
 long sys_video_indexed_open(void** screen, void** mask);
 long sys_video_indexed_target(void** rgb);
 long sys_video_indexed_present(const void* palette);
+// 렌더 가속기(device/render.h). 원본 창에 그리는 명령 레지스터 주소를 *regs에 넣는다. 장치가 없으면 -1
+long sys_render_open(void** regs);
 // 비프음(FPGA 시스템 제어 BEEP). count가 0이 아니면 그 횟수만큼 울리고, heartbeat는 동작 중 비프(약 3초마다 1번)를 켜거나 끈다.
 // 1번은 동작 중, 2번은 성공적으로 완료, 3번은 에러(FPGA 폴트가 직접 낸다)로 쓴다.
 void sys_beep(int count, int heartbeat);

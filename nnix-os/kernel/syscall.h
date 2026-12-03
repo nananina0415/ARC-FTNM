@@ -25,6 +25,7 @@
 #define SC_VIDEO_INDEXED_OPEN_I    20
 #define SC_VIDEO_INDEXED_TARGET_I  21
 #define SC_VIDEO_INDEXED_PRESENT_I 22
+#define SC_RENDER_OPEN_I           23
 
 // 시스템콜 번호 — 어셈블리 즉값 문자열 (TRAP 명령어 Y 바이트 자리)
 #define SC_HALT             "0"
@@ -50,6 +51,7 @@
 #define SC_VIDEO_INDEXED_OPEN    "20"
 #define SC_VIDEO_INDEXED_TARGET  "21"
 #define SC_VIDEO_INDEXED_PRESENT "22"
+#define SC_RENDER_OPEN           "23"
 
 // TRAP Z 바이트 옵션 — Fopen 모드
 #define SCO_FOPEN_R   "0"
