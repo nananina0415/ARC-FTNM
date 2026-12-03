@@ -591,10 +591,10 @@ void R_ExecuteSetViewSize(void)
 
     if (!detailshift)
     {
-        colfunc = basecolfunc = R_DrawColumn;
+        colfunc = basecolfunc = doom_render_funcs.column ? R_DrawColumnHook : R_DrawColumn;
         fuzzcolfunc = R_DrawFuzzColumn;
         transcolfunc = R_DrawTranslatedColumn;
-        spanfunc = R_DrawSpan;
+        spanfunc = doom_render_funcs.span ? R_DrawSpanHook : R_DrawSpan;
     }
     else
     {
@@ -771,6 +771,9 @@ void R_RenderPlayerView(player_t* player)
     NetUpdate();
 
     R_DrawMasked();
+
+    // 이 뒤로는 CPU가 화면에 덧그리고 화면을 내보낸다
+    R_RenderWait();
 
     // Check for new console commands.
     NetUpdate();

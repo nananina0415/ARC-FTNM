@@ -100,6 +100,8 @@ doom_push_textbox(&box);
 | `doom_get_screen_palette()` | 지금 팔레트(256 × RGB)를 돌려줍니다. |
 | `doom_draw_crosshair(draw)` | `1`이면 조준점을 게임 화면에 그리고 덮은 화소를 보관합니다. `0`이면 보관한 화소로 되돌립니다. |
 | `doom_draw_text_boxes(rgb, mask, mask_stride)` | `DOOM_USE_VGA_SIZE` 빌드에서 텍스트 박스를 RGB 프레임에 그립니다. `mask`가 0이 아니면 그린 화소의 비트를 켭니다(줄 `y`가 `y × mask_stride`부터, 바이트 `b`의 비트 `i`가 화소 `8b + i`). |
+| `doom_set_render_funcs(funcs)` | 기본 화질의 기둥(`R_DrawColumn`), 가로 span(`R_DrawSpan`), 화면 어둡게 하기(`V_DarkenScreen`)를 호출자 함수(예: 하드웨어 가속기)로 그립니다. `doom_init()` 전에 부릅니다. 함수가 0이 아닌 값을 돌려주면 원래 함수로 그립니다. `wait`는 겹쳐 그리는 스프라이트 앞, fuzz·번역 기둥 앞, 3D 화면 끝, 어둡게 하기 앞뒤에 부릅니다. 인자는 `DOOM.h`의 `doom_render_funcs_t` 설명을 따릅니다. |
+| `doom_get_colormaps()` | colormap 표(34 × 256바이트)를 돌려줍니다. 렌더러가 쓰는 colormap은 모두 이 안에 있습니다. `doom_init()` 뒤에 부릅니다. |
 
 글꼴은 GNU Unifont 17.0.05의 기본 다국어 평면(BMP) 비트맵입니다. 서로게이트 코드 단위는 폭과 엔딩 표시 시간에 포함하지 않고 건너뜁니다. BMP에서 글꼴에 없는 문자는 U+FFFD로 표시합니다. 글꼴 데이터의 라이선스는 [SIL Open Font License 1.1](licenses/Unifont-OFL.txt)입니다.
 

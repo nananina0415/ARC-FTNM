@@ -731,6 +731,20 @@ void doom_set_screen(unsigned char* screen)
 }
 
 
+void doom_set_render_funcs(const doom_render_funcs_t* funcs)
+{
+    extern doom_render_funcs_t doom_render_funcs;
+    doom_render_funcs = *funcs;
+}
+
+
+const unsigned char* doom_get_colormaps(void)
+{
+    extern unsigned char* colormaps;
+    return colormaps;
+}
+
+
 const unsigned char* doom_get_screen_palette(void)
 {
     return screen_palette;

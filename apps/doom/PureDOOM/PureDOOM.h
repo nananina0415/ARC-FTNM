@@ -260,6 +260,26 @@ void doom_set_screen(unsigned char* screen);
 const unsigned char* doom_get_screen_palette(void);
 // 조준점: draw=1이면 화면에 그리고 덮은 화소를 보관한다. 0이면 보관한 화소로 되돌린다
 void doom_draw_crosshair(int draw);
+
+// 그리기 가속: 기본 화질의 기둥(R_DrawColumn), 가로 span(R_DrawSpan), 화면 어둡게 하기(V_DarkenScreen)를 앱 함수로 그린다.
+// doom_init 전에 부른다. 함수가 0이 아닌 값을 돌려주거나 함수 포인터가 0이면 원래 함수로 그린다.
+// dest는 화면 처음부터의 바이트 위치, colormap은 doom_get_colormaps() 안의 256바이트 표 하나다.
+//   column: 화소 i(0 ≤ i < count)에 screen[dest + i × SCREENWIDTH] = colormap[source[((frac + i × step) >> 16) & 127]]
+//   span: 화소 i에 screen[dest + i] = colormap[flat[((yfrac >> 10) & 0xFC0) | ((xfrac >> 16) & 63)]], 그 뒤 xfrac += xstep, yfrac += ystep
+//   darken: 줄 top부터 화면 끝까지 screen[i] = colormap[screen[i]]
+//   wait: 앞서 넘긴 그리기가 끝날 때까지 기다린다. 겹쳐 그리는 스프라이트 앞, CPU가 화면을 읽거나 쓰기 전에 부른다
+typedef struct
+{
+    int (*column)(const unsigned char* source, int dest, int count, const unsigned char* colormap,
+                  unsigned int frac, unsigned int step);
+    int (*span)(const unsigned char* flat, int dest, int count, const unsigned char* colormap,
+                unsigned int xfrac, unsigned int yfrac, unsigned int xstep, unsigned int ystep);
+    int (*darken)(int top, const unsigned char* colormap);
+    void (*wait)(void);
+} doom_render_funcs_t;
+void doom_set_render_funcs(const doom_render_funcs_t* funcs);
+// colormap 표(34 × 256바이트). 렌더러가 쓰는 colormap은 모두 이 안에 있다. doom_init 뒤에 쓴다
+const unsigned char* doom_get_colormaps(void);
 #ifdef DOOM_USE_VGA_SIZE
 // 글자 상자를 RGB 프레임(DOOM_FRAMEBUFFER_WIDTH × DOOM_FRAMEBUFFER_HEIGHT × 3)에 그린다.
 // mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i
@@ -6296,6 +6316,16 @@ void R_DrawTranslatedColumnLow(void);
 
 void R_VideoErase(unsigned ofs, int count);
 
+// doom_set_render_funcs로 받은 앱 그리기 함수
+extern doom_render_funcs_t doom_render_funcs;
+
+// 기둥·span을 앱 그리기 함수로 넘긴다. 앱이 받지 않으면 R_DrawColumn·R_DrawSpan으로 그린다
+void R_DrawColumnHook(void);
+void R_DrawSpanHook(void);
+
+// 앱에 넘긴 그리기가 끝날 때까지 기다린다
+void R_RenderWait(void);
+
 extern int ds_y;
 extern int ds_x1;
 extern int ds_x2;
@@ -8156,6 +8186,20 @@ const unsigned char* doom_get_framebuffer(int channels)
 void doom_set_screen(unsigned char* screen)
 {
     doom_screen = screen;
+}
+
+
+void doom_set_render_funcs(const doom_render_funcs_t* funcs)
+{
+    extern doom_render_funcs_t doom_render_funcs;
+    doom_render_funcs = *funcs;
+}
+
+
+const unsigned char* doom_get_colormaps(void)
+{
+    extern unsigned char* colormaps;
+    return colormaps;
 }
 
 
@@ -39230,6 +39274,34 @@ void R_DrawColumn(void)
 }
 
 
+doom_render_funcs_t doom_render_funcs;
+
+
+void R_RenderWait(void)
+{
+    if (doom_render_funcs.wait)
+        doom_render_funcs.wait();
+}
+
+
+void R_DrawColumnHook(void)
+{
+    int count = dc_yh - dc_yl;
+
+    if (count < 0)
+        return;
+
+    if (doom_render_funcs.column(dc_source, (int)(ylookup[dc_yl] + columnofs[dc_x] - screens[0]), count + 1,
+                                 dc_colormap, (unsigned int)(dc_texturemid + (dc_yl - centery) * dc_iscale),
+                                 (unsigned int)dc_iscale) != 0)
+    {
+        // 앞서 넘긴 기둥과 겹칠 수 있다
+        R_RenderWait();
+        R_DrawColumn();
+    }
+}
+
+
 void R_DrawColumnLow(void)
 {
     int count;
@@ -39537,6 +39609,20 @@ void R_DrawSpan(void)
         yfrac += ds_ystep;
 
     } while (count--);
+}
+
+
+void R_DrawSpanHook(void)
+{
+    if (ds_x2 < ds_x1 ||
+        doom_render_funcs.span(ds_source, (int)(ylookup[ds_y] + columnofs[ds_x1] - screens[0]), ds_x2 - ds_x1 + 1,
+                               ds_colormap, (unsigned int)ds_xfrac, (unsigned int)ds_yfrac,
+                               (unsigned int)ds_xstep, (unsigned int)ds_ystep) != 0)
+    {
+        // 앞서 넘긴 span과 겹칠 수 있다
+        R_RenderWait();
+        R_DrawSpan();
+    }
 }
 
 
@@ -40326,10 +40412,10 @@ void R_ExecuteSetViewSize(void)
 
     if (!detailshift)
     {
-        colfunc = basecolfunc = R_DrawColumn;
+        colfunc = basecolfunc = doom_render_funcs.column ? R_DrawColumnHook : R_DrawColumn;
         fuzzcolfunc = R_DrawFuzzColumn;
         transcolfunc = R_DrawTranslatedColumn;
-        spanfunc = R_DrawSpan;
+        spanfunc = doom_render_funcs.span ? R_DrawSpanHook : R_DrawSpan;
     }
     else
     {
@@ -40506,6 +40592,9 @@ void R_RenderPlayerView(player_t* player)
     NetUpdate();
 
     R_DrawMasked();
+
+    // 이 뒤로는 CPU가 화면에 덧그리고 화면을 내보낸다
+    R_RenderWait();
 
     // Check for new console commands.
     NetUpdate();
@@ -42039,6 +42128,10 @@ void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
             ((vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT - 8));
     }
 
+    // fuzz는 화면을 읽고 번역 기둥은 CPU가 그리므로 앞서 넘긴 그리기를 기다린다
+    if (colfunc != basecolfunc)
+        R_RenderWait();
+
     dc_iscale = doom_abs(vis->xiscale) >> detailshift;
     dc_texturemid = vis->texturemid;
     frac = vis->startfrac;
@@ -42596,6 +42689,9 @@ void R_DrawMasked(void)
     drawseg_t* ds;
 
     R_SortVisSprites();
+
+    // 스프라이트와 가운데 투명 벽은 벽·바닥·천장 위에 겹쳐 그린다
+    R_RenderWait();
 
     if (vissprite_p > vissprites)
     {
@@ -105147,6 +105243,13 @@ int dirtybox[4];
 void V_DarkenScreen(int top)
 {
     const byte* shades = colormaps + 20 * 256;
+    // 앞서 넘긴 그리기를 마친 화면을 어둡게 하고, 끝나야 그 위에 덧그린다
+    R_RenderWait();
+    if (doom_render_funcs.darken && doom_render_funcs.darken(top, shades) == 0)
+    {
+        R_RenderWait();
+        return;
+    }
     for (int i = top * SCREENWIDTH; i < SCREENWIDTH * SCREENHEIGHT; ++i)
         screens[0][i] = shades[screens[0][i]];
 }

@@ -440,6 +440,10 @@ void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
             ((vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT - 8));
     }
 
+    // fuzz는 화면을 읽고 번역 기둥은 CPU가 그리므로 앞서 넘긴 그리기를 기다린다
+    if (colfunc != basecolfunc)
+        R_RenderWait();
+
     dc_iscale = doom_abs(vis->xiscale) >> detailshift;
     dc_texturemid = vis->texturemid;
     frac = vis->startfrac;
@@ -997,6 +1001,9 @@ void R_DrawMasked(void)
     drawseg_t* ds;
 
     R_SortVisSprites();
+
+    // 스프라이트와 가운데 투명 벽은 벽·바닥·천장 위에 겹쳐 그린다
+    R_RenderWait();
 
     if (vissprite_p > vissprites)
     {

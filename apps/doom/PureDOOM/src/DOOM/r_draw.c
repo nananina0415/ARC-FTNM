@@ -167,6 +167,34 @@ void R_DrawColumn(void)
 }
 
 
+doom_render_funcs_t doom_render_funcs;
+
+
+void R_RenderWait(void)
+{
+    if (doom_render_funcs.wait)
+        doom_render_funcs.wait();
+}
+
+
+void R_DrawColumnHook(void)
+{
+    int count = dc_yh - dc_yl;
+
+    if (count < 0)
+        return;
+
+    if (doom_render_funcs.column(dc_source, (int)(ylookup[dc_yl] + columnofs[dc_x] - screens[0]), count + 1,
+                                 dc_colormap, (unsigned int)(dc_texturemid + (dc_yl - centery) * dc_iscale),
+                                 (unsigned int)dc_iscale) != 0)
+    {
+        // 앞서 넘긴 기둥과 겹칠 수 있다
+        R_RenderWait();
+        R_DrawColumn();
+    }
+}
+
+
 void R_DrawColumnLow(void)
 {
     int count;
@@ -474,6 +502,20 @@ void R_DrawSpan(void)
         yfrac += ds_ystep;
 
     } while (count--);
+}
+
+
+void R_DrawSpanHook(void)
+{
+    if (ds_x2 < ds_x1 ||
+        doom_render_funcs.span(ds_source, (int)(ylookup[ds_y] + columnofs[ds_x1] - screens[0]), ds_x2 - ds_x1 + 1,
+                               ds_colormap, (unsigned int)ds_xfrac, (unsigned int)ds_yfrac,
+                               (unsigned int)ds_xstep, (unsigned int)ds_ystep) != 0)
+    {
+        // 앞서 넘긴 span과 겹칠 수 있다
+        R_RenderWait();
+        R_DrawSpan();
+    }
 }
 
 

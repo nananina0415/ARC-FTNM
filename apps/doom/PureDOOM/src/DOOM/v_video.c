@@ -42,6 +42,13 @@ int dirtybox[4];
 void V_DarkenScreen(int top)
 {
     const byte* shades = colormaps + 20 * 256;
+    // 앞서 넘긴 그리기를 마친 화면을 어둡게 하고, 끝나야 그 위에 덧그린다
+    R_RenderWait();
+    if (doom_render_funcs.darken && doom_render_funcs.darken(top, shades) == 0)
+    {
+        R_RenderWait();
+        return;
+    }
     for (int i = top * SCREENWIDTH; i < SCREENWIDTH * SCREENHEIGHT; ++i)
         screens[0][i] = shades[screens[0][i]];
 }

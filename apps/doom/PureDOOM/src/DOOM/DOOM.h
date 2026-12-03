@@ -260,6 +260,26 @@ void doom_set_screen(unsigned char* screen);
 const unsigned char* doom_get_screen_palette(void);
 // 조준점: draw=1이면 화면에 그리고 덮은 화소를 보관한다. 0이면 보관한 화소로 되돌린다
 void doom_draw_crosshair(int draw);
+
+// 그리기 가속: 기본 화질의 기둥(R_DrawColumn), 가로 span(R_DrawSpan), 화면 어둡게 하기(V_DarkenScreen)를 앱 함수로 그린다.
+// doom_init 전에 부른다. 함수가 0이 아닌 값을 돌려주거나 함수 포인터가 0이면 원래 함수로 그린다.
+// dest는 화면 처음부터의 바이트 위치, colormap은 doom_get_colormaps() 안의 256바이트 표 하나다.
+//   column: 화소 i(0 ≤ i < count)에 screen[dest + i × SCREENWIDTH] = colormap[source[((frac + i × step) >> 16) & 127]]
+//   span: 화소 i에 screen[dest + i] = colormap[flat[((yfrac >> 10) & 0xFC0) | ((xfrac >> 16) & 63)]], 그 뒤 xfrac += xstep, yfrac += ystep
+//   darken: 줄 top부터 화면 끝까지 screen[i] = colormap[screen[i]]
+//   wait: 앞서 넘긴 그리기가 끝날 때까지 기다린다. 겹쳐 그리는 스프라이트 앞, CPU가 화면을 읽거나 쓰기 전에 부른다
+typedef struct
+{
+    int (*column)(const unsigned char* source, int dest, int count, const unsigned char* colormap,
+                  unsigned int frac, unsigned int step);
+    int (*span)(const unsigned char* flat, int dest, int count, const unsigned char* colormap,
+                unsigned int xfrac, unsigned int yfrac, unsigned int xstep, unsigned int ystep);
+    int (*darken)(int top, const unsigned char* colormap);
+    void (*wait)(void);
+} doom_render_funcs_t;
+void doom_set_render_funcs(const doom_render_funcs_t* funcs);
+// colormap 표(34 × 256바이트). 렌더러가 쓰는 colormap은 모두 이 안에 있다. doom_init 뒤에 쓴다
+const unsigned char* doom_get_colormaps(void);
 #ifdef DOOM_USE_VGA_SIZE
 // 글자 상자를 RGB 프레임(DOOM_FRAMEBUFFER_WIDTH × DOOM_FRAMEBUFFER_HEIGHT × 3)에 그린다.
 // mask가 0이 아니면 그린 화소의 비트를 켠다: 줄 y가 y × mask_stride부터, 바이트 b의 비트 i가 화소 8b+i

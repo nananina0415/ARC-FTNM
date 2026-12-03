@@ -55,6 +55,16 @@ void R_DrawTranslatedColumnLow(void);
 
 void R_VideoErase(unsigned ofs, int count);
 
+// doom_set_render_funcs로 받은 앱 그리기 함수
+extern doom_render_funcs_t doom_render_funcs;
+
+// 기둥·span을 앱 그리기 함수로 넘긴다. 앱이 받지 않으면 R_DrawColumn·R_DrawSpan으로 그린다
+void R_DrawColumnHook(void);
+void R_DrawSpanHook(void);
+
+// 앱에 넘긴 그리기가 끝날 때까지 기다린다
+void R_RenderWait(void);
+
 extern int ds_y;
 extern int ds_x1;
 extern int ds_x2;
