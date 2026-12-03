@@ -2,14 +2,25 @@
 //!   0x00 width  0x08 height  0x10 dma_addr  0x18 dma_stride  (하위 16/16/30/24비트)
 //!   0x20 ctrl   쓰기 bit0=1: dma_addr의 프레임으로 바꾸기 요청. 읽기 bit0: 아직 반영 전
 //!   0x28 status bit0: 마지막 요청의 프레임이 반영됐다
-//! 화면은 640×480 고정이고 프레임은 RAM의 RGB 24비트다. VM은 요청을 즉시 반영하고, 지금 화면을 `snapshot`으로 꺼낸다.
+//! 화면은 640×480 고정이다. 게스트가 요청한 프레임은 RAM의 RGB 24비트이고, 프레임 변환기가 요청한 프레임은
+//! 변환기가 넘긴 합칠 재료(`Composite`)다. VM은 요청을 즉시 반영하고, 지금 화면을 `scanout`·`snapshot`으로 꺼낸다.
 
 use super::bus::Device;
+use super::frame::Composite;
 use super::ram::Ram;
 use crate::cpu::bus::BusError;
+use std::sync::Arc;
 
 pub const WIDTH: usize = 640;
 pub const HEIGHT: usize = 480;
+
+/// 화면에 나가는 프레임
+enum Shown {
+    /// 게스트가 RAM에 그린 프레임의 주소
+    Ram(u64),
+    /// 프레임 변환기의 프레임
+    Composite(Arc<Composite>),
+}
 
 pub struct Hdmi {
     width: u64,
@@ -17,47 +28,65 @@ pub struct Hdmi {
     address: u64,
     stride: u64,
     status: bool,
-    /// 화면에 나가는 프레임 주소. 첫 요청 전에는 없다(FPGA는 시험 패턴)
-    shown: Option<u64>,
+    /// 첫 요청 전에는 없다(FPGA는 시험 패턴)
+    shown: Option<Shown>,
+    /// 프레임 요청마다 늘어난다
+    serial: u64,
 }
 
 impl Hdmi {
     pub fn new() -> Hdmi {
-        Hdmi { width: 0, height: 0, address: 0, stride: 0, status: false, shown: None }
+        Hdmi { width: 0, height: 0, address: 0, stride: 0, status: false, shown: None, serial: 0 }
     }
 
     /// 프레임 변환기의 요청: 주소를 바꾸고 그 프레임으로 바꾼다
-    pub fn present(&mut self, address: u64) {
+    pub fn present(&mut self, address: u64, picture: Arc<Composite>) {
         self.address = address & 0x3fff_ffff;
-        self.request();
+        self.show(Shown::Composite(picture));
     }
 
-    fn request(&mut self) {
-        self.shown = Some(self.address);
+    fn show(&mut self, shown: Shown) {
+        self.shown = Some(shown);
         self.status = true;
+        self.serial += 1;
     }
 
-    /// 지금 화면(640×480 RGB 바이트, 줄마다 stride 간격으로 읽는다). 첫 요청 전이면 `None`
-    pub fn snapshot(&self, ram: &Ram) -> Option<Vec<u8>> {
-        let base = self.shown?;
-        let stride = if self.stride == 0 { (WIDTH * 3) as u64 } else { self.stride };
-        let mut rgb = vec![0u8; WIDTH * HEIGHT * 3];
-        for (y, row) in rgb.chunks_exact_mut(WIDTH * 3).enumerate() {
-            ram.copy_out(base + y as u64 * stride, row);
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    /// 지금 화면이 프레임 변환기의 프레임이면 그 재료
+    pub fn composite(&self) -> Option<&Arc<Composite>> {
+        match &self.shown {
+            Some(Shown::Composite(c)) => Some(c),
+            _ => None,
         }
-        Some(rgb)
     }
 
     /// 화면에 나가는 픽셀(0x00RRGGBB). 첫 요청 전에는 FPGA와 같은 시험 패턴
     pub fn scanout(&self, ram: &Ram, out: &mut [u32]) {
-        match self.snapshot(ram) {
-            Some(rgb) => {
-                for (p, c) in out.iter_mut().zip(rgb.chunks_exact(3)) {
-                    *p = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+        match &self.shown {
+            Some(Shown::Ram(base)) => {
+                let stride = if self.stride == 0 { (WIDTH * 3) as u64 } else { self.stride };
+                let mut rgb = [0u8; WIDTH * 3];
+                for (y, row) in out.chunks_exact_mut(WIDTH).enumerate() {
+                    ram.copy_out(base + y as u64 * stride, &mut rgb);
+                    for (p, c) in row.iter_mut().zip(rgb.chunks_exact(3)) {
+                        *p = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+                    }
                 }
             }
+            Some(Shown::Composite(c)) => c.compose(out),
             None => test_pattern(out),
         }
+    }
+
+    /// 지금 화면(640×480 RGB 바이트). 첫 요청 전이면 `None`
+    pub fn snapshot(&self, ram: &Ram) -> Option<Vec<u8>> {
+        self.shown.as_ref()?;
+        let mut pixels = vec![0u32; WIDTH * HEIGHT];
+        self.scanout(ram, &mut pixels);
+        Some(pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect())
     }
 }
 
@@ -119,7 +148,7 @@ impl Device for Hdmi {
             1 => self.height = data & 0xffff,
             2 => self.address = data & 0x3fff_ffff,
             3 => self.stride = data & 0xff_ffff,
-            4 if data & 1 != 0 => self.request(),
+            4 if data & 1 != 0 => self.show(Shown::Ram(self.address)),
             _ => {}
         }
         Ok(())

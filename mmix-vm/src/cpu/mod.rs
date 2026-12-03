@@ -4,6 +4,7 @@ pub mod bus;
 pub mod disasm;
 mod float;
 mod fpu;
+mod icache;
 mod int;
 pub mod opcode;
 pub mod special;
@@ -15,7 +16,7 @@ use special::*;
 /// CPU 설정
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// 로컬 레지스터 링 크기(2의 거듭제곱, 256 이상)
+    /// 로컬 레지스터 링의 처음 크기(2의 거듭제곱, 256 이상). 다 차면 RING_MAX까지 두 배씩 늘린다
     pub ring_size: usize,
     /// `#00000000`(TRAP 0,0,0)을 정지로 처리한다(FPGA 런타임 관례)
     pub halt_on_trap0: bool,
@@ -105,7 +106,7 @@ struct Ctx {
 pub struct Cpu {
     /// 특수 레지스터(0..32)와 전역 레지스터(G..256)
     pub g: [u64; 256],
-    /// 로컬 레지스터 링
+    /// 로컬 레지스터 링. 칸 i(절대 위치)는 l[i & lmask]이고, 다 차면 늘린다(`make_room`)
     l: Vec<u64>,
     lmask: u32,
     /// rL, rG
@@ -121,6 +122,24 @@ pub struct Cpu {
     resume: Option<Resume>,
     /// 마지막 GET rQ 때의 rQ. 그 뒤 1이 된 비트는 PUT rQ가 지우지 못한다
     rq_seen: u64,
+    /// 리셋 뒤 실행한 명령 수. rC·rI·rU는 명령마다 갱신하지 않고 이것으로 계산한다(`special`)
+    icount: u64,
+    /// rC = rc_base + icount
+    rc_base: u64,
+    /// rI = ri_base - (icount - ri_mark). icount가 ri_hit가 되는 명령에서 rI가 1→0이 되어 rQ에 interval 비트를 세운다
+    ri_base: u64,
+    ri_mark: u64,
+    ri_hit: u64,
+    /// rU의 패턴·마스크·OS 비트가 모두 0이면 모든 양수 주소 명령을 세므로 icount로 계산한다:
+    /// count = ru_base + (icount - ru_mark) - ru_skip(음수 주소 명령 수). 아니면 g[RU]를 명령마다 센다(ru_exact)
+    ru_exact: bool,
+    ru_base: u64,
+    ru_mark: u64,
+    ru_skip: u64,
+    /// 다음 step 앞에서 RESUME 끼워 넣기나 rQ∧rK(동적 trap)를 확인해야 한다. 두 상태를 바꾸는 곳에서 세운다
+    attention: bool,
+    /// 읽어 둔 명령어
+    icache: icache::ICache,
     /// opcode별 실행 수(stats 기능)
     #[cfg(feature = "stats")]
     pub opcodes: Box<[u64; 256]>,
@@ -141,6 +160,17 @@ impl Cpu {
             config,
             resume: None,
             rq_seen: 0,
+            icount: 0,
+            rc_base: 0,
+            ri_base: 0,
+            ri_mark: 0,
+            ri_hit: 0,
+            ru_exact: false,
+            ru_base: 0,
+            ru_mark: 0,
+            ru_skip: 0,
+            attention: false,
+            icache: icache::ICache::new(),
             #[cfg(feature = "stats")]
             opcodes: Box::new([0; 256]),
         };
@@ -161,12 +191,57 @@ impl Cpu {
         self.pc = 0;
         self.resume = None;
         self.rq_seen = 0;
+        self.icount = 0;
+        self.rc_base = 0;
+        self.ri_base = 0;
+        self.ri_mark = 0;
+        self.ri_hit = 0;
+        self.ru_exact = false;
+        self.ru_base = 0;
+        self.ru_mark = 0;
+        self.ru_skip = 0;
+        self.attention = false;
+        self.icache.flush();
+    }
+
+    /// 특수 레지스터 값. rC·rI·rU는 실행 명령 수로 계산한다
+    pub fn special(&self, r: usize) -> u64 {
+        match r {
+            RC => self.rc_base.wrapping_add(self.icount),
+            RI => self.ri_base.wrapping_sub(self.icount.wrapping_sub(self.ri_mark)),
+            RU if !self.ru_exact => {
+                let n = self.ru_base.wrapping_add(self.icount.wrapping_sub(self.ru_mark)).wrapping_sub(self.ru_skip);
+                n & ((1 << 47) - 1)
+            }
+            _ => self.g[r],
+        }
+    }
+
+    /// PUT·리셋 밖에서 rC·rI·rU를 바꾼다(`special`과 짝)
+    fn set_counter(&mut self, r: usize, z: u64) {
+        match r {
+            RC => self.rc_base = z.wrapping_sub(self.icount),
+            RI => {
+                self.ri_base = z;
+                self.ri_mark = self.icount;
+                self.ri_hit = self.icount.wrapping_add(z);
+            }
+            RU => {
+                self.g[RU] = z;
+                self.ru_exact = z >> 47 != 0;
+                self.ru_base = z;
+                self.ru_mark = self.icount;
+                self.ru_skip = 0;
+            }
+            _ => {}
+        }
     }
 
     /// 다음 step에서 `inst`를 PC-4에 있던 것처럼 실행하고 그다음은 PC에서 읽는다(RESUME의 ropcode 0과 같다).
     /// 예: mmix-sim처럼 `UNSAVE $255`로 프로그램을 시작한다
     pub fn insert_instruction(&mut self, inst: u32) {
         self.resume = Some(Resume { rop: RESUME_AGAIN, inst, y: 0, z: 0, exc: 0 });
+        self.attention = true;
     }
 
     /// 다음에 실행할 명령이 RESUME으로 끼워 넣은 것이면 그 명령
@@ -177,9 +252,11 @@ impl Cpu {
     /// 장치의 인터럽트 요청: rQ에 비트를 세운다. rK의 같은 비트가 1이면 다음 step에서 rTT로 간다
     pub fn interrupt(&mut self, bits: u64) {
         self.g[RQ] |= bits;
+        self.attention = true;
     }
 
     /// 레지스터 $r의 현재 값(마진 레지스터는 0)
+    #[inline(always)]
     pub fn reg(&self, r: usize) -> u64 {
         if r as u32 >= self.big_g {
             self.g[r]
@@ -190,10 +267,12 @@ impl Cpu {
         }
     }
 
+    #[inline(always)]
     fn ring(&self, k: u32) -> usize {
         (self.o.wrapping_add(k) & self.lmask) as usize
     }
 
+    #[inline(always)]
     fn write(&mut self, dest: Dest, value: u64) {
         match dest {
             Dest::Global(r) => self.g[r] = value,
@@ -201,15 +280,40 @@ impl Cpu {
         }
     }
 
-    /// 로컬 레지스터 하나를 늘린다. 링이 차면 가장 오래된 칸을 메모리로 내보낸다.
+    /// 로컬 레지스터 하나를 늘린다
     fn increase_l<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<(), Stop> {
         let k = self.ring(self.big_l);
         self.l[k] = 0;
         self.big_l += 1;
         self.g[RL] = self.big_l as u64;
-        if self.s.wrapping_sub(self.o).wrapping_sub(self.big_l) & self.lmask == 0 {
-            self.stack_store(bus, loc)?;
+        self.make_room(bus, loc)
+    }
+
+    /// 링이 다 찼으면 벡터를 두 배로 늘린다. 링 크기가 RING_MAX면 가장 오래된 칸을 M8[rS]로 내보낸다.
+    /// 메모리로 내보내는 곳은 이것과 SAVE뿐이라, 보통은 rS가 움직이지 않고 레지스터 스택이 메모리를 거치지 않는다
+    #[inline(always)]
+    fn make_room<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<(), Stop> {
+        if self.s.wrapping_sub(self.o).wrapping_sub(self.big_l) & self.lmask != 0 {
+            return Ok(());
         }
+        self.grow_ring(bus, loc)
+    }
+
+    #[cold]
+    fn grow_ring<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<(), Stop> {
+        let size = self.l.len();
+        if size >= RING_MAX {
+            return self.stack_store(bus, loc);
+        }
+        // 칸 번호(절대 위치)를 새 마스크로 다시 놓는다. 살아 있는 칸은 S부터 링 크기만큼이다
+        let mut l = vec![0; size * 2];
+        let mask = (size * 2 - 1) as u32;
+        for j in 0..size as u32 {
+            let i = self.s.wrapping_add(j);
+            l[(i & mask) as usize] = self.l[(i & self.lmask) as usize];
+        }
+        self.l = l;
+        self.lmask = mask;
         Ok(())
     }
 
@@ -217,6 +321,7 @@ impl Cpu {
     fn stack_store<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<(), Stop> {
         let addr = self.g[RS];
         let k = (self.s & self.lmask) as usize;
+        self.icache.store(addr);
         bus.store(Size::Octa.align(addr), Size::Octa, self.l[k]).map_err(|_| mem_fault(loc, addr))?;
         self.g[RS] = addr.wrapping_add(8);
         self.s = self.s.wrapping_add(1);
@@ -233,30 +338,104 @@ impl Cpu {
         Ok(())
     }
 
+    /// 명령을 최대 `budget`개 실행하고 실행한 수를 돌려준다. 버스가 확인을 요청하면(`Bus::pending`) 그 명령 뒤에 돌아온다.
+    /// 호출 한 번에 여러 명령을 돌아 명령마다 드는 함수 진입·복귀를 없앤다
+    pub fn run<B: Bus>(&mut self, bus: &mut B, budget: u64) -> (u64, Result<(), Stop>) {
+        let mut n = 0;
+        while n < budget {
+            n += 1;
+            if let Err(e) = self.step_inline(bus) {
+                return (n, Err(e));
+            }
+            if bus.pending() {
+                break;
+            }
+        }
+        (n, Ok(()))
+    }
+
     /// 명령 하나를 실행한다. rQ∧rK가 0이 아니면 명령 대신 동적 trap으로 rTT에 간다
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> Result<(), Stop> {
-        if self.resume.is_none() && self.g[RQ] & self.g[RK] != 0 {
-            self.trap(self.g[RTT], SIGN, 0, 0);
+        self.step_inline(bus)
+    }
+
+    /// `step`의 본체. 자주 쓰는 명령(`fast`)은 여기서 끝나고, 나머지는 따로 둔 `slow`로 간다
+    #[inline(always)]
+    fn step_inline<B: Bus>(&mut self, bus: &mut B) -> Result<(), Stop> {
+        if self.attention {
+            return self.slow(bus);
+        }
+        let loc = self.pc;
+        self.icache.check_generation(bus.code_generation());
+        let inst = match self.icache.get(loc) {
+            (Some(inst), _, _) => inst,
+            (None, page, i) => {
+                let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
+                self.icache.put(loc, page, i, inst);
+                inst
+            }
+        };
+        self.pc = loc.wrapping_add(4);
+        #[cfg(feature = "stats")]
+        {
+            self.opcodes[(inst >> 24) as usize] += 1;
+        }
+        if self.fast(bus, loc, inst)? {
             return Ok(());
         }
+        self.general(bus, loc, inst, None)
+    }
+
+    /// 동적 trap·RESUME 끼워 넣기를 확인해야 할 때의 명령 하나
+    #[inline(never)]
+    fn slow<B: Bus>(&mut self, bus: &mut B) -> Result<(), Stop> {
         // RESUME이 끼워 넣은 명령은 rW-4에 있던 것처럼 실행하고, 다음 명령은 rW에서 읽는다
-        let resume = self.resume.take();
+        let resume = if self.attention {
+            if self.resume.is_none() && self.g[RQ] & self.g[RK] != 0 {
+                self.trap(self.g[RTT], SIGN, 0, 0);
+                self.attention = false;
+                return Ok(());
+            }
+            let r = self.resume.take();
+            // 끼워 넣은 명령 다음 step에서도 동적 trap을 확인한다
+            self.attention = self.g[RQ] & self.g[RK] != 0;
+            r
+        } else {
+            None
+        };
         let (loc, inst) = match resume {
             Some(r) => (self.pc.wrapping_sub(4), r.inst),
             None => {
                 let loc = self.pc;
-                let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
+                self.icache.check_generation(bus.code_generation());
+                let inst = match self.icache.get(loc) {
+                    (Some(inst), _, _) => inst,
+                    (None, page, i) => {
+                        let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
+                        self.icache.put(loc, page, i, inst);
+                        inst
+                    }
+                };
                 self.pc = loc.wrapping_add(4);
                 (loc, inst)
             }
         };
+        #[cfg(feature = "stats")]
+        {
+            self.opcodes[(inst >> 24) as usize] += 1;
+        }
+        if resume.is_none() && self.fast(bus, loc, inst)? {
+            return Ok(());
+        }
+        self.general(bus, loc, inst, resume)
+    }
+
+    /// 해석 틀(`Ctx`, 플래그 표)로 명령 하나를 실행한다. `resume`은 RESUME이 끼워 넣은 명령의 정보
+    #[inline(never)]
+    fn general<B: Bus>(&mut self, bus: &mut B, loc: u64, inst: u32, resume: Option<Resume>) -> Result<(), Stop> {
         let mut op = (inst >> 24) as u8;
         if let Some(Resume { rop: RESUME_SET, .. }) = resume {
             op = ORI;
-        }
-        #[cfg(feature = "stats")]
-        {
-            self.opcodes[op as usize] += 1;
         }
         let mut c = Ctx {
             loc,
@@ -345,6 +524,7 @@ impl Cpu {
     }
 
     /// $X를 결과 레지스터로 정한다. X가 rL 이상인 로컬이면 rL을 늘린다.
+    #[inline(always)]
     fn install_dest<B: Bus>(&mut self, xx: usize, bus: &mut B, loc: u64) -> Result<Dest, Stop> {
         if xx as u32 >= self.big_g {
             return Ok(Dest::Global(xx));
@@ -506,17 +686,17 @@ impl Cpu {
                 if c.op & 2 == 0 && (((b << bits) as i64) >> bits) as u64 != b {
                     c.exc |= exc::V;
                 }
-                store(bus, c, size, b)?;
+                self.store_mem(bus, c, size, b)?;
             }
-            STO | STOI | STOU | STOUI | STUNC | STUNCI => store(bus, c, Size::Octa, b)?,
-            STHT | STHTI => store(bus, c, Size::Tetra, b >> 32)?,
-            STCO | STCOI => store(bus, c, Size::Octa, c.xx as u64)?,
+            STO | STOI | STOU | STOUI | STUNC | STUNCI => self.store_mem(bus, c, Size::Octa, b)?,
+            STHT | STHTI => self.store_mem(bus, c, Size::Tetra, b >> 32)?,
+            STCO | STCOI => self.store_mem(bus, c, Size::Octa, c.xx as u64)?,
 
             // CSWAP: M8[w]가 rP와 같으면 $X를 쓰고 1, 다르면 rP에 M8[w]를 읽고 0
             CSWAP | CSWAPI => {
                 let m = load(bus, c, Size::Octa)?;
                 if m == self.g[RP] {
-                    store(bus, c, Size::Octa, b)?;
+                    self.store_mem(bus, c, Size::Octa, b)?;
                     c.x = 1;
                 } else {
                     self.g[RP] = m;
@@ -600,7 +780,7 @@ impl Cpu {
             STSF | STSFI => {
                 let (t, e) = float::store_sf(b, Round::from_ra(self.g[RA]));
                 c.exc |= e;
-                store(bus, c, Size::Tetra, t as u64)?;
+                self.store_mem(bus, c, Size::Tetra, t as u64)?;
             }
 
             // 레지스터 스택
@@ -642,7 +822,7 @@ impl Cpu {
                 if c.yy != 0 || c.zz >= 32 {
                     return Err(illegal(c));
                 }
-                c.x = self.g[c.zz];
+                c.x = self.special(c.zz);
                 if c.zz == RQ {
                     self.rq_seen = c.x;
                 }
@@ -652,8 +832,124 @@ impl Cpu {
             _ => return Err(illegal(c)),
         }
         self.store_x(c);
-        self.finish(c);
+        if c.exc != 0 {
+            self.finish(c);
+        }
+        self.count(c.loc, c.op);
         Ok(())
+    }
+
+    /// 자주 쓰는 명령을 해석 틀(`Ctx`, 플래그 표) 없이 실행한다. 처리했으면 true, 아니면 일반 경로로 간다.
+    /// 산술 예외를 낼 수 있는 명령(ADD·SUB·SL·부호 있는 store 등)과 레지스터 스택 명령은 일반 경로가 맡는다.
+    /// 레지스터를 읽은 뒤 결과 레지스터를 정하는 순서는 일반 경로(install_operands → install_dest)와 같다
+    #[inline(always)]
+    fn fast<B: Bus>(&mut self, bus: &mut B, loc: u64, inst: u32) -> Result<bool, Stop> {
+        let op = (inst >> 24) as u8;
+        let xx = ((inst >> 16) & 0xff) as usize;
+        let yy = ((inst >> 8) & 0xff) as usize;
+        let zz = (inst & 0xff) as usize;
+        // 짝수 opcode는 $Z, 홀수 opcode는 즉치값 Z
+        let z = |cpu: &Self| if op & 1 != 0 { zz as u64 } else { cpu.reg(zz) };
+        let x = match op {
+            ADDU | ADDUI => self.reg(yy).wrapping_add(z(self)),
+            SUBU | SUBUI => self.reg(yy).wrapping_sub(z(self)),
+            IIADDU..=XVIADDUI => (self.reg(yy) << (((op & 0xf) >> 1) - 3)).wrapping_add(z(self)),
+            NEGU | NEGUI => (yy as u64).wrapping_sub(z(self)),
+            OR | ORI => self.reg(yy) | z(self),
+            AND | ANDI => self.reg(yy) & z(self),
+            XOR | XORI => self.reg(yy) ^ z(self),
+            ANDN | ANDNI => self.reg(yy) & !z(self),
+            SLU | SLUI => int::shift_left(self.reg(yy), z(self)),
+            SR | SRI => int::shift_right(self.reg(yy), z(self), false),
+            SRU | SRUI => int::shift_right(self.reg(yy), z(self), true),
+            CMP | CMPI => {
+                let (y, z) = (self.reg(yy) as i64, z(self) as i64);
+                ((y > z) as i64 - (y < z) as i64) as u64
+            }
+            CMPU | CMPUI => {
+                let (y, z) = (self.reg(yy), z(self));
+                ((y > z) as i64 - (y < z) as i64) as u64
+            }
+            // CS는 조건이 아니면 $X, ZS는 0
+            CSN..=ZSEVI => {
+                let b = if op < ZSN { self.reg(xx) } else { 0 };
+                let z = z(self);
+                if int::register_truth(self.reg(yy), op) { z } else { b }
+            }
+            DIVU | DIVUI => {
+                let (q, r) = int::div_unsigned(self.g[RD], self.reg(yy), z(self));
+                self.g[RR] = r;
+                q
+            }
+            // 와이드 즉치: SET·INC·OR·ANDN의 H·MH·ML·L
+            SETH..=ANDNL => {
+                let w = ((inst & 0xffff) as u64) << (48 - 16 * (op & 3) as u32);
+                match op & 0xfc {
+                    SETH => w,
+                    INCH => self.reg(xx).wrapping_add(w),
+                    ORH => self.reg(xx) | w,
+                    _ => self.reg(xx) & !w,
+                }
+            }
+            // 읽기: 주소를 크기에 맞춰 정렬하고, U가 없는 opcode는 부호 확장한다
+            LDB..=LDOUI => {
+                let w = self.reg(yy).wrapping_add(z(self));
+                let size = [Size::Byte, Size::Wyde, Size::Tetra, Size::Octa][((op >> 2) & 3) as usize];
+                let dest = self.install_dest(xx, bus, loc)?;
+                let v = bus.load(size.align(w), size).map_err(|_| mem_fault(loc, w))?;
+                let bits = 64 - 8 * size.bytes() as u32;
+                let v = if op & 2 == 0 && bits != 0 { (((v << bits) as i64) >> bits) as u64 } else { v };
+                self.write(dest, v);
+                self.count(loc, op);
+                return Ok(true);
+            }
+            // 쓰기: 값의 범위 검사가 없는 STBU·STWU·STTU·STO·STOU
+            STBU | STBUI | STWU | STWUI | STTU | STTUI | STO | STOI | STOU | STOUI => {
+                let w = self.reg(yy).wrapping_add(z(self));
+                let size = [Size::Byte, Size::Wyde, Size::Tetra, Size::Octa][((op >> 2) & 3) as usize];
+                let addr = size.align(w);
+                self.icache.store(addr);
+                bus.store(addr, size, self.reg(xx)).map_err(|_| mem_fault(loc, w))?;
+                self.count(loc, op);
+                return Ok(true);
+            }
+            // 분기: 앞쪽은 YZ, 뒤쪽(홀수 opcode)은 YZ - 2^16
+            BN..=PBEVB => {
+                if int::register_truth(self.reg(xx), op) {
+                    let yz = (inst & 0xffff) as i64 - if op & 1 != 0 { 0x1_0000 } else { 0 };
+                    self.pc = loc.wrapping_add((yz << 2) as u64);
+                }
+                self.count(loc, op);
+                return Ok(true);
+            }
+            JMP | JMPB => {
+                let xyz = (inst & 0xff_ffff) as i64 - if op & 1 != 0 { 0x100_0000 } else { 0 };
+                self.pc = loc.wrapping_add((xyz << 2) as u64);
+                self.count(loc, op);
+                return Ok(true);
+            }
+            // GET: rQ는 마지막 GET 값을 기억해야 하므로 일반 경로
+            GET if yy == 0 && zz < 32 && zz != RQ => self.special(zz),
+            // PUT rJ(PUSHJ·POP 앞뒤에 자주 나온다). 그 밖의 특수 레지스터는 제약과 부수 효과가 있어 일반 경로
+            PUT | PUTI if xx == RJ && yy == 0 => {
+                self.g[RJ] = z(self);
+                self.count(loc, op);
+                return Ok(true);
+            }
+            _ => return Ok(false),
+        };
+        let dest = self.install_dest(xx, bus, loc)?;
+        self.write(dest, x);
+        self.count(loc, op);
+        Ok(true)
+    }
+
+    /// 명령의 주소 w에 `value`의 하위 `size` 바이트를 쓴다. 그 페이지에 읽어 둔 명령이 있으면 버린다
+    #[inline]
+    fn store_mem<B: Bus>(&mut self, bus: &mut B, c: &Ctx, size: Size, value: u64) -> Result<(), Stop> {
+        let addr = size.align(c.w);
+        self.icache.store(addr);
+        bus.store(addr, size, value).map_err(|_| mem_fault(c.loc, c.w))
     }
 
     /// PUSHJ·PUSHGO: $X(전역이면 rL 자리)를 구멍으로 남기고 그 아래 로컬을 감춘다. rJ = 다음 명령 주소
@@ -662,9 +958,7 @@ impl Cpu {
         if xx >= self.big_g {
             xx = self.big_l;
             self.big_l += 1;
-            if self.s.wrapping_sub(self.o).wrapping_sub(self.big_l) & self.lmask == 0 {
-                self.stack_store(bus, c.loc)?;
-            }
+            self.make_room(bus, c.loc)?;
         }
         // 구멍에 감춘 레지스터 수를 적는다
         let k = self.ring(xx);
@@ -725,6 +1019,7 @@ impl Cpu {
         loop {
             let v = if k == RZ + 1 { ((self.big_g as u64) << 56) | (self.g[RA] & 0xffff_ffff) } else { self.g[k] };
             let addr = self.g[RS];
+            self.icache.store(addr);
             bus.store(Size::Octa.align(addr), Size::Octa, v).map_err(|_| mem_fault(c.loc, addr))?;
             self.s = self.s.wrapping_add(1);
             self.g[RS] = addr.wrapping_add(8);
@@ -805,9 +1100,16 @@ impl Cpu {
             }
             // 마지막 GET rQ 뒤 0에서 1이 된 비트는 남긴다
             RQ => z |= self.g[RQ] & !self.rq_seen,
+            RC | RI | RU => {
+                self.set_counter(xx, z);
+                return Ok(());
+            }
             _ => {}
         }
         self.g[xx] = z;
+        if matches!(xx, RK | RQ) {
+            self.attention = true;
+        }
         Ok(())
     }
 
@@ -843,6 +1145,7 @@ impl Cpu {
         }
         self.pc = rw;
         self.resume = next;
+        self.attention = true;
         Ok(())
     }
 
@@ -852,7 +1155,7 @@ impl Cpu {
         !(k >= self.big_l && k < self.big_g)
     }
 
-    /// 명령을 마친 뒤: 산술 예외를 rA 이벤트 비트에 남기거나 trip하고, 카운터(rC·rU·rI)를 진행한다
+    /// 산술 예외가 난 명령을 마친 뒤: 예외를 rA 이벤트 비트에 남기거나 trip한다
     fn finish(&mut self, c: &mut Ctx) {
         // 정확한(X 없는) 언더플로는 U가 enable이 아니면 무시한다
         if c.exc & (exc::U | exc::X) == exc::U && self.g[RA] & exc::U as u64 == 0 {
@@ -880,39 +1183,41 @@ impl Cpu {
             }
             self.g[RA] |= (c.exc >> 8) as u64 & 0xff;
         }
-        self.count(c);
     }
 
-    /// rC는 명령마다 1 늘고, rI는 1 줄어 0이 되면 rQ에 interval 비트를 세운다.
+    /// 명령 하나를 센다. rC는 1 늘고, rI는 1 줄어 0이 되면 rQ에 interval 비트를 세운다(`special`이 icount로 계산한다).
     /// rU는 OP∧(마스크) = 패턴인 명령을 센다(음수 주소의 명령은 카운트의 최상위 비트가 1일 때만)
-    fn count(&mut self, c: &Ctx) {
-        self.g[RC] = self.g[RC].wrapping_add(1);
-        if self.g[RI] == 1 {
+    #[inline(always)]
+    fn count(&mut self, loc: u64, op: u8) {
+        self.icount = self.icount.wrapping_add(1);
+        if self.icount == self.ri_hit {
             self.g[RQ] |= rq::INTERVAL;
+            self.attention = true;
         }
-        self.g[RI] = self.g[RI].wrapping_sub(1);
-        let u = self.g[RU];
-        let (pattern, mask) = ((u >> 56) as u8, (u >> 48) as u8);
-        const COUNT: u64 = (1 << 48) - 1;
-        const OS: u64 = 1 << 47;
-        if (c.loc & SIGN == 0 || u & OS != 0) && c.op & mask == pattern {
-            let n = ((u & COUNT) + 1) & (OS - 1);
-            self.g[RU] = (u & !COUNT) | (u & OS) | n;
+        if self.ru_exact {
+            let u = self.g[RU];
+            let (pattern, mask) = ((u >> 56) as u8, (u >> 48) as u8);
+            const COUNT: u64 = (1 << 48) - 1;
+            const OS: u64 = 1 << 47;
+            if (loc & SIGN == 0 || u & OS != 0) && op & mask == pattern {
+                let n = ((u & COUNT) + 1) & (OS - 1);
+                self.g[RU] = (u & !COUNT) | (u & OS) | n;
+            }
+        } else if loc & SIGN != 0 {
+            self.ru_skip = self.ru_skip.wrapping_add(1);
         }
     }
 }
 
 const SIGN: u64 = 1 << 63;
+/// 로컬 레지스터 링의 최대 칸 수(8 MiB). 이보다 깊으면 가장 오래된 칸을 메모리로 내보낸다
+const RING_MAX: usize = 1 << 20;
 
 /// 명령의 주소 w에서 읽는다(크기에 맞춰 정렬)
 fn load<B: Bus>(bus: &mut B, c: &Ctx, size: Size) -> Result<u64, Stop> {
     bus.load(size.align(c.w), size).map_err(|_| mem_fault(c.loc, c.w))
 }
 
-/// 명령의 주소 w에 `value`의 하위 `size` 바이트를 쓴다
-fn store<B: Bus>(bus: &mut B, c: &Ctx, size: Size, value: u64) -> Result<(), Stop> {
-    bus.store(size.align(c.w), size, value).map_err(|_| mem_fault(c.loc, c.w))
-}
 
 fn mem_fault(loc: u64, addr: u64) -> Stop {
     Stop::Fault(Fault::Memory { loc, addr })

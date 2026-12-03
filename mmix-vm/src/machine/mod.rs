@@ -53,7 +53,8 @@ const P_HOLD: Duration = Duration::from_secs(3);
 struct HostState {
     shared: Arc<Shared>,
     next_vsync: Instant,
-    frame: Vec<u32>,
+    /// 마지막으로 넘긴 HDMI 요청 번호
+    serial: u64,
     p_since: Option<Instant>,
     /// 꺼짐에 쓴 누름이라 뗄 때 뗌 표시를 내지 않는다
     p_consumed: bool,
@@ -100,7 +101,7 @@ impl Machine {
         self.host = Some(HostState {
             shared,
             next_vsync: Instant::now(),
-            frame: vec![0; host::WIDTH * host::HEIGHT],
+            serial: u64::MAX,
             p_since: None,
             p_consumed: false,
         });
@@ -125,15 +126,29 @@ impl Machine {
                 self.next_script += 1;
                 next_input = self.script.get(self.next_script).map_or(u64::MAX, |&(at, _)| at);
             }
-            n += 1;
+            // 다음 확인 지점(입력 스크립트, 명령 수 한도, 호스트 일)까지 CPU가 한 번에 실행한다
+            let mut until = next_input.min((n / HOST_CHECK + 1) * HOST_CHECK);
+            if let Some(l) = limit {
+                until = until.min(l);
+            }
+            // PC 표본: 명령 번호(1부터)가 간격의 배수인 명령 앞에서 PC를 센다
             #[cfg(feature = "stats")]
             {
-                self.stats.executed += 1;
-                if n % crate::stats::PC_SAMPLE_INTERVAL == 0 {
+                use crate::stats::PC_SAMPLE_INTERVAL as I;
+                if (n + 1) % I == 0 {
                     *self.stats.pcs.entry(self.cpu.pc).or_insert(0) += 1;
+                    until = until.min(n + 1);
+                } else {
+                    until = until.min((n + 1) / I * I + I - 1);
                 }
             }
-            match self.cpu.step(&mut self.bus) {
+            let (done, result) = self.cpu.run(&mut self.bus, until - n);
+            n += done;
+            #[cfg(feature = "stats")]
+            {
+                self.stats.executed += done;
+            }
+            match result {
                 Ok(()) => {}
                 Err(Stop::Halt) => return End::Halt,
                 Err(Stop::Fault(f)) => return End::CpuFault(f),
@@ -162,8 +177,18 @@ impl Machine {
         }
         let now = Instant::now();
         if now >= h.next_vsync {
-            self.bus.hdmi.scanout(&self.bus.ram, &mut h.frame);
-            h.shared.publish_frame(&h.frame);
+            let serial = self.bus.hdmi.serial();
+            match self.bus.hdmi.composite() {
+                // 변환기의 프레임은 새로 요청됐을 때만 넘기고 화면 스레드가 합친다
+                Some(c) => {
+                    if serial != h.serial {
+                        h.shared.publish_composite(c.clone());
+                    }
+                }
+                // RAM의 프레임은 게스트가 언제든 바꾸므로 매번 읽는다
+                None => h.shared.publish_pixels(|out| self.bus.hdmi.scanout(&self.bus.ram, out)),
+            }
+            h.serial = serial;
             h.next_vsync = (h.next_vsync + VSYNC).max(now);
             #[cfg(feature = "stats")]
             {

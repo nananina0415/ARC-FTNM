@@ -171,6 +171,7 @@ pub fn run(shared: Arc<Shared>) -> Result<(), String> {
     let (ox, oy) = ((w as usize).saturating_sub(WIDTH * scale) / 2, (h as usize).saturating_sub(HEIGHT * scale) / 2);
     let mut inputs = Inputs::scan();
     let mut serial = u64::MAX;
+    let mut frame = vec![0u32; WIDTH * HEIGHT];
     while !shared.done.load(Ordering::Relaxed) {
         shared.set_input(Source::Keyboard, inputs.poll());
         let now = shared.frame_serial.load(Ordering::Acquire);
@@ -178,7 +179,7 @@ pub fn run(shared: Arc<Shared>) -> Result<(), String> {
             serial = now;
             #[cfg(feature = "stats")]
             let start = std::time::Instant::now();
-            let frame = shared.frame.lock().unwrap();
+            shared.read_frame(&mut frame);
             for y in 0..HEIGHT {
                 for sy in 0..scale {
                     let row = (oy + y * scale + sy) * pitch;
@@ -194,7 +195,6 @@ pub fn run(shared: Arc<Shared>) -> Result<(), String> {
                     }
                 }
             }
-            drop(frame);
             #[cfg(feature = "stats")]
             shared.count_present(start);
         }

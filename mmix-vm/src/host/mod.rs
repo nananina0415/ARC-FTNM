@@ -9,7 +9,8 @@ pub mod gamepad;
 #[cfg(feature = "kiosk")]
 pub mod kiosk;
 
-use std::sync::Mutex;
+use crate::machine::frame::Composite;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 pub const WIDTH: usize = 640;
@@ -41,10 +42,18 @@ pub enum Source {
     Gamepad = 1,
 }
 
+/// 기계 스레드가 넘긴 화면
+enum Screen {
+    /// 완성된 화소(640×480, 0x00RRGGBB)
+    Pixels(Vec<u32>),
+    /// 프레임 변환기의 프레임. 화면 스레드가 합친다
+    Composite(Arc<Composite>),
+}
+
 /// 주 스레드(화면·입력)와 기계 스레드가 함께 쓰는 상태
 pub struct Shared {
-    /// 지금 화면(640×480, 0x00RRGGBB)
-    pub frame: Mutex<Vec<u32>>,
+    /// 지금 화면
+    screen: Mutex<Screen>,
     /// 화면을 새로 쓸 때마다 늘어난다
     pub frame_serial: AtomicU64,
     input: [AtomicU32; 2],
@@ -62,7 +71,7 @@ pub struct Shared {
 impl Shared {
     pub fn new() -> Shared {
         Shared {
-            frame: Mutex::new(vec![0; WIDTH * HEIGHT]),
+            screen: Mutex::new(Screen::Pixels(vec![0; WIDTH * HEIGHT])),
             frame_serial: AtomicU64::new(0),
             input: [AtomicU32::new(0), AtomicU32::new(0)],
             quit: AtomicBool::new(false),
@@ -89,9 +98,36 @@ impl Shared {
         self.input.iter().fold(0, |v, a| v | a.load(Ordering::Relaxed))
     }
 
-    pub fn publish_frame(&self, rgb: &[u32]) {
-        self.frame.lock().unwrap().copy_from_slice(rgb);
+    /// 완성된 화소를 `fill`로 채워 넘긴다
+    pub fn publish_pixels(&self, fill: impl FnOnce(&mut [u32])) {
+        let mut screen = self.screen.lock().unwrap();
+        if !matches!(*screen, Screen::Pixels(_)) {
+            *screen = Screen::Pixels(vec![0; WIDTH * HEIGHT]);
+        }
+        if let Screen::Pixels(p) = &mut *screen {
+            fill(p);
+        }
+        drop(screen);
         self.frame_serial.fetch_add(1, Ordering::Release);
+    }
+
+    /// 프레임 변환기의 프레임을 넘긴다
+    pub fn publish_composite(&self, picture: Arc<Composite>) {
+        *self.screen.lock().unwrap() = Screen::Composite(picture);
+        self.frame_serial.fetch_add(1, Ordering::Release);
+    }
+
+    /// 지금 화면을 `out`(640×480, 0x00RRGGBB)에 쓴다. 변환기의 프레임은 여기서 합친다
+    pub fn read_frame(&self, out: &mut [u32]) {
+        let screen = self.screen.lock().unwrap();
+        match &*screen {
+            Screen::Pixels(p) => out.copy_from_slice(p),
+            Screen::Composite(c) => {
+                let c = c.clone();
+                drop(screen);
+                c.compose(out);
+            }
+        }
     }
 }
 

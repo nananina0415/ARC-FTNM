@@ -37,6 +37,16 @@ pub trait Bus {
     fn cache_op(&mut self, op: CacheOp, addr: u64, len: u64) {
         let _ = (op, addr, len);
     }
+
+    /// 같은 주소가 다른 코드를 가리키게 되면(부트 겹침 해제 등) 바뀌는 값. CPU는 바뀌면 읽어 둔 명령을 버린다
+    fn code_generation(&self) -> u64 {
+        0
+    }
+
+    /// 실행을 맡긴 쪽이 확인할 일이 생겼다(시스템 제어의 꺼짐·폴트 등). `Cpu::run`이 그 명령 뒤에 돌아온다
+    fn pending(&self) -> bool {
+        false
+    }
 }
 
 /// 캐시 관리 명령 종류

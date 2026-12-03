@@ -30,6 +30,11 @@ impl SysControl {
         SysControl { boot: true, heartbeat: false, beeps: 0, event: None, beep_request: None }
     }
 
+    #[inline]
+    pub fn has_event(&self) -> bool {
+        self.event.is_some()
+    }
+
     pub fn take_event(&mut self) -> Option<SysEvent> {
         self.event.take()
     }

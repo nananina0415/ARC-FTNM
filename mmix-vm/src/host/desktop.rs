@@ -53,7 +53,7 @@ pub fn run(shared: Arc<Shared>, scale: Scale) -> Result<(), String> {
         if now != serial {
             #[cfg(feature = "stats")]
             let start = std::time::Instant::now();
-            buffer.copy_from_slice(&shared.frame.lock().unwrap());
+            shared.read_frame(&mut buffer);
             serial = now;
             #[cfg(feature = "stats")]
             shared.count_present(start);

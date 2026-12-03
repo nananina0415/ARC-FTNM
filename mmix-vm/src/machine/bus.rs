@@ -84,6 +84,12 @@ impl SystemBus {
         bytes.chunks_exact(4).map(|c| (i16::from_be_bytes([c[0], c[1]]), i16::from_be_bytes([c[2], c[3]]))).collect()
     }
 
+    /// RAM 주소인지(boot=1이면 [0, 2^16)은 부트 ROM이다)
+    #[inline]
+    fn is_ram(&self, addr: u64) -> bool {
+        addr < self.ram.size() && (addr >= BOOT_WINDOW || !self.sys.boot)
+    }
+
     /// 주소가 MMIO면 그 오프셋
     fn mmio_offset(&self, addr: u64) -> Option<u64> {
         if addr >> 48 == 1 {
@@ -130,10 +136,10 @@ impl SystemBus {
             return Err(BusError);
         }
         self.device(target).write(off, data, mask)?;
-        // 프레임 변환 시작: 출력 버퍼(RAM)에 쓰고 HDMI에 그 프레임을 요청한다
+        // 프레임 변환 시작: HDMI에 다음 출력 버퍼의 프레임을 요청한다(화면은 표시할 때 합친다)
         if target == Target::Frame && self.frame.take_start() {
-            let address = self.frame.convert(&mut self.ram);
-            self.hdmi.present(address);
+            let (address, picture) = self.frame.convert(&self.ram);
+            self.hdmi.present(address, picture);
         }
         // 렌더 명령: RAM의 텍스처로 원본 창에 그린다
         if target == Target::Render {
@@ -169,6 +175,18 @@ fn lane(addr: u64, size: Size) -> (u32, u8) {
 }
 
 impl Bus for SystemBus {
+    /// boot=1이면 [0, 2^16)이 부트 ROM, 0이면 RAM이다
+    #[inline]
+    fn code_generation(&self) -> u64 {
+        self.sys.boot as u64
+    }
+
+    /// 시스템 제어 이벤트(꺼짐·폴트)
+    #[inline]
+    fn pending(&self) -> bool {
+        self.sys.has_event()
+    }
+
     fn fetch(&mut self, addr: u64) -> Result<u32, BusError> {
         #[cfg(feature = "stats")]
         {
@@ -177,37 +195,36 @@ impl Bus for SystemBus {
         self.load(addr, Size::Tetra).map(|v| v as u32)
     }
 
+    // RAM을 먼저 본다. CPU 접근은 크기에 맞춰 정렬되어 있고 RAM 크기는 8의 배수라, 주소가 RAM 안이면 접근 전체가 RAM 안이다
+    #[inline]
     fn load(&mut self, addr: u64, size: Size) -> Result<u64, BusError> {
-        if let Some(offset) = self.mmio_offset(addr) {
-            let octa = self.mmio_read(offset & !7)?;
-            let (shift, _) = lane(addr, size);
-            let bits = 8 * size.bytes() as u32;
-            return Ok(if bits == 64 { octa } else { (octa >> shift) & ((1 << bits) - 1) });
+        if self.is_ram(addr) {
+            #[cfg(feature = "stats")]
+            {
+                self.stats.ram_load += 1;
+            }
+            return Ok(self.ram.read(addr, size.bytes()));
         }
-        if !self.ram.contains(addr, size.bytes()) {
-            return Err(BusError);
-        }
-        #[cfg(feature = "stats")]
-        {
-            self.stats.ram_load += 1;
-        }
-        Ok(self.ram.read(addr, size.bytes()))
+        let offset = self.mmio_offset(addr).ok_or(BusError)?;
+        let octa = self.mmio_read(offset & !7)?;
+        let (shift, _) = lane(addr, size);
+        let bits = 8 * size.bytes() as u32;
+        Ok(if bits == 64 { octa } else { (octa >> shift) & ((1 << bits) - 1) })
     }
 
+    #[inline]
     fn store(&mut self, addr: u64, size: Size, value: u64) -> Result<(), BusError> {
-        if let Some(offset) = self.mmio_offset(addr) {
-            let (shift, mask) = lane(addr, size);
-            let data = if size == Size::Octa { value } else { (value & ((1 << (8 * size.bytes())) - 1)) << shift };
-            return self.mmio_write(offset & !7, data, mask);
+        if self.is_ram(addr) {
+            #[cfg(feature = "stats")]
+            {
+                self.stats.ram_store += 1;
+            }
+            self.ram.write(addr, size.bytes(), value);
+            return Ok(());
         }
-        if !self.ram.contains(addr, size.bytes()) {
-            return Err(BusError);
-        }
-        #[cfg(feature = "stats")]
-        {
-            self.stats.ram_store += 1;
-        }
-        self.ram.write(addr, size.bytes(), value);
-        Ok(())
+        let offset = self.mmio_offset(addr).ok_or(BusError)?;
+        let (shift, mask) = lane(addr, size);
+        let data = if size == Size::Octa { value } else { (value & ((1 << (8 * size.bytes())) - 1)) << shift };
+        self.mmio_write(offset & !7, data, mask)
     }
 }

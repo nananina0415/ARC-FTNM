@@ -22,23 +22,37 @@ impl Ram {
         addr < self.size && len <= self.size - addr
     }
 
-    /// `addr`부터 `len`(1~8)바이트를 빅엔디언 값으로 읽는다. 범위는 호출하는 쪽이 확인한다
+    /// `addr`부터 `len`(1~8)바이트를 빅엔디언 값으로 읽는다. 범위는 호출하는 쪽이 확인한다.
+    /// CPU 접근은 크기에 맞춰 정렬되어 덩어리 하나 안에 있으므로 한 번에 읽는다
+    #[inline]
     pub fn read(&self, addr: u64, len: u64) -> u64 {
         let (c, o) = ((addr >> CHUNK_BITS) as usize, (addr as usize) & (CHUNK - 1));
-        match &self.chunks[c] {
-            None => 0,
-            Some(chunk) if o + len as usize <= CHUNK => {
-                chunk[o..o + len as usize].iter().fold(0, |v, &b| (v << 8) | b as u64)
-            }
-            Some(_) => (0..len).fold(0, |v, i| (v << 8) | self.byte(addr + i) as u64),
+        let Some(chunk) = &self.chunks[c] else { return 0 };
+        if o + len as usize > CHUNK {
+            return (0..len).fold(0, |v, i| (v << 8) | self.byte(addr + i) as u64);
+        }
+        match len {
+            8 => u64::from_be_bytes(chunk[o..o + 8].try_into().unwrap()),
+            4 => u32::from_be_bytes(chunk[o..o + 4].try_into().unwrap()) as u64,
+            2 => u16::from_be_bytes(chunk[o..o + 2].try_into().unwrap()) as u64,
+            1 => chunk[o] as u64,
+            _ => chunk[o..o + len as usize].iter().fold(0, |v, &b| (v << 8) | b as u64),
         }
     }
 
     /// `value`의 하위 `len`바이트를 `addr`부터 빅엔디언으로 쓴다
+    #[inline]
     pub fn write(&mut self, addr: u64, len: u64, value: u64) {
-        for i in 0..len {
-            self.set_byte(addr + i, (value >> (8 * (len - 1 - i))) as u8);
+        let (c, o) = ((addr >> CHUNK_BITS) as usize, (addr as usize) & (CHUNK - 1));
+        let n = len as usize;
+        if o + n > CHUNK {
+            for i in 0..len {
+                self.set_byte(addr + i, (value >> (8 * (len - 1 - i))) as u8);
+            }
+            return;
         }
+        let chunk = self.chunks[c].get_or_insert_with(|| Box::new([0; CHUNK]));
+        chunk[o..o + n].copy_from_slice(&value.to_be_bytes()[8 - n..]);
     }
 
     /// `addr`부터 `out.len()`바이트를 복사한다. RAM 밖은 0
