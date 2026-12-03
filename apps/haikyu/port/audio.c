@@ -1,11 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
-#include "device/audio.h"
-#include "sys.h"
 #include "engine.h"
-#include "nnix.h"
-
-#define DMA_ALIGNMENT 32
+#include "backend.h"
 enum { VOICE_COUNT = 8 };
 enum node_kind { DESTINATION, BUFFER_SOURCE, GAIN };
 
@@ -41,8 +37,8 @@ struct haikyu_audio {
 struct voice {
     haikyu_audio_context *context;
     haikyu_audio_buffer *buffer;
+    haikyu_audio_node *gain;
     size_t position;
-    haikyu_number gain;
 };
 
 static struct voice voices[VOICE_COUNT];
@@ -51,7 +47,7 @@ static haikyu_audio *music;
 static void complete(haikyu_completion_callback callback, void *user_data, bool success)
 {
     if (callback)
-        haikyu_nnix_defer((struct haikyu_nnix_job){
+        haikyu_port_defer((struct haikyu_port_job){
             .kind = HAIKYU_JOB_COMPLETE, .callback.complete = callback, .user_data = user_data, .success = success,
         });
 }
@@ -80,6 +76,7 @@ void haikyu_audio_buffer_destroy(haikyu_audio_buffer *buffer)
 
 static void free_voice(struct voice *voice)
 {
+    haikyu_audio_node_destroy(voice->gain);
     haikyu_audio_buffer_destroy(voice->buffer);
     voice->buffer = NULL;
 }
@@ -114,7 +111,7 @@ void haikyu_audio_context_decode_audio_data(haikyu_audio_context *context, haiky
 {
     (void)context;
     size_t samples = 0;
-    const int16_t *pcm = haikyu_nnix_pcm_samples(data, &samples);
+    const int16_t *pcm = haikyu_port_pcm_samples(data, &samples);
     haikyu_audio_buffer *buffer = pcm && samples ? malloc(sizeof *buffer) : NULL;
     if (buffer) {
         *buffer = (haikyu_audio_buffer){.references = 1, .samples = samples, .pcm = malloc(samples * sizeof *pcm)};
@@ -125,7 +122,7 @@ void haikyu_audio_context_decode_audio_data(haikyu_audio_context *context, haiky
             buffer = NULL;
         }
     }
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_AUDIO, .callback.audio = callback, .result = buffer, .user_data = user_data,
     });
 }
@@ -167,8 +164,11 @@ void haikyu_audio_node_destroy(haikyu_audio_node *node)
 haikyu_audio_node *haikyu_audio_node_connect(haikyu_audio_node *node, haikyu_audio_node *destination)
 {
     if (!destination || node->context != destination->context || node->kind == DESTINATION ||
-        (destination->kind != DESTINATION && !(node->kind == BUFFER_SOURCE && destination->kind == GAIN)))
+        destination->kind == BUFFER_SOURCE)
         return NULL;
+    for (haikyu_audio_node *next = destination; next; next = next->output)
+        if (next == node)
+            return NULL;
     if (destination->kind != DESTINATION)
         ++destination->references;
     haikyu_audio_node_destroy(node->output);
@@ -178,7 +178,7 @@ haikyu_audio_node *haikyu_audio_node_connect(haikyu_audio_node *node, haikyu_aud
 
 void haikyu_audio_gain_set_value(haikyu_audio_node *gain, haikyu_number value)
 {
-    gain->gain = clamp_gain(value);
+    gain->gain = value < 0 ? 0 : value;
 }
 
 void haikyu_audio_buffer_source_set_buffer(haikyu_audio_node *source, haikyu_audio_buffer *buffer)
@@ -193,17 +193,17 @@ void haikyu_audio_buffer_source_start(haikyu_audio_node *source)
     if (source->started || !source->context->resumed || !source->buffer || !source->output)
         return;
     haikyu_audio_node *target = source->output;
-    haikyu_number gain = HAIKYU_NUMBER_ONE;
-    if (target->kind == GAIN) {
-        gain = target->gain;
+    haikyu_audio_node *gain = target->kind == GAIN ? target : NULL;
+    while (target && target->kind == GAIN)
         target = target->output;
-    }
     if (!target || target->kind != DESTINATION)
         return;
 
     source->started = true;
     for (size_t i = 0; i < VOICE_COUNT; ++i) {
         if (!voices[i].buffer) {
+            if (gain)
+                ++gain->references;
             voices[i] = (struct voice){.context = source->context, .buffer = retain_buffer(source->buffer), .gain = gain};
             return;
         }
@@ -212,20 +212,20 @@ void haikyu_audio_buffer_source_start(haikyu_audio_node *source)
 
 haikyu_audio *haikyu_audio_create(const char *url)
 {
-    haikyu_pcm_stream *stream = haikyu_nnix_pcm_open(url);
+    haikyu_pcm_stream *stream = haikyu_port_pcm_open(url);
     haikyu_audio *audio = stream ? malloc(sizeof *audio) : NULL;
     if (audio) {
         audio->stream = stream;
         audio->position = 0;
         audio->volume = HAIKYU_NUMBER_ONE;
         audio->loop = false;
-        audio->samples = haikyu_nnix_pcm_read(stream, audio->pcm, sizeof audio->pcm / sizeof *audio->pcm);
+        audio->samples = haikyu_port_pcm_read(stream, audio->pcm, sizeof audio->pcm / sizeof *audio->pcm);
         if (!audio->samples) {
             haikyu_audio_destroy(audio);
             return NULL;
         }
     } else {
-        haikyu_nnix_pcm_close(stream);
+        haikyu_port_pcm_close(stream);
     }
     return audio;
 }
@@ -239,7 +239,7 @@ void haikyu_audio_pause(haikyu_audio *audio)
 void haikyu_audio_destroy(haikyu_audio *audio)
 {
     haikyu_audio_pause(audio);
-    haikyu_nnix_pcm_close(audio->stream);
+    haikyu_port_pcm_close(audio->stream);
     free(audio);
 }
 
@@ -249,9 +249,9 @@ void haikyu_audio_set_volume(haikyu_audio *audio, haikyu_number volume) { audio-
 void haikyu_audio_play(haikyu_audio *audio, haikyu_completion_callback callback, void *user_data)
 {
     if (audio) {
-        if (!audio->samples && haikyu_nnix_pcm_rewind(audio->stream)) {
+        if (!audio->samples && haikyu_port_pcm_rewind(audio->stream)) {
             audio->position = 0;
-            audio->samples = haikyu_nnix_pcm_read(audio->stream, audio->pcm, sizeof audio->pcm / sizeof *audio->pcm);
+            audio->samples = haikyu_port_pcm_read(audio->stream, audio->pcm, sizeof audio->pcm / sizeof *audio->pcm);
         }
         if (audio->samples)
             music = audio;
@@ -266,9 +266,9 @@ static int16_t mix_sample(void)
         if (music->position == music->samples) {
             size_t capacity = sizeof music->pcm / sizeof *music->pcm;
             music->position = 0;
-            music->samples = haikyu_nnix_pcm_read(music->stream, music->pcm, capacity);
-            if (!music->samples && music->loop && haikyu_nnix_pcm_rewind(music->stream))
-                music->samples = haikyu_nnix_pcm_read(music->stream, music->pcm, capacity);
+            music->samples = haikyu_port_pcm_read(music->stream, music->pcm, capacity);
+            if (!music->samples && music->loop && haikyu_port_pcm_rewind(music->stream))
+                music->samples = haikyu_port_pcm_read(music->stream, music->pcm, capacity);
             if (!music->samples)
                 music = NULL;
         }
@@ -279,7 +279,10 @@ static int16_t mix_sample(void)
         struct voice *voice = &voices[i];
         if (!voice->buffer)
             continue;
-        value += haikyu_multiply(voice->buffer->pcm[voice->position++], voice->gain);
+        int sample = voice->buffer->pcm[voice->position++];
+        for (const haikyu_audio_node *gain = voice->gain; gain && gain->kind == GAIN; gain = gain->output)
+            sample = haikyu_multiply(sample, gain->gain);
+        value += sample;
         if (voice->position == voice->buffer->samples)
             free_voice(voice);
     }
@@ -288,28 +291,21 @@ static int16_t mix_sample(void)
     return value < INT16_MIN ? INT16_MIN : value;
 }
 
-void haikyu_nnix_audio_update(haikyu_milliseconds now)
+void haikyu_port_audio_update(haikyu_milliseconds now)
 {
-    static int16_t blocks[2][AUDIO_BUF_SAMPLES * AUDIO_CHANNELS] __attribute__((aligned(DMA_ALIGNMENT)));
+    static int16_t blocks[2][AUDIO_BUF_SAMPLES * AUDIO_CHANNELS] __attribute__((aligned(HAIKYU_BUFFER_ALIGN)));
     static unsigned slot;
-    static haikyu_milliseconds deadline;
-    if (now < deadline)
-        return;
     bool active = music != NULL;
     for (size_t i = 0; i < VOICE_COUNT && !active; ++i)
         active = voices[i].buffer != NULL;
     if (!active) {
-        deadline = 0;
+        haikyu_backend_audio_idle();
         return;
     }
-    /* HDMI 25.2 MHz의 572 화소마다 오디오 틱이 오며, PCM 한 프레임은 네 틱을 쓴다. */
-    enum { PIXEL_CLOCK_HZ = 25200000, PIXELS_PER_TICK = 572, TICKS_PER_FRAME = 4 };
-    const haikyu_milliseconds period =
-        (uint64_t)AUDIO_BUF_SAMPLES * PIXELS_PER_TICK * TICKS_PER_FRAME *
-        HAIKYU_MILLISECONDS_PER_SECOND * HAIKYU_NUMBER_ONE / PIXEL_CLOCK_HZ;
-    deadline = !deadline || now - deadline >= period ? now + period / 4 : deadline + period;
+    if (!haikyu_backend_audio_ready(now))
+        return;
     for (size_t i = 0; i < AUDIO_BUF_SAMPLES * AUDIO_CHANNELS; ++i)
         blocks[slot][i] = mix_sample();
-    sys_audio_write(blocks[slot], sizeof blocks[slot]);
+    haikyu_backend_audio_write(blocks[slot], sizeof blocks[slot]);
     slot ^= 1;
 }

@@ -1,13 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "device/audio.h"
-#include "sys.h"
-#include "nnix.h"
+#include "backend.h"
 
 enum { PATH_BYTES = 96, PACK_HEADER_BYTES = 8, RECORD_BYTES = PATH_BYTES + 16 };
 enum { PACK_IMAGE = 1, PACK_AUDIO = 2 };
-static const char pack_path[] = "/haikyu.pak";
+static const char pack_path[] = HAIKYU_FILE_ROOT "haikyu.pak";
 
 struct pack_record {
     uint32_t kind, offset, length;
@@ -18,7 +16,7 @@ struct haikyu_response { unsigned status; struct pack_record record; };
 struct haikyu_blob { struct pack_record record; };
 struct haikyu_array_buffer { size_t size; unsigned kind; uint8_t *bytes; };
 struct haikyu_url { char *href; };
-struct haikyu_pcm_stream { long file; struct pack_record record; uint32_t remaining; };
+struct haikyu_pcm_stream { FILE *file; struct pack_record record; uint32_t remaining; };
 
 struct haikyu_html_image {
     haikyu_image_bitmap *bitmap;
@@ -70,12 +68,12 @@ static bool asset_name(const char *url, char name[PATH_BYTES])
     return strncmp(name, "asset/", sizeof "asset/" - 1) == 0;
 }
 
-static bool read_exact(long file, void *output, size_t size)
+static bool read_exact(FILE *file, void *output, size_t size)
 {
     uint8_t *bytes = output;
     while (size) {
-        long count = sys_fread(file, bytes, size);
-        if (count <= 0)
+        size_t count = fread(bytes, 1, size, file);
+        if (!count)
             return false;
         bytes += count;
         size -= count;
@@ -88,13 +86,13 @@ static unsigned find_record(const char *url, struct pack_record *record)
     char name[PATH_BYTES];
     if (!asset_name(url, name))
         return 404;
-    long file = sys_fopen(0, pack_path);
-    if (file < 0)
+    FILE *file = fopen(pack_path, "rb");
+    if (!file)
         return 404;
     uint8_t header[PACK_HEADER_BYTES];
     unsigned status = 500;
-    long size = sys_fseek(file, 0, SEEK_END) == 0 ? sys_ftell(file) : -1;
-    if (size >= PACK_HEADER_BYTES && sys_fseek(file, 0, SEEK_SET) == 0 &&
+    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    if (size >= PACK_HEADER_BYTES && fseek(file, 0, SEEK_SET) == 0 &&
         read_exact(file, header, sizeof header) && memcmp(header, "HKP1", 4) == 0) {
         uint32_t count = read32(header + 4);
         if (count <= (uint64_t)(size - PACK_HEADER_BYTES) / RECORD_BYTES) {
@@ -118,7 +116,7 @@ static unsigned find_record(const char *url, struct pack_record *record)
             }
         }
     }
-    sys_fclose(file);
+    fclose(file);
     return status;
 }
 
@@ -127,11 +125,11 @@ static uint8_t *read_record(struct pack_record record)
     uint8_t *bytes = malloc(record.length);
     if (!bytes)
         return NULL;
-    long file = sys_fopen(0, pack_path);
-    bool ok = file >= 0 && sys_fseek(file, record.offset, SEEK_SET) == 0 &&
+    FILE *file = fopen(pack_path, "rb");
+    bool ok = file && fseek(file, record.offset, SEEK_SET) == 0 &&
               read_exact(file, bytes, record.length);
-    if (file >= 0)
-        sys_fclose(file);
+    if (file)
+        fclose(file);
     if (!ok) {
         free(bytes);
         return NULL;
@@ -156,6 +154,22 @@ static haikyu_image_bitmap *read_bitmap(struct pack_record record)
     return bitmap;
 }
 
+static void decode_pcm(void *pcm, size_t length)
+{
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    /* 에셋 묶음의 PCM 바이트 순서는 big-endian이다. */
+    uint8_t *bytes = pcm;
+    for (size_t i = 0; i + 1 < length; i += 2) {
+        uint8_t high = bytes[i];
+        bytes[i] = bytes[i + 1];
+        bytes[i + 1] = high;
+    }
+#else
+    (void)pcm;
+    (void)length;
+#endif
+}
+
 static haikyu_array_buffer *read_buffer(struct pack_record record)
 {
     haikyu_array_buffer *buffer = malloc(sizeof *buffer);
@@ -166,6 +180,8 @@ static haikyu_array_buffer *read_buffer(struct pack_record record)
         free(buffer);
         return NULL;
     }
+    if (record.kind == PACK_AUDIO)
+        decode_pcm(buffer->bytes, buffer->size);
     return buffer;
 }
 
@@ -174,7 +190,7 @@ void haikyu_fetch(const char *url, haikyu_fetch_callback callback, void *user_da
     haikyu_response *response = malloc(sizeof *response);
     if (response)
         response->status = find_record(url, &response->record);
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_FETCH, .callback.fetch = callback, .result = response, .user_data = user_data,
     });
 }
@@ -188,7 +204,7 @@ void haikyu_response_blob(haikyu_response *response, haikyu_blob_callback callba
     haikyu_blob *blob = haikyu_response_is_ok(response) ? malloc(sizeof *blob) : NULL;
     if (blob)
         blob->record = response->record;
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_BLOB, .callback.blob = callback, .result = blob, .user_data = user_data,
     });
 }
@@ -196,7 +212,7 @@ void haikyu_response_blob(haikyu_response *response, haikyu_blob_callback callba
 void haikyu_response_array_buffer(haikyu_response *response, haikyu_array_buffer_callback callback, void *user_data)
 {
     haikyu_array_buffer *buffer = haikyu_response_is_ok(response) ? read_buffer(response->record) : NULL;
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_BUFFER, .callback.buffer = callback, .result = buffer, .user_data = user_data,
     });
 }
@@ -212,7 +228,7 @@ void haikyu_array_buffer_destroy(haikyu_array_buffer *buffer)
     }
 }
 
-haikyu_pcm_stream *haikyu_nnix_pcm_open(const char *url)
+haikyu_pcm_stream *haikyu_port_pcm_open(const char *url)
 {
     struct pack_record record;
     if (find_record(url, &record) != 200 || record.kind != PACK_AUDIO ||
@@ -221,35 +237,35 @@ haikyu_pcm_stream *haikyu_nnix_pcm_open(const char *url)
     haikyu_pcm_stream *stream = malloc(sizeof *stream);
     if (!stream)
         return NULL;
-    long file = sys_fopen(0, pack_path);
-    if (file < 0) {
+    FILE *file = fopen(pack_path, "rb");
+    if (!file) {
         free(stream);
         return NULL;
     }
     *stream = (haikyu_pcm_stream){file, record, 0};
-    if (!haikyu_nnix_pcm_rewind(stream)) {
-        haikyu_nnix_pcm_close(stream);
+    if (!haikyu_port_pcm_rewind(stream)) {
+        haikyu_port_pcm_close(stream);
         return NULL;
     }
     return stream;
 }
 
-void haikyu_nnix_pcm_close(haikyu_pcm_stream *stream)
+void haikyu_port_pcm_close(haikyu_pcm_stream *stream)
 {
     if (stream) {
-        sys_fclose(stream->file);
+        fclose(stream->file);
         free(stream);
     }
 }
 
-bool haikyu_nnix_pcm_rewind(haikyu_pcm_stream *stream)
+bool haikyu_port_pcm_rewind(haikyu_pcm_stream *stream)
 {
-    bool ok = sys_fseek(stream->file, stream->record.offset, SEEK_SET) == 0;
+    bool ok = fseek(stream->file, stream->record.offset, SEEK_SET) == 0;
     stream->remaining = ok ? stream->record.length : 0;
     return ok;
 }
 
-size_t haikyu_nnix_pcm_read(haikyu_pcm_stream *stream, int16_t *samples, size_t capacity)
+size_t haikyu_port_pcm_read(haikyu_pcm_stream *stream, int16_t *samples, size_t capacity)
 {
     size_t bytes = capacity * sizeof *samples;
     if (bytes > stream->remaining)
@@ -258,11 +274,12 @@ size_t haikyu_nnix_pcm_read(haikyu_pcm_stream *stream, int16_t *samples, size_t 
         stream->remaining = 0;
         return 0;
     }
+    decode_pcm(samples, bytes);
     stream->remaining -= bytes;
     return bytes / sizeof *samples;
 }
 
-const int16_t *haikyu_nnix_pcm_samples(const haikyu_array_buffer *buffer, size_t *sample_count)
+const int16_t *haikyu_port_pcm_samples(const haikyu_array_buffer *buffer, size_t *sample_count)
 {
     if (!buffer || buffer->kind != PACK_AUDIO || buffer->size % (sizeof(int16_t) * AUDIO_CHANNELS))
         return NULL;
@@ -270,7 +287,7 @@ const int16_t *haikyu_nnix_pcm_samples(const haikyu_array_buffer *buffer, size_t
     return (const int16_t *)buffer->bytes;
 }
 
-const haikyu_image_bitmap *haikyu_nnix_image_element(const haikyu_html_image *image)
+const haikyu_image_bitmap *haikyu_port_image_element(const haikyu_html_image *image)
 {
     return image ? image->bitmap : NULL;
 }
@@ -297,11 +314,11 @@ void haikyu_create_image_bitmap(struct haikyu_image_source source, haikyu_image_
     haikyu_image_bitmap *image = NULL;
     switch (source.kind) {
     case HAIKYU_IMAGE_BITMAP: image = copy_bitmap(source.value.bitmap); break;
-    case HAIKYU_IMAGE_ELEMENT: image = copy_bitmap(haikyu_nnix_image_element(source.value.element)); break;
+    case HAIKYU_IMAGE_ELEMENT: image = copy_bitmap(haikyu_port_image_element(source.value.element)); break;
     case HAIKYU_IMAGE_BLOB: image = read_bitmap(source.value.blob->record); break;
-    case HAIKYU_IMAGE_OFFSCREEN_CANVAS: image = copy_bitmap(haikyu_nnix_canvas_image(source.value.offscreen_canvas)); break;
+    case HAIKYU_IMAGE_OFFSCREEN_CANVAS: image = copy_bitmap(haikyu_port_canvas_image(source.value.offscreen_canvas)); break;
     }
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_BITMAP, .callback.bitmap = callback, .result = image, .user_data = user_data,
     });
 }
@@ -326,7 +343,7 @@ haikyu_html_image *haikyu_html_image_create(void)
 
 void haikyu_html_image_destroy(haikyu_html_image *image)
 {
-    haikyu_nnix_cancel_image_event(image);
+    haikyu_port_cancel_image_event(image);
     haikyu_image_bitmap_destroy(image->bitmap);
     free(image);
 }
@@ -358,11 +375,11 @@ static void notify_image(haikyu_html_image *image)
 
 void haikyu_html_image_set_src(haikyu_html_image *image, const char *url)
 {
-    haikyu_nnix_cancel_image_event(image);
+    haikyu_port_cancel_image_event(image);
     haikyu_image_bitmap_destroy(image->bitmap);
     struct pack_record record;
     image->bitmap = find_record(url, &record) == 200 ? read_bitmap(record) : NULL;
-    haikyu_nnix_defer((struct haikyu_nnix_job){
+    haikyu_port_defer((struct haikyu_port_job){
         .kind = HAIKYU_JOB_IMAGE_EVENT, .callback.image_event = notify_image, .result = image,
     });
 }

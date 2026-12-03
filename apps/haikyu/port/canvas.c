@@ -1,13 +1,11 @@
 #include <stdlib.h>
 #include <string.h>
-#include "device/hdmi.h"
-#include "sys.h"
-#include "nnix.h"
+#include "backend.h"
 #include "physics.h"
 #include "haikyu_font.h"
 
 typedef haikyu_number fixed;
-enum { ONE = HAIKYU_NUMBER_ONE, HALF = ONE / 2, CHANNEL_MAX = 255, RGB = 3, RGBA = 4 };
+enum { ONE = HAIKYU_NUMBER_ONE, HALF = ONE / 2, CHANNEL_MAX = 255, RGB = HAIKYU_RGB_CHANNELS, RGBA = 4 };
 
 struct color { uint8_t r, g, b, a; };
 struct transform { fixed a, b, c, d, e, f; };
@@ -61,15 +59,15 @@ struct haikyu_canvas {
     haikyu_canvas_context context;
 };
 
-enum { ROW_WORDS = HDMI_WIDTH * RGB / sizeof(uint64_t) };
-_Static_assert(HDMI_WIDTH * RGB % sizeof(uint64_t) == 0, "RGB row alignment");
+enum { ROW_WORDS = HAIKYU_SCREEN_WIDTH * RGB / sizeof(uint64_t) };
+_Static_assert(HAIKYU_SCREEN_WIDTH * RGB % sizeof(uint64_t) == 0, "RGB row alignment");
 
 union framebuffer {
-    uint8_t pixels[HDMI_HEIGHT][HDMI_WIDTH][RGB];
-    uint64_t words[HDMI_HEIGHT][ROW_WORDS];
+    uint8_t pixels[HAIKYU_SCREEN_HEIGHT][HAIKYU_SCREEN_WIDTH][RGB];
+    uint64_t words[HAIKYU_SCREEN_HEIGHT][ROW_WORDS];
 };
 
-static union framebuffer framebuffers[2] __attribute__((aligned(HDMI_FRAME_ALIGN)));
+static union framebuffer framebuffers[2] __attribute__((aligned(HAIKYU_BUFFER_ALIGN)));
 static union framebuffer *background;
 static unsigned draw_buffer;
 static haikyu_canvas game_canvas;
@@ -200,14 +198,14 @@ haikyu_canvas *haikyu_document_get_element_by_id(const char *id)
         return NULL;
     if (!game_canvas.on_screen) {
         game_canvas.on_screen = true;
-        haikyu_canvas_set_size(&game_canvas, LETTERBOX_PICTURE_WIDTH, LETTERBOX_PICTURE_HEIGHT);
+        haikyu_canvas_set_size(&game_canvas, HAIKYU_PICTURE_WIDTH, HAIKYU_PICTURE_HEIGHT);
     }
     return &game_canvas;
 }
 
 struct haikyu_window_metrics haikyu_window_get_metrics(void)
 {
-    return (struct haikyu_window_metrics){LETTERBOX_PICTURE_WIDTH, LETTERBOX_PICTURE_HEIGHT, ONE};
+    return (struct haikyu_window_metrics){HAIKYU_PICTURE_WIDTH, HAIKYU_PICTURE_HEIGHT, ONE};
 }
 
 haikyu_canvas *haikyu_offscreen_canvas_create(unsigned width, unsigned height)
@@ -245,12 +243,12 @@ struct haikyu_size haikyu_canvas_get_size(const haikyu_canvas *canvas) { return 
 void haikyu_canvas_set_size(haikyu_canvas *canvas, unsigned width, unsigned height)
 {
     if (canvas->on_screen) {
-        if (width > LETTERBOX_PICTURE_WIDTH)
-            width = LETTERBOX_PICTURE_WIDTH;
-        if (height > LETTERBOX_PICTURE_HEIGHT)
-            height = LETTERBOX_PICTURE_HEIGHT;
-        canvas->left = LETTERBOX_LEFT + (LETTERBOX_PICTURE_WIDTH - width) / 2;
-        canvas->top = LETTERBOX_TOP + (LETTERBOX_PICTURE_HEIGHT - height) / 2;
+        if (width > HAIKYU_PICTURE_WIDTH)
+            width = HAIKYU_PICTURE_WIDTH;
+        if (height > HAIKYU_PICTURE_HEIGHT)
+            height = HAIKYU_PICTURE_HEIGHT;
+        canvas->left = HAIKYU_PICTURE_LEFT + (HAIKYU_PICTURE_WIDTH - width) / 2;
+        canvas->top = HAIKYU_PICTURE_TOP + (HAIKYU_PICTURE_HEIGHT - height) / 2;
     } else {
         if (width > INT16_MAX || height > INT16_MAX)
             return;
@@ -280,21 +278,15 @@ struct haikyu_rect haikyu_canvas_get_bounding_client_rect(const haikyu_canvas *c
     return (struct haikyu_rect){canvas->left * ONE, canvas->top * ONE, canvas->style_width * ONE, canvas->style_height * ONE};
 }
 
-const haikyu_image_bitmap *haikyu_nnix_canvas_image(const haikyu_canvas *canvas)
+const haikyu_image_bitmap *haikyu_port_canvas_image(const haikyu_canvas *canvas)
 {
     return canvas && !canvas->on_screen && canvas->surface.pixels ? &canvas->surface : NULL;
 }
 
-void haikyu_nnix_present(void)
+void haikyu_port_present(void)
 {
-    while (hdmi_frame_pending())
-        haikyu_nnix_audio_update(haikyu_performance_now());
-    if (sys_video_present(1, framebuffers[draw_buffer].pixels) == 0) {
-        /* 수직 공백에서 전환된 뒤에만 기존 출력 버퍼를 다시 그린다. */
-        while (hdmi_frame_pending())
-            haikyu_nnix_audio_update(haikyu_performance_now());
+    if (haikyu_backend_present(framebuffers[draw_buffer].pixels))
         draw_buffer ^= 1;
-    }
 }
 
 static void copy_background(union framebuffer *destination, const union framebuffer *source)
@@ -305,11 +297,11 @@ static void copy_background(union framebuffer *destination, const union framebuf
         for (unsigned x = 0; x < ROW_WORDS; ++x)
             destination->words[y][x] = source->words[y][x];
         if ((y & 31) == 0)
-            haikyu_nnix_audio_update(haikyu_performance_now());
+            haikyu_port_audio_update(haikyu_performance_now());
     }
 }
 
-bool haikyu_nnix_capture_background(void)
+bool haikyu_port_capture_background(void)
 {
     if (!background)
         background = malloc(sizeof *background);
@@ -319,12 +311,12 @@ bool haikyu_nnix_capture_background(void)
     return true;
 }
 
-void haikyu_nnix_restore_background(void)
+void haikyu_port_restore_background(void)
 {
     copy_background(&framebuffers[draw_buffer], background);
 }
 
-void haikyu_nnix_release_background(void)
+void haikyu_port_release_background(void)
 {
     free(background);
     background = NULL;
@@ -958,30 +950,88 @@ static unsigned text_code(const char **text)
     return bytes ? code : '?';
 }
 
-static const uint16_t *glyph(unsigned code)
+static const struct canvas_glyph *glyph(unsigned code)
 {
     size_t low = 0, high = sizeof canvas_font / sizeof *canvas_font;
     while (low < high) {
         size_t i = low + (high - low) / 2;
         if (canvas_font[i].code == code)
-            return canvas_font[i].rows;
+            return &canvas_font[i];
         if (canvas_font[i].code < code)
             low = i + 1;
         else
             high = i;
     }
-    return canvas_font['?' - ' '].rows;
+    return &canvas_font['?' - ' '];
+}
+
+enum { GLYPH_HEIGHT = 16, GLYPH_PIXEL_LIMIT = GLYPH_HEIGHT + 1 };
+
+struct glyph_span {
+    unsigned pixel;
+    fixed coverage[2];
+};
+
+static struct glyph_span glyph_span(fixed start, fixed extent)
+{
+    fixed leading = ONE - (start & (ONE - 1));
+    if (leading > extent)
+        leading = extent;
+    return (struct glyph_span){.pixel = (unsigned)start >> HAIKYU_FRACTION_BITS, .coverage = {leading, extent - leading}};
+}
+
+static void draw_reduced_glyph(haikyu_canvas_context *ctx, const struct canvas_glyph *character,
+                                struct haikyu_vec origin, fixed width, fixed height)
+{
+    /* 한 픽셀보다 작은 획도 겹친 면적만큼 합성한다. 축별로 원본 한 칸은 최대 두 픽셀에 걸친다. */
+    int left = origin.x >> HAIKYU_FRACTION_BITS;
+    int top = origin.y >> HAIKYU_FRACTION_BITS;
+    fixed x_offset = origin.x - left * ONE;
+    fixed y_offset = origin.y - top * ONE;
+    fixed coverage[GLYPH_PIXEL_LIMIT][GLYPH_PIXEL_LIMIT] = {{0}};
+    struct glyph_span columns[GLYPH_HEIGHT];
+    for (unsigned i = 0; i < character->width; ++i)
+        columns[i] = glyph_span(x_offset + i * width, width);
+    for (unsigned row = 0; row < GLYPH_HEIGHT; ++row) {
+        struct glyph_span y = glyph_span(y_offset + row * height, height);
+        unsigned mask = 1u << (character->width - 1);
+        for (unsigned i = 0; i < character->width; ++i, mask >>= 1) {
+            if (!(character->rows[row] & mask))
+                continue;
+            struct glyph_span x = columns[i];
+            for (unsigned j = 0; j < 2 && y.coverage[j]; ++j)
+                for (unsigned k = 0; k < 2 && x.coverage[k]; ++k)
+                    coverage[y.pixel + j][x.pixel + k] +=
+                        ((int64_t)y.coverage[j] * x.coverage[k]) >> HAIKYU_FRACTION_BITS;
+        }
+    }
+    haikyu_canvas *canvas = ctx->canvas;
+    int x_count = (x_offset + character->width * width + ONE - 1) >> HAIKYU_FRACTION_BITS;
+    int y_count = (y_offset + GLYPH_HEIGHT * height + ONE - 1) >> HAIKYU_FRACTION_BITS;
+    int right = clipped(left + x_count, canvas->surface.size.width);
+    int bottom = clipped(top + y_count, canvas->surface.size.height);
+    int first_x = clipped(left, canvas->surface.size.width);
+    for (int y = clipped(top, canvas->surface.size.height); y < bottom; ++y) {
+        for (int x = first_x; x < right; ++x) {
+            fixed area = coverage[y - top][x - left];
+            if (area) {
+                fixed opacity = haikyu_multiply(area, ctx->state.opacity);
+                struct color color = paint_color(&ctx->state.fill, x, y);
+                blend(pixel_address(canvas, x, y), canvas->on_screen, color,
+                      (color.a * opacity + HALF) >> HAIKYU_FRACTION_BITS);
+            }
+        }
+    }
 }
 
 void haikyu_canvas_fill_text(haikyu_canvas_context *ctx, const char *text, fixed x, fixed y, const fixed *max_width)
 {
-    enum { GLYPH_HEIGHT = 16, ASCII_WIDTH = 8 };
     fixed h = ctx->state.font_size / GLYPH_HEIGHT;
     fixed w = h;
     unsigned columns = 0;
     const char *next = text;
     while (*next)
-        columns += text_code(&next) < 128 ? ASCII_WIDTH : GLYPH_HEIGHT;
+        columns += glyph(text_code(&next))->width;
     if (!columns || !h)
         return;
     if (max_width && *max_width >= 0 && (int64_t)columns * w > *max_width)
@@ -995,15 +1045,25 @@ void haikyu_canvas_fill_text(haikyu_canvas_context *ctx, const char *text, fixed
     else if (ctx->state.baseline != TEXT_TOP)
         y -= h * (ctx->state.baseline == TEXT_BOTTOM ? GLYPH_HEIGHT : GLYPH_HEIGHT - 3);
 
+    struct transform transform = ctx->state.transform;
+    fixed pixel_width = haikyu_multiply(w, transform.a);
+    fixed pixel_height = haikyu_multiply(h, transform.d);
+    bool reduced = !transform.b && !transform.c && pixel_width > 0 && pixel_height > 0 &&
+                   pixel_width <= ONE && pixel_height <= ONE && (pixel_width < ONE || pixel_height < ONE);
     while (*text) {
-        unsigned code = text_code(&text);
-        unsigned width = code < 128 ? ASCII_WIDTH : GLYPH_HEIGHT;
-        const uint16_t *rows = glyph(code);
+        const struct canvas_glyph *character = glyph(text_code(&text));
+        unsigned width = character->width;
+        if (reduced) {
+            struct haikyu_vec origin = transform_point(transform, (struct haikyu_vec){x, y});
+            draw_reduced_glyph(ctx, character, origin, pixel_width, pixel_height);
+            x += width * w;
+            continue;
+        }
         for (unsigned row = 0; row < GLYPH_HEIGHT; ++row) {
             unsigned start = 0;
             while (start < width) {
                 unsigned end = start;
-                while (end < width && (rows[row] & (1u << (width - 1 - end))))
+                while (end < width && (character->rows[row] & (1u << (width - 1 - end))))
                     ++end;
                 if (end > start) {
                     haikyu_canvas_fill_rect(ctx, (struct haikyu_rect){x + start * w, y + row * h, (end - start) * w, h});
@@ -1021,8 +1081,8 @@ static const haikyu_image_bitmap *bitmap_from_source(struct haikyu_image_source 
 {
     switch (source.kind) {
     case HAIKYU_IMAGE_BITMAP: return source.value.bitmap;
-    case HAIKYU_IMAGE_ELEMENT: return haikyu_nnix_image_element(source.value.element);
-    case HAIKYU_IMAGE_OFFSCREEN_CANVAS: return haikyu_nnix_canvas_image(source.value.offscreen_canvas);
+    case HAIKYU_IMAGE_ELEMENT: return haikyu_port_image_element(source.value.element);
+    case HAIKYU_IMAGE_OFFSCREEN_CANVAS: return haikyu_port_canvas_image(source.value.offscreen_canvas);
     default: return NULL;
     }
 }
@@ -1061,7 +1121,7 @@ static void draw_bitmap(haikyu_canvas_context *ctx, const haikyu_image_bitmap *b
     for (int y = y0; y < y1; ++y) {
         enum { ROWS_PER_AUDIO_POLL = 32 };
         if (canvas->on_screen && (y - y0) % ROWS_PER_AUDIO_POLL == 0)
-            haikyu_nnix_audio_update(haikyu_performance_now());
+            haikyu_port_audio_update(haikyu_performance_now());
         fixed sx = source.left + haikyu_multiply(initial.x - target.left, x_ratio);
         fixed sy = source.top + haikyu_multiply(initial.y - target.top, y_ratio);
         uint8_t *pixel = pixel_address(canvas, x0, y);

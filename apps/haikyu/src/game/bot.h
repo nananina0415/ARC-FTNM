@@ -4,10 +4,10 @@
 #include "match.h"
 
 struct haikyu_bot {
-    unsigned rally, tick, toss_tick;
-    unsigned next_attack, next_jump, next_receive, next_dive, receive_until;
+    unsigned tick, toss_tick, jump_tick;
+    unsigned next_attack, next_jump, next_receive, next_dive, follow_receive_until;
     unsigned consecutive_receives;
-    bool serve_jumped, serve_hit;
+    bool serve_hit, attack_plan;
 };
 
 unsigned haikyu_bot_buttons(struct haikyu_bot *bot, const struct haikyu_match *match);

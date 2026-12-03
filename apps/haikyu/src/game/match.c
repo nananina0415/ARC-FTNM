@@ -125,7 +125,6 @@ static void attach_ball(struct haikyu_match *match)
 
 static void begin_rally(struct haikyu_match *match, enum haikyu_player server)
 {
-    ++match->rally_number;
     match->server = server;
     match->phase = HAIKYU_SERVE_READY;
     match->cheer_cooldown = 0;
@@ -151,7 +150,7 @@ static haikyu_number fraction(haikyu_number numerator, haikyu_number denominator
     return numerator >= denominator ? HAIKYU_NUMBER_ONE : haikyu_ratio(numerator, denominator);
 }
 
-bool haikyu_match_serve_window(const struct haikyu_match *match, enum haikyu_player side, enum haikyu_serve_type *type)
+static bool serve_window(const struct haikyu_match *match, enum haikyu_player side, enum haikyu_serve_type *type)
 {
     const struct haikyu_entity *player = &match->entities[side == HAIKYU_PLAYER_LEFT ? HAIKYU_LEFT_ENTITY : HAIKYU_RIGHT_ENTITY];
     const struct haikyu_vec ball = match->entities[HAIKYU_BALL_ENTITY].state.position;
@@ -172,7 +171,7 @@ bool haikyu_match_serve_window(const struct haikyu_match *match, enum haikyu_pla
 static bool hit_serve(struct haikyu_match *match, struct haikyu_entity *player)
 {
     enum haikyu_serve_type type;
-    if (!haikyu_match_serve_window(match, match->server, &type))
+    if (!serve_window(match, match->server, &type))
         return false;
     struct haikyu_entity_state *ball = &match->entities[HAIKYU_BALL_ENTITY].state;
     haikyu_number power = match->characters[match->server]->power;
@@ -283,7 +282,9 @@ static bool resolve_action(struct haikyu_game *game, struct haikyu_entity *playe
     bool locked = state->action_duration && state->action_tick < state->action_duration;
     if ((match->phase == HAIKYU_SERVE_READY || match->phase == HAIKYU_SERVE_TOSS) && match->server == side)
         return serve_action(match, player, buttons, transition);
-    if (state->action == HAIKYU_ACTION_RECEIVE_READY)
+    unsigned technique = HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_UP) |
+                         HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_LEFT) | HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_RIGHT);
+    if (state->action == HAIKYU_ACTION_RECEIVE_READY && !(buttons & technique))
         return receive_action(match, player, buttons & HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOWN), transition);
     if (state->action == HAIKYU_ACTION_DIVE)
         state->velocity.x = haikyu_multiply(state->velocity.x, HAIKYU_FIXED(92, 100));
@@ -292,15 +293,20 @@ static bool resolve_action(struct haikyu_game *game, struct haikyu_entity *playe
     if (locked)
         return false;
 
+    bool block = buttons & HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_UP);
+    if (block && state->action == HAIKYU_ACTION_JUMP) {
+        change_stamina(match, side, -HAIKYU_PX(3));
+        return action(transition, HAIKYU_ACTION_BLOCK, 0);
+    }
     if (on_ground && (buttons & (HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_LEFT) | HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_RIGHT)))) {
         change_stamina(match, side, -HAIKYU_PX(16));
         state->facing = buttons & HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_LEFT) ? -1 : 1;
         state->velocity.x = state->facing * HAIKYU_PX(DIVE_SPEED);
         return action(transition, HAIKYU_ACTION_DIVE, HAIKYU_PX(3));
     }
-    if ((buttons & HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_DOUBLE_UP)) && (on_ground || state->action == HAIKYU_ACTION_JUMP)) {
+    if (block && on_ground) {
         change_stamina(match, side, -HAIKYU_PX(3));
-        return action(transition, HAIKYU_ACTION_BLOCK, on_ground ? HAIKYU_FIXED(91, 10) : 0);
+        return action(transition, HAIKYU_ACTION_BLOCK, HAIKYU_FIXED(91, 10));
     }
     if (buttons & HAIKYU_BUTTON_BIT(HAIKYU_BUTTON_ACTION)) {
         change_stamina(match, side, -HAIKYU_PX(10));
@@ -334,6 +340,8 @@ static bool resolve_action(struct haikyu_game *game, struct haikyu_entity *playe
         state->velocity.x = 0;
         return action(transition, HAIKYU_ACTION_IDLE, 0);
     }
+    if (state->action == HAIKYU_ACTION_RECEIVE_READY)
+        return action(transition, HAIKYU_ACTION_IDLE, 0);
     if (state->action == HAIKYU_ACTION_IDLE) {
         state->velocity.x = 0;
         change_stamina(match, side, HAIKYU_FIXED(1, 10));

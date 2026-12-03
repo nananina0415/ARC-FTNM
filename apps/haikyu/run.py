@@ -1,4 +1,4 @@
-"""하이큐 배구를 빌드하고 NNIX 실행 도구에 앱 경로를 전달한다."""
+"""하이큐 배구를 빌드하고 Windows에서 실행하거나 NNIX 실행 도구에 전달한다."""
 
 import argparse
 import subprocess
@@ -11,9 +11,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_build_arguments(parser)
     parser.add_argument("--runner", help="NNIX .app 경로를 인자로 받는 실행 도구")
+    parser.add_argument("--build-only", action="store_true", help="실행 파일만 빌드")
     args = parser.parse_args()
 
-    executable = build(args.toolchain, args.build_dir)
+    target = args.target or ("windows" if sys.platform == "win32" and not (args.runner or args.toolchain) else "mmix")
+    if args.runner and target != "mmix":
+        parser.error("--runner는 MMIX 빌드에 사용하세요.")
+    executable = build(args.toolchain, args.build_dir, target=target)
+    if args.build_only:
+        print(executable)
+        print(executable.with_name(PACK_NAME))
+        return 0
+    if target == "windows":
+        return subprocess.run([executable], cwd=executable.parent).returncode
     if args.runner:
         return subprocess.run([args.runner, executable]).returncode
 

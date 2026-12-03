@@ -166,7 +166,16 @@ bool haikyu_sprite_frame_at(const haikyu_image_bitmap *image, unsigned width, un
 bool haikyu_effector_init(struct haikyu_effector *effector)
 {
     haikyu_audio_context *context = haikyu_audio_context_create();
-    *effector = (struct haikyu_effector){.context = context, .music_enabled = true, .sound_enabled = true};
+    haikyu_audio_node *gain = context ? haikyu_audio_context_create_gain(context) : NULL;
+    if (gain) {
+        haikyu_audio_node_connect(gain, haikyu_audio_context_get_destination(context));
+    } else if (context) {
+        haikyu_audio_context_destroy(context);
+        context = NULL;
+    }
+    *effector = (struct haikyu_effector){
+        .context = context, .sound_gain = gain, .music_volume = HAIKYU_NUMBER_ONE, .sound_volume = HAIKYU_NUMBER_ONE,
+    };
     return context != NULL;
 }
 
@@ -181,12 +190,12 @@ static void stop_music(struct haikyu_effector *effector)
 
 static void start_music(struct haikyu_effector *effector)
 {
-    if (!effector->resumed || !effector->music_enabled || !effector->music_url)
+    if (!effector->resumed || !effector->music_volume || !effector->music_url)
         return;
     effector->music = haikyu_audio_create(effector->music_url);
     if (effector->music) {
         haikyu_audio_set_loop(effector->music, true);
-        haikyu_audio_set_volume(effector->music, HAIKYU_NUMBER_ONE * 2 / 5);
+        haikyu_audio_set_volume(effector->music, effector->music_volume);
         haikyu_audio_play(effector->music, NULL, NULL);
     }
 }
@@ -203,52 +212,59 @@ void haikyu_effector_resume(struct haikyu_effector *effector)
 void haikyu_effector_destroy(struct haikyu_effector *effector)
 {
     stop_music(effector);
+    if (effector->sound_gain)
+        haikyu_audio_node_destroy(effector->sound_gain);
     if (effector->context)
         haikyu_audio_context_destroy(effector->context);
     *effector = (struct haikyu_effector){0};
 }
 
-void haikyu_effector_set_sound_enabled(struct haikyu_effector *effector, bool enabled)
+static haikyu_number clamp_volume(haikyu_number volume)
 {
-    effector->sound_enabled = enabled;
+    return volume < 0 ? 0 : volume > HAIKYU_NUMBER_ONE ? HAIKYU_NUMBER_ONE : volume;
 }
 
-void haikyu_effector_set_music_enabled(struct haikyu_effector *effector, bool enabled)
+void haikyu_effector_set_sound_volume(struct haikyu_effector *effector, haikyu_number volume)
 {
-    if (effector->music_enabled == enabled)
+    effector->sound_volume = clamp_volume(volume);
+    if (effector->sound_gain)
+        haikyu_audio_gain_set_value(effector->sound_gain, effector->sound_volume);
+}
+
+void haikyu_effector_set_music_volume(struct haikyu_effector *effector, haikyu_number volume)
+{
+    volume = clamp_volume(volume);
+    if (effector->music_volume == volume)
         return;
-    effector->music_enabled = enabled;
-    if (enabled)
-        start_music(effector);
-    else
+    effector->music_volume = volume;
+    if (!volume)
         stop_music(effector);
+    else if (effector->music)
+        haikyu_audio_set_volume(effector->music, volume);
+    else
+        start_music(effector);
 }
 
 void haikyu_effector_play_sound(const struct haikyu_effector *effector, haikyu_audio_buffer *buffer, haikyu_number gain)
 {
-    if (!effector->resumed || !effector->sound_enabled || !buffer)
+    if (!effector->resumed || !effector->sound_volume || !buffer)
         return;
     haikyu_audio_node *source = haikyu_audio_context_create_buffer_source(effector->context);
     if (!source)
         return;
-    haikyu_audio_node *destination = haikyu_audio_context_get_destination(effector->context);
-    haikyu_audio_node *gain_node = NULL;
-    if (gain != HAIKYU_NUMBER_ONE) {
-        gain_node = haikyu_audio_context_create_gain(effector->context);
-        if (!gain_node) {
-            haikyu_audio_node_destroy(source);
-            return;
-        }
-        haikyu_audio_gain_set_value(gain_node, gain);
-        haikyu_audio_node_connect(gain_node, destination);
-        destination = gain_node;
+    haikyu_audio_node *destination = effector->sound_gain;
+    haikyu_audio_node *cue_gain = gain == HAIKYU_NUMBER_ONE ? NULL : haikyu_audio_context_create_gain(effector->context);
+    if (cue_gain) {
+        haikyu_audio_gain_set_value(cue_gain, gain);
+        haikyu_audio_node_connect(cue_gain, destination);
+        destination = cue_gain;
     }
     haikyu_audio_buffer_source_set_buffer(source, buffer);
     haikyu_audio_node_connect(source, destination);
     haikyu_audio_buffer_source_start(source);
     haikyu_audio_node_destroy(source);
-    if (gain_node)
-        haikyu_audio_node_destroy(gain_node);
+    if (cue_gain)
+        haikyu_audio_node_destroy(cue_gain);
 }
 
 void haikyu_effector_play_music(struct haikyu_effector *effector, const char *url)

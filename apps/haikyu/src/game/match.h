@@ -47,7 +47,7 @@ struct haikyu_match {
     struct haikyu_player_state players[HAIKYU_PLAYER_COUNT];
     enum haikyu_match_phase phase;
     enum haikyu_player server, last_scorer;
-    unsigned score[HAIKYU_PLAYER_COUNT], sets[HAIKYU_PLAYER_COUNT], rally_number, cheer_cooldown;
+    unsigned score[HAIKYU_PLAYER_COUNT], sets[HAIKYU_PLAYER_COUNT], cheer_cooldown;
     haikyu_number toss_height;
     void *sound_data;
 };
@@ -56,7 +56,6 @@ void haikyu_match_init(struct haikyu_match *match, enum haikyu_character_id left
                        enum haikyu_character_id right, enum haikyu_player first_server,
                        void (*sound)(struct haikyu_game *, const char *), void *sound_data);
 struct haikyu_entity *haikyu_match_player(struct haikyu_match *match, enum haikyu_player side);
-bool haikyu_match_serve_window(const struct haikyu_match *match, enum haikyu_player side, enum haikyu_serve_type *type);
 void haikyu_match_tick(struct haikyu_match *match, const struct haikyu_inputs *inputs);
 
 #endif

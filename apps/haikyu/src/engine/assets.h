@@ -12,16 +12,18 @@ bool haikyu_sprite_frame_at(const haikyu_image_bitmap *image, unsigned width, un
 
 struct haikyu_effector {
     haikyu_audio_context *context;
+    haikyu_audio_node *sound_gain;
     haikyu_audio *music;
     const char *music_url;
-    bool resumed, music_enabled, sound_enabled;
+    haikyu_number music_volume, sound_volume;
+    bool resumed;
 };
 
 bool haikyu_effector_init(struct haikyu_effector *effector);
 void haikyu_effector_resume(struct haikyu_effector *effector);
 void haikyu_effector_destroy(struct haikyu_effector *effector);
-void haikyu_effector_set_sound_enabled(struct haikyu_effector *effector, bool enabled);
-void haikyu_effector_set_music_enabled(struct haikyu_effector *effector, bool enabled);
+void haikyu_effector_set_sound_volume(struct haikyu_effector *effector, haikyu_number volume);
+void haikyu_effector_set_music_volume(struct haikyu_effector *effector, haikyu_number volume);
 void haikyu_effector_play_sound(const struct haikyu_effector *effector, haikyu_audio_buffer *buffer, haikyu_number gain);
 /* URL은 곡을 교체하거나 정지할 때까지 유효해야 한다. */
 void haikyu_effector_play_music(struct haikyu_effector *effector, const char *url);
