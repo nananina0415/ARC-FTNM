@@ -812,11 +812,12 @@ static void draw_selection(const struct app *app, haikyu_canvas_context *ctx)
 }
 
 static void format_technique_binding(char *text, const struct haikyu_controls *controls,
-                                     enum haikyu_technique technique, unsigned binding)
+                                     enum haikyu_technique technique, unsigned binding, bool show_double_tap_label)
 {
     if (binding == TECHNIQUE_BINDING_DOUBLE_TAP) {
         enum haikyu_control direction = haikyu_tap_directions[technique];
-        sprintf(text, "%s 두 번", haikyu_panel_label(controls->keys[direction]));
+        const char *key = haikyu_panel_label(controls->keys[direction]);
+        sprintf(text, "%s%s%s", key, key, show_double_tap_label ? "(더블탭)" : "");
     } else {
         sprintf(text, "%s+%s", haikyu_panel_label(controls->keys[CONTROL_SPECIAL]),
                 haikyu_panel_label(controls->keys[binding]));
@@ -843,8 +844,9 @@ static void draw_match_controls(const struct app *app, haikyu_canvas_context *ct
 
         char bindings[TECHNIQUE_COUNT][24];
         for (enum haikyu_technique technique = TECHNIQUE_DIVE_LEFT; technique < TECHNIQUE_COUNT; ++technique)
-            format_technique_binding(bindings[technique], controls, technique, technique_binding(controls, technique));
-        sprintf(hint, "%s 왼쪽 다이빙   %s 오른쪽 다이빙   %s 블로킹",
+            format_technique_binding(bindings[technique], controls, technique,
+                                     technique_binding(controls, technique), false);
+        sprintf(hint, "%s / %s 다이빙 · %s 블로킹",
                 bindings[TECHNIQUE_DIVE_LEFT], bindings[TECHNIQUE_DIVE_RIGHT], bindings[TECHNIQUE_BLOCK]);
         label(ctx, hint, tint, "14px sans-serif", "left", 385, y);
     }
@@ -1008,7 +1010,7 @@ static void draw_settings(const struct app *app, haikyu_canvas_context *ctx)
                     unsigned technique = i - SETTINGS_FIRST_TECHNIQUE;
                     unsigned binding = focused && app->binding ? app->binding_pad : technique_binding(controls, technique);
                     char technique_text[24];
-                    format_technique_binding(technique_text, controls, technique, binding);
+                    format_technique_binding(technique_text, controls, technique, binding, true);
                     if (focused && app->binding)
                         sprintf(binding_text, "← %s →", technique_text);
                     else
