@@ -28,4 +28,13 @@
 - [x] 4. mmix-vm: `src/machine/render.rs`, PA100T-EDU 장치 맵
 - [x] 5. PureDOOM: 그리기 함수 바꿔 끼우기 API와 fence 위치
 - [x] 6. apps/doom: 장치가 있으면 colormap을 올리고 API 등록
-- [ ] 7. 원격 합성·배치배선, 비트스트림 업로드, 측정용 doom.engine을 SD에 복사
+- [x] 7. 원격 합성·배치배선(WNS +0.056 ns, LUT 26,997, BRAM 120타일), 비트스트림 업로드, 측정용 doom.engine을 SD에 복사
+
+## 보드 측정 (셰어웨어 내장 데모, 데모 전환 두 줄 뒤 셋째·넷째 70프레임 구간)
+
+| 구간 | 가속기 전 render | 가속기 render | 가속기 전 text | 가속기 text |
+|---|---|---|---|---|
+| 셋째 | 36.8 ms | 19.3 ms | 3.5 ms | 10.0 ms |
+| 넷째 | 40.7 ms | 19.1 ms | 3.6 ms | 10.0 ms |
+
+- text(doom_draw_text_boxes와 조준점, 출력 버퍼 대기는 target에 따로 잰다)가 데모 구간에서 3.5 ms에서 10.0 ms로 늘었다. 가속기 전에도 타이틀 화면에서는 9.9 ms였다. 늘어난 원인은 아직 확인하지 않았다.
