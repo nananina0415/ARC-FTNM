@@ -6,7 +6,7 @@ CPU 설계는 `pseudo/cpu/`, 진행 기록은 `할것`, 지원 범위는 `구현
 ## System
 
 `System`(`pseudo/system/system.pseudo`)은 CPU와 주변장치를 묶는 최상위 모듈이다.
-지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, 프레임 변환기, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
+지금은 CPU, DMA 모듈, AXI·MMIO 타임아웃과 주소 디코더, 부트 ROM, 시스템 제어, SD, HDMI, 프레임 변환기, 렌더 가속기, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
 `PixelClock`(ui_clk에서 MMCM 하나)이 HDMI 화소 클럭(25.2 MHz, 126 MHz)과 OPL3 클럭(12.727 MHz)을 함께 만든다.
 바깥 포트는 `pin`으로 선언해 `pins.xdc`·MIG 제약이 찾는 이름(`sys_clk_p`, `sys_rstn`, `ddr3_*`, `sd_*`, `hdmi_*`)으로 나온다.
 
@@ -27,6 +27,7 @@ CPU는 주소 [2^48, 2^49)의 접근을 `mmio` 포트(`pseudo/mmio/mmio.pseudo`)
 | 0xFFFF | OPL3 | `audio::OplDevice` |
 | 0xFFFE | 오디오 믹서 | `audio::Mixer` |
 | 0xFFFD | 시스템 제어 (0x00 boot, 0x08 FAULT, 0x10 OFF, 0x18 BEEP) | `boot::SysControl` |
+| 0xFFFC | 렌더 가속기 (status, colormap, 기둥·바닥·천장·어둡게 하기 명령) | `render::RenderAccel` |
 | 0xFF80~0xFFBF | 프레임 변환기 (원본 창 0xFF80~0xFF8F, 레지스터 0xFF90, 글자 마스크 창 0xFFA0~0xFFAF) | `frame::FrameConvert` |
 
 CPU의 MMIO 경로는 모든 크기의 load와 store를 받고, 명령어 페치도 MMIO를 읽는다(캐시 없음). store는 바꿀 바이트를 `write_mask`로 함께 보낸다. 부분 store(octa가 아닌 store)는 프레임 변환기만 받고, 다른 장치로 가는 부분 store는 `MmioDecoder`가 장치에 보내지 않고 오류로 응답한다.
@@ -125,9 +126,9 @@ BIOS와 커널은 시스템 제어 FAULT(0x08)에 코드를 쓴 뒤 멈춘다. �
   No Buffer라서 200 MHz(R4/T4) 입력 버퍼는 System이 두고, 버퍼를 거친 클럭(`sys_clk`)을 MIG와 다른 클럭 생성기가 함께 쓴다.
   DDR3 400 MHz, AXI 주소 30비트·데이터 256비트·ID 4비트.
   CPU의 AXI(`pseudo/axi/axi.pseudo`)는 이 IP에 맞춘다.
-- `ReadArbiter`: CPU, HDMI, 효과음의 읽기를 중재한다. 우선순위는 HDMI > 효과음 > CPU이고,
+- `ReadArbiter`: CPU, HDMI, 효과음, 렌더 가속기의 읽기를 중재한다. 우선순위는 HDMI > 효과음 > 렌더 가속기 > CPU이고,
   ARVALID부터 RLAST까지 한 쪽을 유지해 한 번에 버스트 하나만 진행한다.
-- `ReadStream` 2개(HDMI, 효과음): 장치가 `start`로 주소와 beat 수를 주면 32바이트 beat를
+- `ReadStream` 3개(HDMI, 효과음, 렌더 가속기): 장치가 `start`로 주소와 beat 수를 주면 32바이트 beat를
   버스트(512바이트 경계 안, 최대 16 beat)로 읽어 `valid`·`data`로 낸다.
   장치가 `space`(16 beat를 받을 자리)를 낼 때만 버스트를 요청한다. `start`는 `busy`=0일 때만 받는다.
 - `WriteArbiter`: CPU와 프레임 변환기의 쓰기를 중재한다. 둘이 함께 기다리면 번갈아 고르고,
@@ -155,7 +156,19 @@ DDR에서 직접 읽어야 하는 이유:
 - 변환은 화소 두 개를 한 클록에 만든다. 가로는 2배, 세로는 레터박스 안 높이(`bottom - top`)에 맞춰 원본 줄을 반복한다. 레터박스 밖은 검정이다.
 - 출력 버퍼 3개를 차례로 쓴다. 다음 출력 버퍼는 마지막으로 요청한 버퍼의 다음 번호라, ready(복사·변환이 끝나고 요청한 프레임이 화면에 나옴)일 때 화면에 쓰이지 않는다.
 - 글자 마스크 창(640×480비트, 줄 간격 128바이트): 비트가 1인 화소는 변환기가 쓰지 않는다(WSTRB=0). CPU가 그 화소(글자)를 다음 출력 버퍼에 먼저 그린다. 변환기는 읽은 줄을 0으로 지우고, 변환 동안 마스크 창 접근은 ack를 미룬다.
+- 렌더 가속기도 원본 창에 쓰고 읽는다(아래 "렌더 가속기"). CPU 접근과 복사가 우선이다.
 - 블록 RAM: 원본 창과 변환용 원본 각 2048×256비트, 글자 마스크 512×640비트, 팔레트 3벌(CPU 쪽, 변환용 2벌) 256×24비트, 출력 FIFO 64×288비트.
+
+## 렌더 가속기
+
+`RenderAccel`(`pseudo/render/`)은 둠의 픽셀 반복을 종류별 코어가 한 클록에 화소 하나씩 그린다. 레지스터 배치는 `pseudo/render/render.pseudo` 머리말과 `drivers/fpga/render.c`, 앱 쪽 사용법은 `nnix-os/kernel/device/render.h`에 있다. 코어 수의 근거는 `RENDER_PLAN.md`에 있다.
+
+- 기둥(`ColumnCore`, R_DrawColumn): 명령마다 텍스처 기둥 5 beat를 DDR에서 읽는다. 기둥 버퍼가 두 칸이라 그리는 동안 다음 명령을 읽는다. frac은 23비트 덧셈 하나로 진행하고 색인은 frac[16..23]이다.
+- 바닥·천장(`SpanCore`, R_DrawSpan): flat 버퍼 두 벌에 주소 tag를 붙여, flat이 바뀔 때만 129 beat를 읽는다. 그리는 동안 다음 명령의 flat을 다른 벌로 읽는다. xfrac·yfrac은 22비트 덧셈 둘, 색인은 `{yfrac[16..22], xfrac[16..22]}`이다.
+- 어둡게 하기(`DarkenCore`, V_DarkenScreen): 원본 창 32바이트 칸을 읽어 colormap을 거쳐 같은 자리에 쓴다.
+- 코어마다 명령 FIFO 16칸과 colormap(34×256바이트) 한 벌을 둔다. 넣기 레지스터는 FIFO에 자리가 날 때까지 ack를 미룬다.
+- 원본 창 쓰기는 CPU가 쓰지 않는 클록에 세 코어가 돌아가며 받는다. 쓰는 화소가 겹치는 명령 사이의 순서는 소프트웨어가 status로 기다려 맞춘다.
+- CPU 캐시가 write-through라 가속기가 DDR에서 읽는 텍스처는 늘 최신이다.
 
 ## 오디오
 

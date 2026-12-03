@@ -1,4 +1,4 @@
-// CPU·HDMI·효과음의 AXI 읽기 중재. 우선순위는 HDMI > 효과음 > CPU(화면이 끊기지 않게).
+// CPU·HDMI·효과음·렌더 가속기의 AXI 읽기 중재. 우선순위는 HDMI > 효과음 > 렌더 가속기 > CPU(화면이 끊기지 않게).
 // ARVALID를 버스에 낸 클록부터 RLAST 응답까지 같은 쪽을 유지한다. 한 번에 버스트 하나만 진행하므로
 // 응답을 ID로 나누지 않고 지금 쪽으로 보낸다. ID는 각 마스터가 낸 값을 그대로 전달한다.
 seq ReadArbiter {
@@ -7,22 +7,23 @@ seq ReadArbiter {
     pub cpu: *AxiRead
     pub hdmi: *AxiRead
     pub sfx: *AxiRead
+    pub render: *AxiRead
     pub bus: AxiRead
     mut locked: cpu::reg::ValueReg<1>
-    mut owner: cpu::reg::ValueReg<2>  // 0: CPU, 1: HDMI, 2: 효과음
+    mut owner: cpu::reg::ValueReg<2>  // 0: CPU, 1: HDMI, 2: 효과음, 3: 렌더 가속기
     choice: Mux<2,2>
-    side: Decoder<2,3>
-    arid_mux: Mux<3,AXI_ID_WIDTH>
-    araddr_mux: Mux<3,30>
-    arlen_mux: Mux<3,8>
-    arsize_mux: Mux<3,3>
-    arburst_mux: Mux<3,2>
-    arlock_mux: Mux<3,1>
-    arcache_mux: Mux<3,4>
-    arprot_mux: Mux<3,3>
-    arqos_mux: Mux<3,4>
-    arvalid_mux: Mux<3,1>
-    rready_mux: Mux<3,1>
+    side: Decoder<2,4>
+    arid_mux: Mux<4,AXI_ID_WIDTH>
+    araddr_mux: Mux<4,30>
+    arlen_mux: Mux<4,8>
+    arsize_mux: Mux<4,3>
+    arburst_mux: Mux<4,2>
+    arlock_mux: Mux<4,1>
+    arcache_mux: Mux<4,4>
+    arprot_mux: Mux<4,3>
+    arqos_mux: Mux<4,4>
+    arvalid_mux: Mux<4,1>
+    rready_mux: Mux<4,1>
 }
 wire ReadArbiter {
     clock => { locked.clock, owner.clock }
@@ -30,8 +31,9 @@ wire ReadArbiter {
     alias select = choice.selected
     alias last_fire = and(bus.rvalid, bus.rready, bus.rlast)
     alias pick_sfx = and(not(hdmi.arvalid), sfx.arvalid)
+    alias pick_render = and(not(hdmi.arvalid), not(sfx.arvalid), render.arvalid)
     choice.select <- locked.out
-    choice.option[0] <- [ hdmi.arvalid, pick_sfx ]
+    choice.option[0] <- [ or(hdmi.arvalid, pick_render), or(pick_sfx, pick_render) ]
     choice.option[1] <- owner.out
     owner.w_en <- not(locked.out)
     select -> owner.in
@@ -41,6 +43,7 @@ wire ReadArbiter {
     alias to_cpu = side.out[0]
     alias to_hdmi = side.out[1]
     alias to_sfx = side.out[2]
+    alias to_render = side.out[3]
 
     { arid_mux.select, araddr_mux.select, arlen_mux.select, arsize_mux.select, arburst_mux.select,
       arlock_mux.select, arcache_mux.select, arprot_mux.select, arqos_mux.select,
@@ -48,56 +51,69 @@ wire ReadArbiter {
     arid_mux.option[0] <- cpu.arid
     arid_mux.option[1] <- hdmi.arid
     arid_mux.option[2] <- sfx.arid
+    arid_mux.option[3] <- render.arid
     arid_mux.selected -> bus.arid
     araddr_mux.option[0] <- cpu.araddr
     araddr_mux.option[1] <- hdmi.araddr
     araddr_mux.option[2] <- sfx.araddr
+    araddr_mux.option[3] <- render.araddr
     araddr_mux.selected -> bus.araddr
     arlen_mux.option[0] <- cpu.arlen
     arlen_mux.option[1] <- hdmi.arlen
     arlen_mux.option[2] <- sfx.arlen
+    arlen_mux.option[3] <- render.arlen
     arlen_mux.selected -> bus.arlen
     arsize_mux.option[0] <- cpu.arsize
     arsize_mux.option[1] <- hdmi.arsize
     arsize_mux.option[2] <- sfx.arsize
+    arsize_mux.option[3] <- render.arsize
     arsize_mux.selected -> bus.arsize
     arburst_mux.option[0] <- cpu.arburst
     arburst_mux.option[1] <- hdmi.arburst
     arburst_mux.option[2] <- sfx.arburst
+    arburst_mux.option[3] <- render.arburst
     arburst_mux.selected -> bus.arburst
     arlock_mux.option[0] <- cpu.arlock
     arlock_mux.option[1] <- hdmi.arlock
     arlock_mux.option[2] <- sfx.arlock
+    arlock_mux.option[3] <- render.arlock
     arlock_mux.selected -> bus.arlock
     arcache_mux.option[0] <- cpu.arcache
     arcache_mux.option[1] <- hdmi.arcache
     arcache_mux.option[2] <- sfx.arcache
+    arcache_mux.option[3] <- render.arcache
     arcache_mux.selected -> bus.arcache
     arprot_mux.option[0] <- cpu.arprot
     arprot_mux.option[1] <- hdmi.arprot
     arprot_mux.option[2] <- sfx.arprot
+    arprot_mux.option[3] <- render.arprot
     arprot_mux.selected -> bus.arprot
     arqos_mux.option[0] <- cpu.arqos
     arqos_mux.option[1] <- hdmi.arqos
     arqos_mux.option[2] <- sfx.arqos
+    arqos_mux.option[3] <- render.arqos
     arqos_mux.selected -> bus.arqos
     arvalid_mux.option[0] <- cpu.arvalid
     arvalid_mux.option[1] <- hdmi.arvalid
     arvalid_mux.option[2] <- sfx.arvalid
+    arvalid_mux.option[3] <- render.arvalid
     arvalid_mux.selected -> bus.arvalid
     rready_mux.option[0] <- cpu.rready
     rready_mux.option[1] <- hdmi.rready
     rready_mux.option[2] <- sfx.rready
+    rready_mux.option[3] <- render.rready
     rready_mux.selected -> bus.rready
 
     cpu.arready <- and(bus.arready, to_cpu)
     hdmi.arready <- and(bus.arready, to_hdmi)
     sfx.arready <- and(bus.arready, to_sfx)
+    render.arready <- and(bus.arready, to_render)
     cpu.rvalid <- and(bus.rvalid, to_cpu)
     hdmi.rvalid <- and(bus.rvalid, to_hdmi)
     sfx.rvalid <- and(bus.rvalid, to_sfx)
-    bus.rid => { cpu.rid, hdmi.rid, sfx.rid }
-    bus.rdata => { cpu.rdata, hdmi.rdata, sfx.rdata }
-    bus.rresp => { cpu.rresp, hdmi.rresp, sfx.rresp }
-    bus.rlast => { cpu.rlast, hdmi.rlast, sfx.rlast }
+    render.rvalid <- and(bus.rvalid, to_render)
+    bus.rid => { cpu.rid, hdmi.rid, sfx.rid, render.rid }
+    bus.rdata => { cpu.rdata, hdmi.rdata, sfx.rdata, render.rdata }
+    bus.rresp => { cpu.rresp, hdmi.rresp, sfx.rresp, render.rresp }
+    bus.rlast => { cpu.rlast, hdmi.rlast, sfx.rlast, render.rlast }
 }

@@ -1,4 +1,4 @@
-// DDR3 접근을 한 곳에 모은다: MIG, 읽기·쓰기 중재, HDMI·효과음 읽기 마스터, 프레임 변환기 쓰기 마스터, RAM 핀 배선.
+// DDR3 접근을 한 곳에 모은다: MIG, 읽기·쓰기 중재, HDMI·효과음·렌더 가속기 읽기 마스터, 프레임 변환기 쓰기 마스터, RAM 핀 배선.
 // 장치 쪽 FIFO와 클록 도메인 변환은 각 장치가 맡는다. 모든 신호는 MIG ui_clk 도메인이다.
 
 // DDR3 핀(MT41K256M16 2개, 데이터 32비트). 방향은 핀을 구동하는 쪽 입장.
@@ -43,6 +43,7 @@ seq Dma {
     pub cpu: *AxiMaster        // CPU의 AXI master
     pub hdmi: ReadStreamIO
     pub sfx: ReadStreamIO
+    pub render: ReadStreamIO  // 렌더 가속기의 텍스처·flat 읽기
     pub frame: WriteStreamIO   // 프레임 변환기의 RGB 프레임 쓰기
     pub ddr3: Ddr3Pins
 
@@ -50,6 +51,7 @@ seq Dma {
     mut arbiter: ReadArbiter
     mut hdmi_reader: ReadStream
     mut sfx_reader: ReadStream
+    mut render_reader: ReadStream
     mut write_arbiter: WriteArbiter
     mut frame_writer: WriteStream
     aresetn: D_FlipFlop        // MIG AXI reset, ui_clk_sync_rst 또는 bus_reset을 한 클록 늦춰 반전
@@ -63,9 +65,9 @@ wire Dma {
     ui_reset -> reset
     mig.calibrated -> calibrated
     mig.mmcm_locked -> OPENED
-    ui_clk => { arbiter.clock, hdmi_reader.clock, sfx_reader.clock, write_arbiter.clock, frame_writer.clock, aresetn.clock }
+    ui_clk => { arbiter.clock, hdmi_reader.clock, sfx_reader.clock, render_reader.clock, write_arbiter.clock, frame_writer.clock, aresetn.clock }
     alias axi_reset = or(ui_reset, bus_reset)
-    axi_reset => { arbiter.reset, hdmi_reader.reset, sfx_reader.reset, write_arbiter.reset, frame_writer.reset }
+    axi_reset => { arbiter.reset, hdmi_reader.reset, sfx_reader.reset, render_reader.reset, write_arbiter.reset, frame_writer.reset }
     aresetn.in <- not(axi_reset)
     aresetn.out -> mig.aresetn
 
@@ -84,8 +86,15 @@ wire Dma {
     sfx_reader.io.busy -> sfx.busy
     sfx_reader.io.valid -> sfx.valid
     sfx_reader.io.data -> sfx.data
+    render.start -> render_reader.io.start
+    render.address -> render_reader.io.address
+    render.beats -> render_reader.io.beats
+    render.space -> render_reader.io.space
+    render_reader.io.busy -> render.busy
+    render_reader.io.valid -> render.valid
+    render_reader.io.data -> render.data
 
-    // 읽기: CPU·HDMI·효과음 → 중재 → MIG
+    // 읽기: CPU·HDMI·효과음·렌더 가속기 → 중재 → MIG
     cpu.read.arid -> arbiter.cpu.arid
     cpu.read.araddr -> arbiter.cpu.araddr
     cpu.read.arlen -> arbiter.cpu.arlen
@@ -139,6 +148,24 @@ wire Dma {
     arbiter.sfx.rlast -> sfx_reader.axi.rlast
     arbiter.sfx.rvalid -> sfx_reader.axi.rvalid
     sfx_reader.axi.rready -> arbiter.sfx.rready
+
+    render_reader.axi.arid -> arbiter.render.arid
+    render_reader.axi.araddr -> arbiter.render.araddr
+    render_reader.axi.arlen -> arbiter.render.arlen
+    render_reader.axi.arsize -> arbiter.render.arsize
+    render_reader.axi.arburst -> arbiter.render.arburst
+    render_reader.axi.arlock -> arbiter.render.arlock
+    render_reader.axi.arcache -> arbiter.render.arcache
+    render_reader.axi.arprot -> arbiter.render.arprot
+    render_reader.axi.arqos -> arbiter.render.arqos
+    render_reader.axi.arvalid -> arbiter.render.arvalid
+    arbiter.render.arready -> render_reader.axi.arready
+    arbiter.render.rid -> render_reader.axi.rid
+    arbiter.render.rdata -> render_reader.axi.rdata
+    arbiter.render.rresp -> render_reader.axi.rresp
+    arbiter.render.rlast -> render_reader.axi.rlast
+    arbiter.render.rvalid -> render_reader.axi.rvalid
+    render_reader.axi.rready -> arbiter.render.rready
 
     arbiter.bus.arid -> mig.axi.read.arid
     arbiter.bus.araddr -> mig.axi.read.araddr

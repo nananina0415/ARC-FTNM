@@ -18,12 +18,27 @@
 // 다음 출력 버퍼는 마지막으로 요청한 버퍼의 다음 번호다. 화면에 나가는 버퍼는 마지막 요청 버퍼이거나 그 앞 버퍼이므로
 // ready(요청한 프레임이 반영됐고 복사·변환이 끝남)일 때 다음 출력 버퍼는 화면에 쓰이지 않는다.
 //
+// 렌더 가속기(render::RenderAccel)는 render 포트로 원본 창에 바이트를 쓰고 32바이트 칸을 읽는다. CPU 접근과 복사가 우선이고,
+// 가속기는 CPU가 원본 창을 쓰지(읽지) 않고 복사 중이 아닌 클록에만 쓴다(읽는다).
+//
 // 변환: 화소 쌍 (2k, 2k+1)을 한 클록에 하나씩(k = 0..319, 줄 480개) 3단 파이프라인으로 만든다.
 //   A: 위치에서 그림 안 여부와 원본 바이트 위치를 정하고 원본 블록 RAM을 읽는다
 //   B: 원본 바이트로 팔레트 두 벌을 읽는다(가로 2배. left가 홀수이면 짝수 화소는 앞 원본 바이트)
 //   C: 색 두 개(6바이트)를 16칸 묶음에 넣는다. 16칸(32화소 = 96바이트 = 3 beat)이 차면 마스크와 함께 FIFO로 넘긴다
 // 세로는 줄마다 원본 줄 번호를 (y - top) × 200 / (bottom - top)의 내림으로 누적 계산한다.
 // FIFO가 거의 차면 파이프라인을 멈춘다. DMA 쓰기 스트림이 FIFO에서 beat를 가져간다.
+// 렌더 가속기의 원본 창 접근. 방향은 프레임 변환기 입장이다.
+bundle ScreenPort {
+    write: In<bit,1>          // write_free인 클록에만 1
+    write_address: In<bit,16> // 원본 창 바이트 번호
+    write_data: In<bit,8>
+    write_free: Out<bit,1>
+    read: In<bit,1>           // read_free인 클록에 칸을 읽고, 다음 클록에 read_data가 그 칸이다
+    read_address: In<bit,11>  // 32바이트 칸 번호
+    read_free: Out<bit,1>
+    read_data: Out<bit,256>   // 바이트 i가 [8i..8i+8]
+}
+
 seq FrameConvert {
     pub clock: In<bit,1>
     pub reset: In<bit,1>
@@ -32,6 +47,7 @@ seq FrameConvert {
     pub present: Out<bit,1>           // 변환을 마친 클록. HDMI가 present_address의 프레임으로 바꾼다
     pub present_address: Out<bit,30>
     pub applied: In<bit,1>            // HDMI frame_applied: 요청한 프레임이 화면에 나오기 시작했다
+    pub render: ScreenPort            // 렌더 가속기의 원본 창 쓰기·읽기
 
     // 블록 RAM
     mut source: SyncRam<2048,256,32>  // CPU 쪽 원본 창
@@ -67,6 +83,10 @@ seq FrameConvert {
     mask_octa: Decoder<4,16>
     mask_read: Mux<16,WORD_SIZE>
     source_raddr: Mux<2,11>
+    access_raddr: Mux<2,11>   // CPU 읽기 / 가속기 읽기
+    source_waddr: Mux<2,11>   // CPU 쓰기 / 가속기 쓰기
+    source_wdata: Mux<2,256>
+    render_lane: Decoder<5,32>
     mask_raddr: Mux<2,9>
     mask_waddr: Mux<2,9>
     mask_wdata: Mux<2,640>
@@ -254,49 +274,63 @@ wire FrameConvert {
     palette.w_data <- io.write_data[0..24]
 
     // ── 원본 창 (CPU 쪽): 칸 = 32바이트, 주소 [5..16]이 칸 번호, [3..5]가 칸 안 octa ──
-    source.w_addr <- io.address[5..16]
+    // 가속기는 CPU가 원본 창을 쓰지 않고 복사 중이 아닌 클록에만 쓴다
+    render.write_free <- and(source_free, not(source_write))
+    alias render_write = and(render.write, source_free, not(source_write))
+    source_waddr.select <- render_write
+    source_waddr.option[0] <- io.address[5..16]
+    source_waddr.option[1] <- render.write_address[5..16]
+    source_waddr.selected -> source.w_addr
+    render.write_address[0..5] -> render_lane.in
     io.address[3..5] -> source_octa.in
-    source.w_data[0..64] <- [ io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8] ]
-    source.w_data[64..128] <- [ io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8] ]
-    source.w_data[128..192] <- [ io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8] ]
-    source.w_data[192..256] <- [ io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8] ]
-    source.w_en[0] <- and(source_write, source_octa.out[0], io.write_mask[7])
-    source.w_en[1] <- and(source_write, source_octa.out[0], io.write_mask[6])
-    source.w_en[2] <- and(source_write, source_octa.out[0], io.write_mask[5])
-    source.w_en[3] <- and(source_write, source_octa.out[0], io.write_mask[4])
-    source.w_en[4] <- and(source_write, source_octa.out[0], io.write_mask[3])
-    source.w_en[5] <- and(source_write, source_octa.out[0], io.write_mask[2])
-    source.w_en[6] <- and(source_write, source_octa.out[0], io.write_mask[1])
-    source.w_en[7] <- and(source_write, source_octa.out[0], io.write_mask[0])
-    source.w_en[8] <- and(source_write, source_octa.out[1], io.write_mask[7])
-    source.w_en[9] <- and(source_write, source_octa.out[1], io.write_mask[6])
-    source.w_en[10] <- and(source_write, source_octa.out[1], io.write_mask[5])
-    source.w_en[11] <- and(source_write, source_octa.out[1], io.write_mask[4])
-    source.w_en[12] <- and(source_write, source_octa.out[1], io.write_mask[3])
-    source.w_en[13] <- and(source_write, source_octa.out[1], io.write_mask[2])
-    source.w_en[14] <- and(source_write, source_octa.out[1], io.write_mask[1])
-    source.w_en[15] <- and(source_write, source_octa.out[1], io.write_mask[0])
-    source.w_en[16] <- and(source_write, source_octa.out[2], io.write_mask[7])
-    source.w_en[17] <- and(source_write, source_octa.out[2], io.write_mask[6])
-    source.w_en[18] <- and(source_write, source_octa.out[2], io.write_mask[5])
-    source.w_en[19] <- and(source_write, source_octa.out[2], io.write_mask[4])
-    source.w_en[20] <- and(source_write, source_octa.out[2], io.write_mask[3])
-    source.w_en[21] <- and(source_write, source_octa.out[2], io.write_mask[2])
-    source.w_en[22] <- and(source_write, source_octa.out[2], io.write_mask[1])
-    source.w_en[23] <- and(source_write, source_octa.out[2], io.write_mask[0])
-    source.w_en[24] <- and(source_write, source_octa.out[3], io.write_mask[7])
-    source.w_en[25] <- and(source_write, source_octa.out[3], io.write_mask[6])
-    source.w_en[26] <- and(source_write, source_octa.out[3], io.write_mask[5])
-    source.w_en[27] <- and(source_write, source_octa.out[3], io.write_mask[4])
-    source.w_en[28] <- and(source_write, source_octa.out[3], io.write_mask[3])
-    source.w_en[29] <- and(source_write, source_octa.out[3], io.write_mask[2])
-    source.w_en[30] <- and(source_write, source_octa.out[3], io.write_mask[1])
-    source.w_en[31] <- and(source_write, source_octa.out[3], io.write_mask[0])
+    source_wdata.select <- render_write
+    source_wdata.option[0] <- [ io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8], io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8], io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8], io.write_data[56..64], io.write_data[48..56], io.write_data[40..48], io.write_data[32..40], io.write_data[24..32], io.write_data[16..24], io.write_data[8..16], io.write_data[0..8] ]
+    source_wdata.option[1] <- [ render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data, render.write_data ]
+    source_wdata.selected -> source.w_data
+    source.w_en[0] <- or(and(source_write, source_octa.out[0], io.write_mask[7]), and(render_write, render_lane.out[0]))
+    source.w_en[1] <- or(and(source_write, source_octa.out[0], io.write_mask[6]), and(render_write, render_lane.out[1]))
+    source.w_en[2] <- or(and(source_write, source_octa.out[0], io.write_mask[5]), and(render_write, render_lane.out[2]))
+    source.w_en[3] <- or(and(source_write, source_octa.out[0], io.write_mask[4]), and(render_write, render_lane.out[3]))
+    source.w_en[4] <- or(and(source_write, source_octa.out[0], io.write_mask[3]), and(render_write, render_lane.out[4]))
+    source.w_en[5] <- or(and(source_write, source_octa.out[0], io.write_mask[2]), and(render_write, render_lane.out[5]))
+    source.w_en[6] <- or(and(source_write, source_octa.out[0], io.write_mask[1]), and(render_write, render_lane.out[6]))
+    source.w_en[7] <- or(and(source_write, source_octa.out[0], io.write_mask[0]), and(render_write, render_lane.out[7]))
+    source.w_en[8] <- or(and(source_write, source_octa.out[1], io.write_mask[7]), and(render_write, render_lane.out[8]))
+    source.w_en[9] <- or(and(source_write, source_octa.out[1], io.write_mask[6]), and(render_write, render_lane.out[9]))
+    source.w_en[10] <- or(and(source_write, source_octa.out[1], io.write_mask[5]), and(render_write, render_lane.out[10]))
+    source.w_en[11] <- or(and(source_write, source_octa.out[1], io.write_mask[4]), and(render_write, render_lane.out[11]))
+    source.w_en[12] <- or(and(source_write, source_octa.out[1], io.write_mask[3]), and(render_write, render_lane.out[12]))
+    source.w_en[13] <- or(and(source_write, source_octa.out[1], io.write_mask[2]), and(render_write, render_lane.out[13]))
+    source.w_en[14] <- or(and(source_write, source_octa.out[1], io.write_mask[1]), and(render_write, render_lane.out[14]))
+    source.w_en[15] <- or(and(source_write, source_octa.out[1], io.write_mask[0]), and(render_write, render_lane.out[15]))
+    source.w_en[16] <- or(and(source_write, source_octa.out[2], io.write_mask[7]), and(render_write, render_lane.out[16]))
+    source.w_en[17] <- or(and(source_write, source_octa.out[2], io.write_mask[6]), and(render_write, render_lane.out[17]))
+    source.w_en[18] <- or(and(source_write, source_octa.out[2], io.write_mask[5]), and(render_write, render_lane.out[18]))
+    source.w_en[19] <- or(and(source_write, source_octa.out[2], io.write_mask[4]), and(render_write, render_lane.out[19]))
+    source.w_en[20] <- or(and(source_write, source_octa.out[2], io.write_mask[3]), and(render_write, render_lane.out[20]))
+    source.w_en[21] <- or(and(source_write, source_octa.out[2], io.write_mask[2]), and(render_write, render_lane.out[21]))
+    source.w_en[22] <- or(and(source_write, source_octa.out[2], io.write_mask[1]), and(render_write, render_lane.out[22]))
+    source.w_en[23] <- or(and(source_write, source_octa.out[2], io.write_mask[0]), and(render_write, render_lane.out[23]))
+    source.w_en[24] <- or(and(source_write, source_octa.out[3], io.write_mask[7]), and(render_write, render_lane.out[24]))
+    source.w_en[25] <- or(and(source_write, source_octa.out[3], io.write_mask[6]), and(render_write, render_lane.out[25]))
+    source.w_en[26] <- or(and(source_write, source_octa.out[3], io.write_mask[5]), and(render_write, render_lane.out[26]))
+    source.w_en[27] <- or(and(source_write, source_octa.out[3], io.write_mask[4]), and(render_write, render_lane.out[27]))
+    source.w_en[28] <- or(and(source_write, source_octa.out[3], io.write_mask[3]), and(render_write, render_lane.out[28]))
+    source.w_en[29] <- or(and(source_write, source_octa.out[3], io.write_mask[2]), and(render_write, render_lane.out[29]))
+    source.w_en[30] <- or(and(source_write, source_octa.out[3], io.write_mask[1]), and(render_write, render_lane.out[30]))
+    source.w_en[31] <- or(and(source_write, source_octa.out[3], io.write_mask[0]), and(render_write, render_lane.out[31]))
     source_raddr.select <- copying.out
-    source_raddr.option[0] <- io.address[5..16]
+    source_raddr.option[0] <- access_raddr.selected
     source_raddr.option[1] <- copy_count.out[0..11]
     source_raddr.selected -> source.r_addr
-    source.r_en <- or(and(ram_read, at_source, not(read_wait.out)), copying.out)
+    alias cpu_source_read = and(ram_read, at_source, not(read_wait.out))
+    render.read_free <- and(source_free, not(cpu_source_read))
+    alias render_read = and(render.read, source_free, not(cpu_source_read))
+    access_raddr.select <- render_read
+    access_raddr.option[0] <- io.address[5..16]
+    access_raddr.option[1] <- render.read_address
+    source.r_en <- or(cpu_source_read, render_read, copying.out)
+    source.r_data -> render.read_data
     source_read.select <- io.address[3..5]
     source_read.option[0][56..64] <- source.r_data[0..8]
     source_read.option[0][48..56] <- source.r_data[8..16]

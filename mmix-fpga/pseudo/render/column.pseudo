@@ -1,0 +1,239 @@
+// 렌더 가속기의 기둥 코어. R_DrawColumn 한 번(세로 기둥 하나)을 명령 하나로 받아 한 클록에 화소 하나씩 그린다.
+// 명령 106비트: [0..30] 원본 주소, [30..46] 목적지(원본 창 바이트 번호), [46..54] 화소 수(1~255), [54..60] colormap 번호,
+//   [60..83] frac 하위 23비트, [83..106] step 하위 23비트
+// 화소 i: texel = 원본[((frac + i × step) >> 16) & 127], 원본 창[목적지 + 320i] = colormap[번호][texel]
+// 색인은 frac의 비트 [16..23]이므로 frac·step은 하위 23비트만 더한다.
+//
+// 텍스처: 명령마다 원본 주소의 32바이트 정렬부터 5 beat(160바이트)를 기둥 버퍼로 읽는다. (주소 & 31) + 127 < 160이라
+// 기둥 하나가 다 들어간다. 버퍼는 두 칸이고, 한 칸을 그리는 동안 FIFO의 다음 명령을 다른 칸으로 읽는다.
+// 그리기 3단: P0 기둥 버퍼 읽기와 frac·목적지 진행, P1 texel 고르기와 colormap 읽기, P2 색 고르기와 원본 창 쓰기.
+// P2가 쓰기 허락(write.grant)을 못 받으면 세 단이 함께 멈춘다(블록 RAM은 r_en=0이면 출력을 유지한다).
+seq ColumnCore {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub push: In<bit,1>             // accept=1인 클록에만 1
+    pub command: In<bit,106>
+    pub accept: Out<bit,1>
+    pub busy: Out<bit,1>
+    pub colormap: ColormapWrite
+    pub fetch: FetchPort
+    pub write: WritePort
+
+    mut fifo: AsyncFifo<16,106,5>
+    mut buffer: SyncRam<16,256,1>   // 칸 번호 = 슬롯 × 8 + beat
+    mut shades: SyncRam<2048,64,1>  // colormap, 칸 = 번호 × 32 + texel / 8
+
+    // 읽기: 슬롯마다 명령(목적지 16, 화소 수 8, 번호 6, frac 23, step 23, 원본 주소 하위 5비트)
+    mut fill_slot: cpu::reg::ValueReg<1>
+    mut loading: cpu::reg::ValueReg<1>
+    mut beat_count: cpu::reg::ValueReg<3>
+    beat_next: Adder<3>
+    mut slot_full: [cpu::reg::ValueReg<1>; 2]
+    mut slot_command: [cpu::reg::ValueReg<81>; 2]
+    fill_full: Mux<2,1>
+
+    // 그리기
+    mut draw_slot: cpu::reg::ValueReg<1>
+    mut drawing: cpu::reg::ValueReg<1>
+    draw_full: Mux<2,1>
+    draw_command: Mux<2,81>
+    mut dest: cpu::reg::ValueReg<16>
+    mut remaining: cpu::reg::ValueReg<8>
+    mut map: cpu::reg::ValueReg<6>
+    mut frac: cpu::reg::ValueReg<23>
+    mut step: cpu::reg::ValueReg<23>
+    mut base: cpu::reg::ValueReg<5>
+    dest_in: Mux<2,16>
+    remaining_in: Mux<2,8>
+    frac_in: Mux<2,23>
+    dest_next: Adder<16>
+    remaining_next: Adder<8>
+    frac_next: Adder<23>
+    offset: Adder<8>                // 원본 주소 하위 5비트 + 색인 7비트
+
+    // P1
+    mut p1_valid: cpu::reg::ValueReg<1>
+    mut p1_pick: cpu::reg::ValueReg<5>
+    mut p1_dest: cpu::reg::ValueReg<16>
+    mut p1_map: cpu::reg::ValueReg<6>
+    texel: Mux<32,8>
+
+    // P2
+    mut p2_valid: cpu::reg::ValueReg<1>
+    mut p2_pick: cpu::reg::ValueReg<3>
+    mut p2_dest: cpu::reg::ValueReg<16>
+    color: Mux<8,8>
+}
+wire ColumnCore {
+    clock => { fifo.write_clock, fifo.read_clock, buffer.clock, shades.clock }
+    clock => { fill_slot.clock, loading.clock, beat_count.clock, slot_full[0..2].clock, slot_command[0..2].clock,
+               draw_slot.clock, drawing.clock, dest.clock, remaining.clock, map.clock, frac.clock, step.clock, base.clock,
+               p1_valid.clock, p1_pick.clock, p1_dest.clock, p1_map.clock, p2_valid.clock, p2_pick.clock, p2_dest.clock }
+    reset => { fifo.reset, fill_slot.reset, loading.reset, slot_full[0..2].reset, slot_command[0..2].reset,
+               draw_slot.reset, drawing.reset, dest.reset, remaining.reset, map.reset, frac.reset, step.reset, base.reset,
+               p1_valid.reset, p1_pick.reset, p1_dest.reset, p1_map.reset, p2_valid.reset, p2_pick.reset, p2_dest.reset }
+
+    // ── 명령 FIFO ──
+    push -> fifo.push
+    command -> fifo.write_data
+    accept <- and(not(fifo.full), not(fifo.write_busy))
+    fifo.nearly_full -> OPENED
+    alias head_ready = and(not(fifo.empty), not(fifo.read_busy))
+
+    // ── colormap (CPU가 쓴다) ──
+    colormap.w_en -> shades.w_en
+    colormap.w_addr -> shades.w_addr
+    colormap.w_data -> shades.w_data
+
+    // ── 읽기: 빈 슬롯이 있으면 FIFO 머리 명령의 텍스처 5 beat를 읽는다 ──
+    fill_full.select <- fill_slot.out
+    fill_full.option[0] <- slot_full[0].out
+    fill_full.option[1] <- slot_full[1].out
+    fetch.want <- and(head_ready, not(fill_full.selected), not(loading.out))
+    fetch.address <- fifo.read_data[0..30]
+    fetch.beats <- 5
+    alias take = fetch.grant
+    fifo.pop <- take
+    slot_command[0].w_en <- and(take, not(fill_slot.out))
+    slot_command[1].w_en <- and(take, fill_slot.out)
+    { slot_command[0].in, slot_command[1].in } <= [ fifo.read_data[30..106], fifo.read_data[0..5] ]
+    beat_count.reset <- or(reset, take)
+    beat_count.w_en <- fetch.valid
+    beat_next.a <- beat_count.out
+    beat_next.b <- 0
+    beat_next.c_in <- 1
+    beat_next.c_out -> OPENED
+    beat_next.sum -> beat_count.in
+    // 4 = 0b100: 다섯째 beat
+    alias last_beat = and(fetch.valid, beat_count.out[2], not(beat_count.out[0]), not(beat_count.out[1]))
+    loading.w_en <- or(take, last_beat)
+    loading.in <- take
+    fill_slot.w_en <- last_beat
+    fill_slot.in <- not(fill_slot.out)
+    buffer.w_en <- fetch.valid
+    buffer.w_addr <- [ beat_count.out, fill_slot.out ]
+    fetch.data -> buffer.w_data
+
+    // ── 그리기: P0 ──
+    alias advance = or(not(p2_valid.out), write.grant)
+    alias issue = and(drawing.out, advance)
+    // 1 = 마지막 화소
+    alias last_pixel = and(remaining.out[0], not(or(remaining.out[1..8])))
+    alias finish = and(issue, last_pixel)
+    draw_full.select <- draw_slot.out
+    draw_full.option[0] <- slot_full[0].out
+    draw_full.option[1] <- slot_full[1].out
+    alias load = and(not(drawing.out), draw_full.selected)
+    draw_command.select <- draw_slot.out
+    draw_command.option[0] <- slot_command[0].out
+    draw_command.option[1] <- slot_command[1].out
+    // 슬롯 명령: [0..16] 목적지, [16..24] 화소 수, [24..30] 번호, [30..53] frac, [53..76] step, [76..81] 원본 주소 하위 5비트
+    drawing.w_en <- or(load, finish)
+    drawing.in <- load
+    draw_slot.w_en <- finish
+    draw_slot.in <- not(draw_slot.out)
+    slot_full[0].w_en <- or(and(last_beat, not(fill_slot.out)), and(finish, not(draw_slot.out)))
+    slot_full[0].in <- and(last_beat, not(fill_slot.out))
+    slot_full[1].w_en <- or(and(last_beat, fill_slot.out), and(finish, draw_slot.out))
+    slot_full[1].in <- and(last_beat, fill_slot.out)
+
+    { map.w_en, step.w_en, base.w_en } <= load
+    map.in <- draw_command.selected[24..30]
+    step.in <- draw_command.selected[53..76]
+    base.in <- draw_command.selected[76..81]
+    { dest.w_en, remaining.w_en, frac.w_en } <= or(load, issue)
+    dest_in.select <- load
+    dest_in.option[0] <- dest_next.sum
+    dest_in.option[1] <- draw_command.selected[0..16]
+    dest_in.selected -> dest.in
+    remaining_in.select <- load
+    remaining_in.option[0] <- remaining_next.sum
+    remaining_in.option[1] <- draw_command.selected[16..24]
+    remaining_in.selected -> remaining.in
+    frac_in.select <- load
+    frac_in.option[0] <- frac_next.sum
+    frac_in.option[1] <- draw_command.selected[30..53]
+    frac_in.selected -> frac.in
+    dest_next.a <- dest.out
+    dest_next.b <- 320
+    dest_next.c_in <- 0
+    dest_next.c_out -> OPENED
+    remaining_next.a <- remaining.out
+    remaining_next.b <- 0xFF
+    remaining_next.c_in <- 0
+    remaining_next.c_out -> OPENED
+    frac_next.a <- frac.out
+    frac_next.b <- step.out
+    frac_next.c_in <- 0
+    frac_next.c_out -> OPENED
+
+    // 버퍼 안 바이트 = 원본 주소 하위 5비트 + 색인(최대 31 + 127 = 158)
+    offset.a <- [ base.out, 0, 0, 0 ]
+    offset.b <- [ frac.out[16..23], 0 ]
+    offset.c_in <- 0
+    offset.c_out -> OPENED
+    buffer.r_en <- issue
+    buffer.r_addr <- [ offset.sum[5..8], draw_slot.out ]
+
+    // ── P1: texel과 colormap 읽기 ──
+    { p1_valid.w_en, p1_pick.w_en, p1_dest.w_en, p1_map.w_en } <= advance
+    p1_valid.in <- issue
+    p1_pick.in <- offset.sum[0..5]
+    p1_dest.in <- dest.out
+    p1_map.in <- map.out
+    texel.select <- p1_pick.out
+    texel.option[0] <- buffer.r_data[0..8]
+    texel.option[1] <- buffer.r_data[8..16]
+    texel.option[2] <- buffer.r_data[16..24]
+    texel.option[3] <- buffer.r_data[24..32]
+    texel.option[4] <- buffer.r_data[32..40]
+    texel.option[5] <- buffer.r_data[40..48]
+    texel.option[6] <- buffer.r_data[48..56]
+    texel.option[7] <- buffer.r_data[56..64]
+    texel.option[8] <- buffer.r_data[64..72]
+    texel.option[9] <- buffer.r_data[72..80]
+    texel.option[10] <- buffer.r_data[80..88]
+    texel.option[11] <- buffer.r_data[88..96]
+    texel.option[12] <- buffer.r_data[96..104]
+    texel.option[13] <- buffer.r_data[104..112]
+    texel.option[14] <- buffer.r_data[112..120]
+    texel.option[15] <- buffer.r_data[120..128]
+    texel.option[16] <- buffer.r_data[128..136]
+    texel.option[17] <- buffer.r_data[136..144]
+    texel.option[18] <- buffer.r_data[144..152]
+    texel.option[19] <- buffer.r_data[152..160]
+    texel.option[20] <- buffer.r_data[160..168]
+    texel.option[21] <- buffer.r_data[168..176]
+    texel.option[22] <- buffer.r_data[176..184]
+    texel.option[23] <- buffer.r_data[184..192]
+    texel.option[24] <- buffer.r_data[192..200]
+    texel.option[25] <- buffer.r_data[200..208]
+    texel.option[26] <- buffer.r_data[208..216]
+    texel.option[27] <- buffer.r_data[216..224]
+    texel.option[28] <- buffer.r_data[224..232]
+    texel.option[29] <- buffer.r_data[232..240]
+    texel.option[30] <- buffer.r_data[240..248]
+    texel.option[31] <- buffer.r_data[248..256]
+    shades.r_en <- advance
+    shades.r_addr <- [ texel.selected[3..8], p1_map.out ]
+
+    // ── P2: 색과 원본 창 쓰기 ──
+    { p2_valid.w_en, p2_pick.w_en, p2_dest.w_en } <= advance
+    p1_valid.out -> p2_valid.in
+    p2_pick.in <- texel.selected[0..3]
+    p1_dest.out -> p2_dest.in
+    color.select <- p2_pick.out
+    color.option[0] <- shades.r_data[56..64]
+    color.option[1] <- shades.r_data[48..56]
+    color.option[2] <- shades.r_data[40..48]
+    color.option[3] <- shades.r_data[32..40]
+    color.option[4] <- shades.r_data[24..32]
+    color.option[5] <- shades.r_data[16..24]
+    color.option[6] <- shades.r_data[8..16]
+    color.option[7] <- shades.r_data[0..8]
+    write.request <- p2_valid.out
+    write.address <- p2_dest.out
+    write.data <- color.selected
+
+    busy <- or(not(fifo.empty), loading.out, slot_full[0].out, slot_full[1].out, drawing.out, p1_valid.out, p2_valid.out)
+}

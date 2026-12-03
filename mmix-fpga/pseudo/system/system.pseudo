@@ -1,5 +1,5 @@
 // CPU와 주변장치를 묶는 최상위. 구성과 결정은 mmix-fpga/README.md를 따른다.
-// 지금은 CPU, Dma, SD, HDMI, 프레임 변환기, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
+// 지금은 CPU, Dma, SD, HDMI, 프레임 변환기, 렌더 가속기, OPL3, 오디오 믹서, USB HID, 타이머, 전원 회로를 배치했다.
 // CPU의 AXI는 AxiTimeout을, MMIO는 MmioTimeout을 거친다.
 // PixelClock(ui_clk에서 MMCM)이 HDMI 화소 클럭과 OPL3 클럭을, UsbClock(200 MHz에서 PLL)이 USB 클럭을 만든다.
 //
@@ -23,6 +23,7 @@ alias PowerControl = power::PowerControl
 alias Beeper = power::Beeper
 alias FaultDisplay = power::FaultDisplay
 alias FrameConvert = frame::FrameConvert
+alias RenderAccel = render::RenderAccel
 
 // 바깥 포트는 모두 FPGA 핀이다. 이름은 board/<보드>/pins.xdc와 MIG 제약(ddr3_*)이 찾는 이름이다.
 seq System {
@@ -60,6 +61,7 @@ seq System {
     mut sd: SdSpi
     mut display: HdmiOut
     mut converter: FrameConvert  // 8비트 화면 → RGB 프레임(MMIO 0xFF80~0xFFBF), DMA 쓰기 후 HDMI 전환
+    mut accelerator: RenderAccel // 둠 픽셀 반복(MMIO 0xFFFC), 변환기 원본 창에 그린다
     mut clocks: PixelClock
     mut opl: OplDevice
     mut mixer: Mixer
@@ -90,7 +92,7 @@ wire System {
     // 전원과 폴트
     memory.clock -> power.clock
     memory.reset -> power.reset
-    power.run_reset => { core.reset, memory.bus_reset, sd.reset, display.reset, converter.reset, boot_rom.reset, sys.reset, mmio_timeout.reset, axi_timeout.reset, timer.reset }
+    power.run_reset => { core.reset, memory.bus_reset, sd.reset, display.reset, converter.reset, accelerator.reset, boot_rom.reset, sys.reset, mmio_timeout.reset, axi_timeout.reset, timer.reset }
     power.audio_reset => { opl.reset, mixer.reset }
     core.fault -> power.cpu_fault
     core.fault_reason -> power.cpu_fault_reason
@@ -283,7 +285,7 @@ wire System {
     mmio_map.cpu.ack -> mmio_timeout.device.ack
     mmio_map.cpu.read_data -> mmio_timeout.device.read_data
     mmio_map.cpu.error -> mmio_timeout.device.error
-    memory.clock => { sd.clock, display.clock, converter.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock, timer.clock, axi_timeout.clock }
+    memory.clock => { sd.clock, display.clock, converter.clock, accelerator.clock, clocks.in, opl.clock, mixer.clock, boot_rom.clock, sys.clock, usb.clock, timer.clock, axi_timeout.clock }
     memory.reset => { clocks.reset, usb.reset }
     // USB HID: 12 MHz 코어, MMIO 블록 35, J11 D+/D−
     usb_clock.out -> usb.usb_clock
@@ -461,6 +463,31 @@ wire System {
     converter.present -> display.present
     converter.present_address -> display.present_address
     display.frame_applied -> converter.applied
+
+    // 렌더 가속기: MMIO 0xFFFC, 텍스처·flat DMA 읽기, 변환기 원본 창 쓰기·읽기
+    mmio_map.render.req -> accelerator.io.req
+    mmio_map.render.write -> accelerator.io.write
+    mmio_map.render.address -> accelerator.io.address
+    mmio_map.render.write_data -> accelerator.io.write_data
+    mmio_map.render.write_mask -> accelerator.io.write_mask
+    accelerator.io.ack -> mmio_map.render.ack
+    accelerator.io.read_data -> mmio_map.render.read_data
+    accelerator.io.error -> mmio_map.render.error
+    accelerator.fetch.start -> memory.render.start
+    accelerator.fetch.address -> memory.render.address
+    accelerator.fetch.beats -> memory.render.beats
+    accelerator.fetch.space -> memory.render.space
+    memory.render.busy -> accelerator.fetch.busy
+    memory.render.valid -> accelerator.fetch.valid
+    memory.render.data -> accelerator.fetch.data
+    accelerator.screen.write -> converter.render.write
+    accelerator.screen.write_address -> converter.render.write_address
+    accelerator.screen.write_data -> converter.render.write_data
+    converter.render.write_free -> accelerator.screen.write_free
+    accelerator.screen.read -> converter.render.read
+    accelerator.screen.read_address -> converter.render.read_address
+    converter.render.read_free -> accelerator.screen.read_free
+    converter.render.read_data -> accelerator.screen.read_data
 
     // SD 핀 (SPI 모드). sd_data1·sd_data2는 쓰지 않는다
     sd.sd_clk -> sd_clk

@@ -1,0 +1,201 @@
+// 렌더 가속기. 둠의 픽셀 반복을 종류별 코어(기둥 ColumnCore, 바닥·천장 SpanCore, 어둡게 하기 DarkenCore)가 그린다.
+// 코어마다 명령 FIFO(16칸)가 있고, 세 코어는 따로 돈다. 모두 프레임 변환기 원본 창(320×200 바이트)에 그린다.
+// MMIO 블록 0xFFFC (drivers/fpga/memmap.c). 블록 안 주소 [8..12]가 영역, [3..5]가 영역 안 레지스터이고 [5..8]은 0이다.
+//   0x000 status  읽기: bit0 기둥, bit1 바닥·천장, bit2 어둡게 하기 코어가 일하는 중(FIFO에 명령이 있거나 그리는 중)
+//   0x008 id      읽기: 0x52454E44
+//   0x010 colormap 칸 번호(octa 번호, 0~1087)  쓰기
+//   0x018 colormap 데이터  쓰기: 칸 번호의 octa에 쓰고 칸 번호를 1 늘린다(34×256바이트, MMIX 바이트 순서)
+//   0x100 기둥 A  [0..30] 원본 주소, [32..48] 목적지, [48..56] 화소 수, [56..62] colormap 번호
+//   0x108 기둥 넣기  [0..23] frac, [32..55] step. A와 함께 FIFO에 넣는다
+//   0x200 바닥·천장 A  [0..30] flat 주소, [32..48] 목적지, [48..57] 화소 수, [58..64] colormap 번호
+//   0x208 바닥·천장 B  [0..22] xfrac, [32..54] yfrac
+//   0x210 바닥·천장 넣기  [0..22] xstep, [32..54] ystep. A·B와 함께 FIFO에 넣는다
+//   0x300 어둡게 하기 넣기  [0..11] 시작 칸(32바이트 칸 번호), [16..22] colormap 번호
+//   그 밖의 주소는 오류로 응답한다. 넣기는 그 코어의 FIFO에 자리가 날 때까지 ack를 미룬다.
+//
+// 텍스처·flat은 DDR에서 읽는다(Dma의 render 읽기 스트림 하나를 기둥 코어가 우선으로 나눠 쓴다).
+// 원본 창 쓰기 포트는 CPU가 우선이고(screen.write_free), 세 코어는 마지막으로 쓴 코어 다음 순서로 돌아가며 받는다.
+// 쓰는 화소가 겹치는 명령 사이의 순서는 소프트웨어가 status로 기다려 맞춘다.
+seq RenderAccel {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub io: MmioDevice
+    pub fetch: *dma::ReadStreamIO
+    pub screen: *frame::ScreenPort
+
+    mut column: ColumnCore
+    mut span: SpanCore
+    mut darken: DarkenCore
+
+    region: Decoder<4,16>
+    slot: Decoder<2,4>
+    read_pick: Mux<4,WORD_SIZE>
+    read_clear: Mux<2,WORD_SIZE>
+    mut column_a: cpu::reg::ValueReg<64>
+    mut span_a: cpu::reg::ValueReg<64>
+    mut span_b: cpu::reg::ValueReg<64>
+    mut shade_index: cpu::reg::ValueReg<11>
+    shade_in: Mux<2,11>
+    shade_next: Adder<11>
+
+    // DDR 읽기 나누기
+    mut owner: cpu::reg::ValueReg<1>     // 0: 기둥, 1: 바닥·천장
+    fetch_address: Mux<2,30>
+    fetch_beats: Mux<2,8>
+
+    // 원본 창 쓰기 나누기
+    mut last: cpu::reg::ValueReg<2>      // 마지막으로 쓴 코어. 0 기둥, 1 바닥·천장, 2 어둡게 하기
+    last_is: Decoder<2,4>
+    write_address: Mux<4,16>
+    write_data: Mux<4,8>
+}
+wire RenderAccel {
+    clock => { column.clock, span.clock, darken.clock, column_a.clock, span_a.clock, span_b.clock, shade_index.clock,
+               owner.clock, last.clock }
+    reset => { column.reset, span.reset, darken.reset, column_a.reset, span_a.reset, span_b.reset, shade_index.reset,
+               owner.reset, last.reset }
+
+    // ── 레지스터 주소 ──
+    io.address[8..12] -> region.in
+    region.out[4..16] -> OPENED
+    io.address[3..5] -> slot.in
+    io.address[0..3] -> OPENED
+    io.address[12..48] -> OPENED
+    io.write_mask -> OPENED
+    alias low_zero = not(or(io.address[5..8]))
+    alias at_control = and(region.out[0], low_zero)
+    alias at_column = and(region.out[1], low_zero)
+    alias at_span = and(region.out[2], low_zero)
+    alias at_darken = and(region.out[3], low_zero)
+    alias sel_status = and(at_control, slot.out[0])
+    alias sel_id = and(at_control, slot.out[1])
+    alias sel_index = and(at_control, slot.out[2])
+    alias sel_shade = and(at_control, slot.out[3])
+    alias sel_column_a = and(at_column, slot.out[0])
+    alias sel_column_push = and(at_column, slot.out[1])
+    alias sel_span_a = and(at_span, slot.out[0])
+    alias sel_span_b = and(at_span, slot.out[1])
+    alias sel_span_push = and(at_span, slot.out[2])
+    alias sel_darken_push = and(at_darken, slot.out[0])
+    alias known = or(sel_status, sel_id, sel_index, sel_shade, sel_column_a, sel_column_push,
+                     sel_span_a, sel_span_b, sel_span_push, sel_darken_push)
+    alias store = and(io.req, io.write)
+
+    // 넣기는 FIFO에 자리가 있을 때만 받는다
+    alias column_wait = and(sel_column_push, not(column.accept))
+    alias span_wait = and(sel_span_push, not(span.accept))
+    alias darken_wait = and(sel_darken_push, not(darken.accept))
+    io.ack <- and(io.req, not(and(io.write, or(column_wait, span_wait, darken_wait))))
+    io.error <- and(io.req, not(known))
+
+    column_a.w_en <- and(store, sel_column_a)
+    span_a.w_en <- and(store, sel_span_a)
+    span_b.w_en <- and(store, sel_span_b)
+    io.write_data => { column_a.in, span_a.in, span_b.in }
+    column_a.out[30..32] -> OPENED
+    column_a.out[62..64] -> OPENED
+    span_a.out[30..32] -> OPENED
+    span_a.out[57] -> OPENED
+    span_b.out[22..32] -> OPENED
+    span_b.out[54..64] -> OPENED
+    column.push <- and(store, sel_column_push, column.accept)
+    column.command <- [ column_a.out[0..30], column_a.out[32..48], column_a.out[48..56], column_a.out[56..62],
+                        io.write_data[0..23], io.write_data[32..55] ]
+    span.push <- and(store, sel_span_push, span.accept)
+    span.command <- [ span_a.out[0..30], span_a.out[32..48], span_a.out[48..57], span_a.out[58..64],
+                      span_b.out[0..22], span_b.out[32..54], io.write_data[0..22], io.write_data[32..54] ]
+    darken.push <- and(store, sel_darken_push, darken.accept)
+    darken.command <- [ io.write_data[0..11], io.write_data[16..22] ]
+
+    // 읽기: status / id, 그 밖은 0
+    read_pick.select <- io.address[3..5]
+    read_pick.option[0][0] <- column.busy
+    read_pick.option[0][1] <- span.busy
+    read_pick.option[0][2] <- darken.busy
+    { read_pick.option[0][3..WORD_SIZE] } <= 0
+    read_pick.option[1] <- 0x52454E44
+    read_pick.option[2] <- 0
+    read_pick.option[3] <- 0
+    read_clear.select <- at_control
+    read_clear.option[0] <- 0
+    read_clear.option[1] <- read_pick.selected
+    read_clear.selected -> io.read_data
+
+    // ── colormap: 세 코어에 같은 칸을 쓴다 ──
+    alias shade_write = and(store, sel_shade)
+    shade_index.w_en <- or(and(store, sel_index), shade_write)
+    shade_in.select <- sel_index
+    shade_in.option[0] <- shade_next.sum
+    shade_in.option[1] <- io.write_data[0..11]
+    shade_in.selected -> shade_index.in
+    shade_next.a <- shade_index.out
+    shade_next.b <- 0
+    shade_next.c_in <- 1
+    shade_next.c_out -> OPENED
+    shade_write => { column.colormap.w_en, span.colormap.w_en, darken.colormap.w_en }
+    shade_index.out => { column.colormap.w_addr, span.colormap.w_addr, darken.colormap.w_addr }
+    io.write_data => { column.colormap.w_data, span.colormap.w_data, darken.colormap.w_data }
+
+    // ── DDR 읽기: 스트림이 쉬면 기둥 코어, 그다음 바닥·천장 코어 ──
+    alias idle = not(fetch.busy)
+    alias column_take = and(idle, column.fetch.want)
+    alias span_take = and(idle, span.fetch.want, not(column.fetch.want))
+    column.fetch.grant <- column_take
+    span.fetch.grant <- span_take
+    fetch.start <- or(column_take, span_take)
+    fetch_address.select <- span_take
+    fetch_address.option[0] <- column.fetch.address
+    fetch_address.option[1] <- span.fetch.address
+    fetch_address.selected -> fetch.address
+    fetch_beats.select <- span_take
+    fetch_beats.option[0] <- column.fetch.beats
+    fetch_beats.option[1] <- span.fetch.beats
+    fetch.beats[0..8] <- fetch_beats.selected
+    { fetch.beats[8..24] } <= 0
+    fetch.space <- 1
+    owner.w_en <- fetch.start
+    owner.in <- span_take
+    column.fetch.valid <- and(fetch.valid, not(owner.out))
+    span.fetch.valid <- and(fetch.valid, owner.out)
+    fetch.data => { column.fetch.data, span.fetch.data }
+
+    // ── 원본 창 쓰기: CPU가 쓰지 않는 클록에 마지막으로 쓴 코어 다음 순서로 하나 ──
+    alias free = screen.write_free
+    alias want_column = column.write.request
+    alias want_span = span.write.request
+    alias want_darken = darken.write.request
+    last.out -> last_is.in
+    alias after_column = last_is.out[0]
+    alias after_span = last_is.out[1]
+    alias after_darken = or(last_is.out[2], last_is.out[3])
+    alias grant_column = and(free, want_column,
+        or(after_darken, and(after_column, not(want_span), not(want_darken)), and(after_span, not(want_darken))))
+    alias grant_span = and(free, want_span,
+        or(after_column, and(after_span, not(want_darken), not(want_column)), and(after_darken, not(want_column))))
+    alias grant_darken = and(free, want_darken,
+        or(after_span, and(after_darken, not(want_column), not(want_span)), and(after_column, not(want_span))))
+    column.write.grant <- grant_column
+    span.write.grant <- grant_span
+    darken.write.grant <- grant_darken
+    last.w_en <- or(grant_column, grant_span, grant_darken)
+    last.in <- [ grant_span, grant_darken ]
+    screen.write <- or(grant_column, grant_span, grant_darken)
+    write_address.select <- [ grant_span, grant_darken ]
+    write_address.option[0] <- column.write.address
+    write_address.option[1] <- span.write.address
+    write_address.option[2] <- darken.write.address
+    write_address.option[3] <- column.write.address
+    write_address.selected -> screen.write_address
+    write_data.select <- [ grant_span, grant_darken ]
+    write_data.option[0] <- column.write.data
+    write_data.option[1] <- span.write.data
+    write_data.option[2] <- darken.write.data
+    write_data.option[3] <- column.write.data
+    write_data.selected -> screen.write_data
+
+    // ── 원본 창 읽기: 어둡게 하기 코어만 ──
+    screen.read <- darken.read.request
+    screen.read_address <- darken.read.address
+    darken.read.grant <- and(darken.read.request, screen.read_free)
+    screen.read_data -> darken.read.data
+}

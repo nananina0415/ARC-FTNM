@@ -1,0 +1,35 @@
+// 렌더 가속기 코어의 포트. 방향은 코어 입장이다.
+
+// DDR 읽기 요청. want인 동안 RenderAccel이 스트림이 쉴 때 grant를 한 클록 내고 그 클록에 읽기를 시작한다.
+// 그 뒤 이 코어의 beat가 valid와 함께 차례로 온다.
+bundle FetchPort {
+    want:    Out<bit,1>
+    address: Out<bit,30>   // 바이트 주소. 하위 5비트는 무시한다(32바이트 정렬)
+    beats:   Out<bit,8>
+    grant:   In<bit,1>
+    valid:   In<bit,1>
+    data:    In<bit,256>   // 바이트 i가 [8i..8i+8](낮은 주소가 낮은 비트)
+}
+
+// 원본 창 바이트 쓰기. request인 동안 grant를 받은 클록에 쓴다.
+bundle WritePort {
+    request: Out<bit,1>
+    address: Out<bit,16>   // 원본 창 바이트 번호(0~63999)
+    data:    Out<bit,8>
+    grant:   In<bit,1>
+}
+
+// 원본 창 32바이트 칸 읽기. grant를 받은 다음 클록에 data가 그 칸이다.
+bundle ReadPort {
+    request: Out<bit,1>
+    address: Out<bit,11>   // 칸 번호(0~1999)
+    grant:   In<bit,1>
+    data:    In<bit,256>   // 바이트 i가 [8i..8i+8]
+}
+
+// colormap 쓰기(CPU가 MMIO로 쓴 octa). 칸 = colormap 번호 × 32 + 바이트 / 8
+bundle ColormapWrite {
+    w_en:   In<bit,1>
+    w_addr: In<bit,11>
+    w_data: In<bit,64>     // MMIX octa, 가장 낮은 주소의 바이트가 [56..64]
+}

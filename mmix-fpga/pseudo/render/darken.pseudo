@@ -1,0 +1,153 @@
+// 렌더 가속기의 어둡게 하기 코어. V_DarkenScreen 한 번을 명령 하나로 받아 원본 창 화소를 한 클록에 하나씩 colormap으로 바꾼다.
+// 명령 17비트: [0..11] 시작 칸(원본 창 32바이트 칸 번호, 줄 top이면 top × 10), [11..17] colormap 번호
+// 시작 칸부터 마지막 칸(1999)까지 원본 창[i] = colormap[번호][원본 창[i]]
+//
+// 칸마다: 원본 창에서 32바이트를 읽어(screen 읽기 포트, CPU 읽기와 복사가 우선) 담고, 바이트마다
+// P0 colormap 읽기, P1 색 고르기와 원본 창 쓰기를 한다. P1이 쓰기 허락을 못 받으면 함께 멈춘다.
+seq DarkenCore {
+    pub clock: In<bit,1>
+    pub reset: In<bit,1>
+    pub push: In<bit,1>             // accept=1인 클록에만 1
+    pub command: In<bit,17>
+    pub accept: Out<bit,1>
+    pub busy: Out<bit,1>
+    pub colormap: ColormapWrite
+    pub read: ReadPort
+    pub write: WritePort
+
+    mut fifo: AsyncFifo<16,17,5>
+    mut shades: SyncRam<2048,64,1>
+
+    mut running: cpu::reg::ValueReg<1>
+    mut row: cpu::reg::ValueReg<11>
+    mut map: cpu::reg::ValueReg<6>
+    mut index: cpu::reg::ValueReg<5>     // 칸 안 바이트
+    mut loaded: cpu::reg::ValueReg<1>    // line에 지금 칸이 들어 있다
+    mut reading: cpu::reg::ValueReg<1>   // 지난 클록에 칸을 읽었다
+    mut line: cpu::reg::ValueReg<256>
+    row_in: Mux<2,11>
+    row_next: Adder<11>
+    index_next: Adder<5>
+    shade: Mux<32,8>
+
+    mut p1_valid: cpu::reg::ValueReg<1>
+    mut p1_pick: cpu::reg::ValueReg<3>
+    mut p1_dest: cpu::reg::ValueReg<16>
+    color: Mux<8,8>
+}
+wire DarkenCore {
+    clock => { fifo.write_clock, fifo.read_clock, shades.clock }
+    clock => { running.clock, row.clock, map.clock, index.clock, loaded.clock, reading.clock, line.clock,
+               p1_valid.clock, p1_pick.clock, p1_dest.clock }
+    reset => { fifo.reset, running.reset, row.reset, map.reset, loaded.reset, reading.reset, line.reset,
+               p1_valid.reset, p1_pick.reset, p1_dest.reset }
+
+    // ── 명령 FIFO ──
+    push -> fifo.push
+    command -> fifo.write_data
+    accept <- and(not(fifo.full), not(fifo.write_busy))
+    fifo.nearly_full -> OPENED
+
+    // ── colormap (CPU가 쓴다) ──
+    colormap.w_en -> shades.w_en
+    colormap.w_addr -> shades.w_addr
+    colormap.w_data -> shades.w_data
+
+    // ── 시작: 쉬고 있으면 명령을 꺼낸다 ──
+    alias start = and(not(running.out), not(fifo.empty), not(fifo.read_busy))
+    fifo.pop <- start
+    map.w_en <- start
+    map.in <- fifo.read_data[11..17]
+
+    // ── 칸 읽기: 읽은 다음 클록에 read.data가 그 칸이다 ──
+    read.request <- and(running.out, not(loaded.out), not(reading.out))
+    read.address <- row.out
+    reading.w_en <- 1
+    reading.in <- and(read.request, read.grant)
+    line.w_en <- reading.out
+    read.data -> line.in
+
+    // ── P0: 바이트마다 colormap 읽기 ──
+    alias advance = or(not(p1_valid.out), write.grant)
+    alias issue = and(loaded.out, advance)
+    // 31 = 칸의 마지막 바이트, 1999 = 0b11111001111 = 마지막 칸
+    alias row_end = and(issue, and(index.out[0..5]))
+    alias last_row = and(row.out[0..4], not(row.out[4]), not(row.out[5]), and(row.out[6..11]))
+    alias done = and(row_end, last_row)
+    index.reset <- or(reset, start)
+    index.w_en <- issue
+    index_next.a <- index.out
+    index_next.b <- 0
+    index_next.c_in <- 1
+    index_next.c_out -> OPENED
+    index_next.sum -> index.in
+    loaded.w_en <- or(reading.out, row_end, start)
+    loaded.in <- reading.out
+    row.w_en <- or(start, row_end)
+    row_in.select <- start
+    row_in.option[0] <- row_next.sum
+    row_in.option[1] <- fifo.read_data[0..11]
+    row_in.selected -> row.in
+    row_next.a <- row.out
+    row_next.b <- 0
+    row_next.c_in <- 1
+    row_next.c_out -> OPENED
+    running.w_en <- or(start, done)
+    running.in <- start
+
+    shade.select <- index.out
+    shade.option[0] <- line.out[0..8]
+    shade.option[1] <- line.out[8..16]
+    shade.option[2] <- line.out[16..24]
+    shade.option[3] <- line.out[24..32]
+    shade.option[4] <- line.out[32..40]
+    shade.option[5] <- line.out[40..48]
+    shade.option[6] <- line.out[48..56]
+    shade.option[7] <- line.out[56..64]
+    shade.option[8] <- line.out[64..72]
+    shade.option[9] <- line.out[72..80]
+    shade.option[10] <- line.out[80..88]
+    shade.option[11] <- line.out[88..96]
+    shade.option[12] <- line.out[96..104]
+    shade.option[13] <- line.out[104..112]
+    shade.option[14] <- line.out[112..120]
+    shade.option[15] <- line.out[120..128]
+    shade.option[16] <- line.out[128..136]
+    shade.option[17] <- line.out[136..144]
+    shade.option[18] <- line.out[144..152]
+    shade.option[19] <- line.out[152..160]
+    shade.option[20] <- line.out[160..168]
+    shade.option[21] <- line.out[168..176]
+    shade.option[22] <- line.out[176..184]
+    shade.option[23] <- line.out[184..192]
+    shade.option[24] <- line.out[192..200]
+    shade.option[25] <- line.out[200..208]
+    shade.option[26] <- line.out[208..216]
+    shade.option[27] <- line.out[216..224]
+    shade.option[28] <- line.out[224..232]
+    shade.option[29] <- line.out[232..240]
+    shade.option[30] <- line.out[240..248]
+    shade.option[31] <- line.out[248..256]
+    shades.r_en <- issue
+    shades.r_addr <- [ shade.selected[3..8], map.out ]
+
+    // ── P1: 색과 원본 창 쓰기 ──
+    { p1_valid.w_en, p1_pick.w_en, p1_dest.w_en } <= advance
+    p1_valid.in <- issue
+    p1_pick.in <- shade.selected[0..3]
+    p1_dest.in <- [ index.out, row.out ]
+    color.select <- p1_pick.out
+    color.option[0] <- shades.r_data[56..64]
+    color.option[1] <- shades.r_data[48..56]
+    color.option[2] <- shades.r_data[40..48]
+    color.option[3] <- shades.r_data[32..40]
+    color.option[4] <- shades.r_data[24..32]
+    color.option[5] <- shades.r_data[16..24]
+    color.option[6] <- shades.r_data[8..16]
+    color.option[7] <- shades.r_data[0..8]
+    write.request <- p1_valid.out
+    write.address <- p1_dest.out
+    write.data <- color.selected
+
+    busy <- or(not(fifo.empty), running.out, p1_valid.out)
+}
