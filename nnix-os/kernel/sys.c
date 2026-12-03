@@ -78,6 +78,19 @@ long sys_ftell(int handle) {
     return file_tell(handle);
 }
 
+long sys_file_replace_async(const char* path, const void* buffer, long size) {
+    kernel_init_fs();
+    return file_job_start(path, buffer, size);
+}
+
+long sys_file_job_poll(long job) {
+    return file_job_poll(job);
+}
+
+long sys_file_job_wait(long job) {
+    return file_job_wait(job);
+}
+
 // ── 프로그램 ──────────────────────────────────────────────────────
 
 static long _execve(const char* path, long crash_count, long crash_cause) {
