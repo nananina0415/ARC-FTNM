@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "sys.h"
 #include "engine.h"
 #include "nnix.h"
@@ -187,30 +188,58 @@ static void dispatch_job(void)
     }
 }
 
+static const struct panel_key {
+    const char *code;
+    unsigned key_code, location;
+    uint32_t button;
+} panel_keys[HAIKYU_PANEL_KEY_COUNT] = {
+    [HAIKYU_PANEL_LEFT] = {"KeyA", 65, 0, 0},
+    [HAIKYU_PANEL_RIGHT] = {"KeyD", 68, 0, 0},
+    [HAIKYU_PANEL_UP] = {"ArrowUp", 38, 0, 0},
+    [HAIKYU_PANEL_DOWN] = {"ArrowDown", 40, 0, 0},
+    [HAIKYU_PANEL_A] = {"KeyW", 87, 0, JOY_BTN_A},
+    [HAIKYU_PANEL_B] = {"KeyS", 83, 0, JOY_BTN_B},
+    [HAIKYU_PANEL_C] = {"ShiftLeft", 16, 1, JOY_BTN_C},
+    [HAIKYU_PANEL_D] = {"KeyB", 66, 0, JOY_BTN_D},
+    [HAIKYU_PANEL_W] = {"Enter", 13, 0, JOY_BTN_W},
+    [HAIKYU_PANEL_X] = {"Escape", 27, 0, JOY_BTN_X},
+    [HAIKYU_PANEL_Y] = {"Tab", 9, 0, JOY_BTN_Y},
+    [HAIKYU_PANEL_Z] = {"KeyZ", 90, 0, JOY_BTN_Z},
+    [HAIKYU_PANEL_M] = {"KeyM", 77, 0, JOY_BTN_M},
+};
+
+enum haikyu_panel_key haikyu_nnix_panel_key(const struct haikyu_event *event)
+{
+    const char *code = event->data.keyboard.code;
+    if (code)
+        for (enum haikyu_panel_key key = HAIKYU_PANEL_LEFT; key < HAIKYU_PANEL_KEY_COUNT; ++key)
+            if (strcmp(code, panel_keys[key].code) == 0)
+                return key;
+    return HAIKYU_PANEL_NONE;
+}
+
 static void poll_input(void)
 {
     static unsigned previous;
-    static const struct { const char *code; unsigned key_code, location; } keys[] = {
-        {"KeyA", 65, 0}, {"KeyD", 68, 0}, {"KeyW", 87, 0}, {"KeyS", 83, 0},
-        {"ShiftLeft", 16, 1}, {"KeyB", 66, 0}, {"Enter", 13, 0}, {"Escape", 27, 0},
-    };
     joystick_t stick = {0};
     if (sys_input_joystick(0, &stick) != 0)
         stick = (joystick_t){0};
-    const bool down[] = {
-        stick.axis_x < -STICK_THRESHOLD, stick.axis_x > STICK_THRESHOLD,
-        (stick.buttons & JOY_BTN_A) != 0, (stick.buttons & JOY_BTN_B) != 0,
-        (stick.buttons & JOY_BTN_C) != 0, (stick.buttons & JOY_BTN_D) != 0,
-        (stick.buttons & JOY_BTN_W) != 0, (stick.buttons & JOY_BTN_X) != 0,
+    const bool directions[HAIKYU_PANEL_KEY_COUNT] = {
+        [HAIKYU_PANEL_LEFT] = stick.axis_x < -STICK_THRESHOLD,
+        [HAIKYU_PANEL_RIGHT] = stick.axis_x > STICK_THRESHOLD,
+        [HAIKYU_PANEL_UP] = stick.axis_y < -STICK_THRESHOLD,
+        [HAIKYU_PANEL_DOWN] = stick.axis_y > STICK_THRESHOLD,
     };
-    for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
+    for (unsigned i = HAIKYU_PANEL_LEFT; i < HAIKYU_PANEL_KEY_COUNT; ++i) {
+        const struct panel_key *key = &panel_keys[i];
+        bool down = directions[i] || (stick.buttons & key->button);
         unsigned mask = 1u << i;
-        if (down[i] == ((previous & mask) != 0))
+        if (down == ((previous & mask) != 0))
             continue;
         previous ^= mask;
         struct haikyu_event event = {
-            .type = down[i] ? HAIKYU_KEYDOWN : HAIKYU_KEYUP,
-            .data.keyboard = {keys[i].code, keys[i].key_code, keys[i].location},
+            .type = down ? HAIKYU_KEYDOWN : HAIKYU_KEYUP,
+            .data.keyboard = {key->code, key->key_code, key->location},
         };
         dispatch(HAIKYU_DOCUMENT, &event);
         dispatch(HAIKYU_WINDOW, &event);

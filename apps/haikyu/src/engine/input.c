@@ -17,13 +17,13 @@ void haikyu_input_set_button(struct haikyu_input_system *system, enum haikyu_pla
     if (down == ((system->down[player] & bit) != 0))
         return;
 
-    bool matches = system->has_pending_tap && system->pending_player == player &&
-                   system->pending_button == button;
+    struct haikyu_pending_tap *tap = &system->taps[player];
+    bool matches = tap->active && tap->button == button;
     if (!down) {
         system->down[player] &= ~bit;
         system->held[player] &= ~bit;
         if (matches)
-            system->released = true;
+            tap->released = true;
         return;
     }
 
@@ -35,20 +35,16 @@ void haikyu_input_set_button(struct haikyu_input_system *system, enum haikyu_pla
     if (button <= HAIKYU_BUTTON_RIGHT) {
         unsigned double_bit = 1u << (HAIKYU_BUTTON_DOUBLE_UP + button);
         if (!(system->disabled_doubles[player] & double_bit) &&
-            matches && system->released && now - system->pending_time <
+            matches && tap->released && now - tap->time <
             (haikyu_milliseconds)DOUBLE_TAP_MS * HAIKYU_NUMBER_ONE) {
             system->pulses[player] |= double_bit;
-            system->has_pending_tap = false;
+            tap->active = false;
             return;
         }
     }
 
     system->held[player] |= bit;
-    system->pending_player = player;
-    system->pending_button = button;
-    system->pending_time = now;
-    system->has_pending_tap = true;
-    system->released = false;
+    *tap = (struct haikyu_pending_tap){.button = button, .time = now, .active = true};
 }
 
 void haikyu_input_disable_double(struct haikyu_input_system *system, enum haikyu_player player,

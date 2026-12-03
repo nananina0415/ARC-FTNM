@@ -32,7 +32,8 @@ target_compile_options(haikyu_engine PRIVATE ${HAIKYU_COMPILE_OPTIONS})
 
 add_executable(haikyu
     src/main.c
-    port/nnix_runtime.c port/nnix_canvas.c port/nnix_assets.c port/nnix_audio.c "${CANVAS_FONT}"
+    src/game/match.c src/game/bot.c
+    port/nnix_runtime.c port/nnix_canvas.c port/nnix_assets.c port/nnix_audio.c port/nnix_settings.c "${CANVAS_FONT}"
     ${LIBC_DIR}/crt0.s ${LIBC_DIR}/crtn.s ${LIBC_DIR}/args.c
     ${LIBC_DIR}/stdlib.c ${LIBC_DIR}/string.c ${LIBC_DIR}/stdio.c ${LIBC_DIR}/_print.c
 )

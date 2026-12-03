@@ -138,12 +138,18 @@ static void draw_entity(const struct haikyu_renderer *renderer, const struct hai
     haikyu_canvas_restore(context);
 }
 
+void haikyu_renderer_draw_layer(const struct haikyu_renderer *renderer, const struct haikyu_scene *scene,
+                                enum haikyu_layer layer)
+{
+    for (size_t i = 0; i < scene->count; ++i)
+        if (scene->entities[i].definition->layer == layer)
+            draw_entity(renderer, &scene->entities[i]);
+}
+
 void haikyu_renderer_draw(const struct haikyu_renderer *renderer, const struct haikyu_scene *scene)
 {
     for (enum haikyu_layer layer = HAIKYU_LAYER_BACKGROUND; layer < HAIKYU_LAYER_COUNT; ++layer)
-        for (size_t i = 0; i < scene->count; ++i)
-            if (scene->entities[i].definition->layer == layer)
-                draw_entity(renderer, &scene->entities[i]);
+        haikyu_renderer_draw_layer(renderer, scene, layer);
 }
 
 static void draw_frame(haikyu_milliseconds timestamp, void *user_data)

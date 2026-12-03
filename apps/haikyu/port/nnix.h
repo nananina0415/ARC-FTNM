@@ -6,7 +6,20 @@
 void haikyu_nnix_run(void);
 void haikyu_nnix_stop(void);
 void haikyu_nnix_present(void);
+bool haikyu_nnix_capture_background(void);
+void haikyu_nnix_restore_background(void);
+void haikyu_nnix_release_background(void);
 void haikyu_nnix_audio_update(haikyu_milliseconds now);
+
+enum haikyu_panel_key {
+    HAIKYU_PANEL_NONE,
+    HAIKYU_PANEL_LEFT, HAIKYU_PANEL_RIGHT, HAIKYU_PANEL_UP, HAIKYU_PANEL_DOWN,
+    HAIKYU_PANEL_A, HAIKYU_PANEL_B, HAIKYU_PANEL_C, HAIKYU_PANEL_D,
+    HAIKYU_PANEL_W, HAIKYU_PANEL_X, HAIKYU_PANEL_Y, HAIKYU_PANEL_Z, HAIKYU_PANEL_M,
+    HAIKYU_PANEL_KEY_COUNT,
+};
+
+enum haikyu_panel_key haikyu_nnix_panel_key(const struct haikyu_event *event);
 
 /* 플랫폼 완료는 입력 처리와 같은 스레드에서 순서대로 전달한다. */
 enum haikyu_nnix_job_kind {

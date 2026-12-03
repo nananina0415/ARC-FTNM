@@ -27,6 +27,8 @@ bool haikyu_renderer_init(struct haikyu_renderer *renderer, haikyu_canvas *canva
                            const struct haikyu_render_asset *assets, size_t asset_count);
 void haikyu_renderer_destroy(struct haikyu_renderer *renderer);
 void haikyu_renderer_clear(const struct haikyu_renderer *renderer);
+void haikyu_renderer_draw_layer(const struct haikyu_renderer *renderer, const struct haikyu_scene *scene,
+                                enum haikyu_layer layer);
 void haikyu_renderer_draw(const struct haikyu_renderer *renderer, const struct haikyu_scene *scene);
 
 typedef void (*haikyu_frame_step)(void *user_data);

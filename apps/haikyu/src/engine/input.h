@@ -15,16 +15,18 @@ struct haikyu_inputs {
     unsigned buttons[HAIKYU_PLAYER_COUNT];
 };
 
+struct haikyu_pending_tap {
+    enum haikyu_button button;
+    haikyu_milliseconds time;
+    bool active, released;
+};
+
 struct haikyu_input_system {
     unsigned down[HAIKYU_PLAYER_COUNT];
     unsigned held[HAIKYU_PLAYER_COUNT];
     unsigned pulses[HAIKYU_PLAYER_COUNT];
     unsigned disabled_doubles[HAIKYU_PLAYER_COUNT];
-    enum haikyu_player pending_player;
-    enum haikyu_button pending_button;
-    haikyu_milliseconds pending_time;
-    bool has_pending_tap;
-    bool released;
+    struct haikyu_pending_tap taps[HAIKYU_PLAYER_COUNT];
 };
 
 struct haikyu_key_binding {

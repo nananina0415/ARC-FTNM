@@ -61,7 +61,16 @@ struct haikyu_canvas {
     haikyu_canvas_context context;
 };
 
-static uint8_t framebuffers[2][HDMI_HEIGHT][HDMI_WIDTH][RGB] __attribute__((aligned(HDMI_FRAME_ALIGN)));
+enum { ROW_WORDS = HDMI_WIDTH * RGB / sizeof(uint64_t) };
+_Static_assert(HDMI_WIDTH * RGB % sizeof(uint64_t) == 0, "RGB row alignment");
+
+union framebuffer {
+    uint8_t pixels[HDMI_HEIGHT][HDMI_WIDTH][RGB];
+    uint64_t words[HDMI_HEIGHT][ROW_WORDS];
+};
+
+static union framebuffer framebuffers[2] __attribute__((aligned(HDMI_FRAME_ALIGN)));
+static union framebuffer *background;
 static unsigned draw_buffer;
 static haikyu_canvas game_canvas;
 
@@ -280,12 +289,45 @@ void haikyu_nnix_present(void)
 {
     while (hdmi_frame_pending())
         haikyu_nnix_audio_update(haikyu_performance_now());
-    if (sys_video_present(1, framebuffers[draw_buffer]) == 0) {
+    if (sys_video_present(1, framebuffers[draw_buffer].pixels) == 0) {
         /* 수직 공백에서 전환된 뒤에만 기존 출력 버퍼를 다시 그린다. */
         while (hdmi_frame_pending())
             haikyu_nnix_audio_update(haikyu_performance_now());
         draw_buffer ^= 1;
     }
+}
+
+static void copy_background(union framebuffer *destination, const union framebuffer *source)
+{
+    /* 레터박스 바깥의 픽셀은 두 출력 버퍼에서 검은색으로 유지된다. */
+    int bottom = game_canvas.top + game_canvas.surface.size.height;
+    for (int y = game_canvas.top; y < bottom; ++y) {
+        for (unsigned x = 0; x < ROW_WORDS; ++x)
+            destination->words[y][x] = source->words[y][x];
+        if ((y & 31) == 0)
+            haikyu_nnix_audio_update(haikyu_performance_now());
+    }
+}
+
+bool haikyu_nnix_capture_background(void)
+{
+    if (!background)
+        background = malloc(sizeof *background);
+    if (!background)
+        return false;
+    copy_background(background, &framebuffers[draw_buffer]);
+    return true;
+}
+
+void haikyu_nnix_restore_background(void)
+{
+    copy_background(&framebuffers[draw_buffer], background);
+}
+
+void haikyu_nnix_release_background(void)
+{
+    free(background);
+    background = NULL;
 }
 
 static void set_paint(struct paint *paint, struct haikyu_paint source)
@@ -411,7 +453,7 @@ void haikyu_canvas_rotate(haikyu_canvas_context *ctx, fixed radians)
 static uint8_t *pixel_address(haikyu_canvas *canvas, int x, int y)
 {
     if (canvas->on_screen)
-        return framebuffers[draw_buffer][canvas->top + y][canvas->left + x];
+        return framebuffers[draw_buffer].pixels[canvas->top + y][canvas->left + x];
     return canvas->surface.pixels + ((size_t)y * canvas->surface.size.width + x) * RGBA;
 }
 
