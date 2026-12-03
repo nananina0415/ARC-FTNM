@@ -7,12 +7,26 @@
 
 #define PCM_DMA_ALIGNMENT 32
 enum { RGB_CHANNELS = 3 };
+enum { MICROSECONDS_PER_SECOND = 1000000 };
+static uint64_t next_block_us;
+
+uint64_t cdogs_nnix_time_us(void)
+{
+    int seconds, microseconds;
+    sys_gettime(&seconds, &microseconds);
+    return (uint64_t)(uint32_t)seconds * MICROSECONDS_PER_SECOND + (unsigned)microseconds;
+}
+
+bool cdogs_nnix_pcm_ready(void)
+{
+    return cdogs_nnix_time_us() >= next_block_us;
+}
 
 enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width, unsigned height,
                                          size_t pitch_pixels)
 {
     static uint8_t frames[2][HDMI_HEIGHT][HDMI_WIDTH][RGB_CHANNELS]
-        __attribute__((aligned(HDMI_FRAME_ALIGN)));
+        __attribute__((section(".bss.cdogs_video"), aligned(HDMI_FRAME_ALIGN)));
     static unsigned slot;
 
     if (!pixels || !width || !height || pitch_pixels < width ||
@@ -81,16 +95,12 @@ enum cdogs_nnix_result cdogs_nnix_submit_pcm(const int16_t *samples, size_t fram
 {
     static int16_t blocks[2][AUDIO_BUF_SAMPLES * AUDIO_CHANNELS]
         __attribute__((aligned(PCM_DMA_ALIGNMENT)));
-    static uint64_t next_block_us;
     static unsigned slot;
 
     if (!samples || !frames || frames > AUDIO_BUF_SAMPLES)
         return CDOGS_NNIX_ERROR;
 
-    int seconds, microseconds;
-    sys_gettime(&seconds, &microseconds);
-    enum { MICROSECONDS_PER_SECOND = 1000000 };
-    uint64_t now = (uint64_t)(uint32_t)seconds * MICROSECONDS_PER_SECOND + (unsigned)microseconds;
+    uint64_t now = cdogs_nnix_time_us();
     if (now < next_block_us)
         return CDOGS_NNIX_BUSY;
 

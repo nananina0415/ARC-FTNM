@@ -3,6 +3,7 @@
 import argparse
 import filecmp
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +20,14 @@ BUILD_DIR = BUILD_ROOT / "cdogs-windows"
 DEPENDENCY_DIR = BUILD_ROOT / "cdogs-windows-deps"
 MINGW_PLATFORM = "x86_64-w64-mingw32"
 EXE_PATH = BUILD_DIR / "src" / "cdogs-sdl.exe"
+
+ARC_968_GUID = "0300f020790000000600000000000000"
+# ARC-968은 두 번째 축의 양수가 오른쪽, 첫 번째 축의 양수가 위쪽이다.
+ARC_968_MAPPING = (
+    f"{ARC_968_GUID},ARC-968,"
+    "a:b0,b:b1,rightshoulder:b2,leftshoulder:b3,back:b8,start:b9,"
+    "leftx:a1,lefty:a0~,platform:Windows,"
+)
 
 
 def prepare_release(repository, tag, archive_name, directory_name, sha256):
@@ -104,7 +113,14 @@ def main():
     if args.build_only:
         print(EXE_PATH)
         return 0
-    return subprocess.run([EXE_PATH], cwd=EXE_PATH.parent).returncode
+
+    env = os.environ.copy()
+    user_mapping = env.get("SDL_GAMECONTROLLERCONFIG")
+    env["SDL_GAMECONTROLLERCONFIG"] = (
+        f"{ARC_968_MAPPING}\n{user_mapping}" if user_mapping else ARC_968_MAPPING
+    )
+    env["CDOGS_STRAFE_CONTROLLER_GUID"] = ARC_968_GUID
+    return subprocess.run([EXE_PATH], cwd=EXE_PATH.parent, env=env).returncode
 
 
 if __name__ == "__main__":

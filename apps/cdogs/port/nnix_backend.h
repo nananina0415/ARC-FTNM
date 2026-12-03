@@ -38,5 +38,7 @@ bool cdogs_nnix_poll_input(struct cdogs_nnix_input *input);
  * OK일 때만 블록이 제출된다. BUSY이면 같은 블록을 다시 시도할 수 있다.
  * ERROR는 잘못된 인자 또는 장치 미지원이다. 반환하면 원본 PCM은 재사용할 수 있다. */
 enum cdogs_nnix_result cdogs_nnix_submit_pcm(const int16_t *samples, size_t frames);
+bool cdogs_nnix_pcm_ready(void);
+uint64_t cdogs_nnix_time_us(void);
 
 #endif

@@ -6,10 +6,10 @@ static const struct {
     int command;
     const char *name;
 } panel_buttons[] = {
-    {JOY_BTN_A, CMD_STRAFE, "A"},
-    {JOY_BTN_W, CMD_BUTTON1, "W"},
-    {JOY_BTN_X, CMD_BUTTON2, "X"},
-    {JOY_BTN_Y, CMD_GRENADE, "Y"},
+    {JOY_BTN_A, CMD_BUTTON1, "A"},
+    {JOY_BTN_B, CMD_BUTTON2, "B"},
+    {JOY_BTN_C, CMD_GRENADE, "C"},
+    {JOY_BTN_D, CMD_STRAFE, "D"},
     {JOY_BTN_P, CMD_ESC, "P"},
     {JOY_BTN_M, CMD_MAP, "M"},
 };
