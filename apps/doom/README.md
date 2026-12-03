@@ -133,7 +133,7 @@ DOOM 내부 렌더는 320×200이고, HDMI 출력은 640×480이다.
 - 이때 렌더 가속기(`mmix-fpga/pseudo/render/`)가 있으면(`sys_render_open()`) `doom_set_render_funcs()`로 기둥·span·어둡게 하기를 가속기에 넘기고, `doom_init()` 뒤 colormap 표를 가속기에 올린다. 가속기가 받지 못하는 명령(colormap 표 밖, DDR 밖의 원본)은 PureDOOM이 CPU로 그린다.
 - 변환기가 없으면 PureDOOM의 `DOOM_USE_VGA_SIZE`로 확대한 640×480 프레임버퍼(`DOOM_FRAMEBUFFER_WIDTH` / `DOOM_FRAMEBUFFER_HEIGHT`)를 `sys_video_present()`로 낸다. `DOOM_DOUBLE_BUFFER`로 버퍼 두 개를 번갈아 내보낸다.
 
-게임 루프는 회차마다 `doom_force_update()`로 tic 하나와 렌더 하나를 돌리고 화면을 낸다. 한 회차가 1/35초보다 길면 게임이 그만큼 느리게 흐른다.
+게임 루프는 회차마다 지난 회차 뒤 흐른 시간(1/35초 tic 수, 최대 4)만큼 tic을 돌리고 화면을 한 번 그려 낸다. 게임 속도가 실제 시간과 같고, 한 회차가 1/35초보다 길면 한 화면 사이에 tic이 여러 개 진행된다. 새 tic이 지나지 않았으면 기다린다.
 
 모니터를 정하지 않으면 게임 화면이 480줄 전체를 쓴다(세로 1.2배, 4:3 화면에서 원래 비율). 640×480을 4:3이 아닌 패널에 꽉 채워 늘리는 모니터는 `MONITOR`로 정해 빌드한다.
 

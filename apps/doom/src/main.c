@@ -160,8 +160,52 @@ static void doom_input(void)
  * CPU는 글자 상자만 다음 출력 버퍼에 그리고 마스크 창에 표시한다. 변환기가 없으면 doom_get_framebuffer의 RGB 화면을 낸다. */
 static unsigned char* g_mask = 0;  // 변환기 글자 마스크 창. 0이면 변환기 없음
 
+#ifdef DOOM_USE_VGA_SIZE
+/* FPS: 내보낸 화면 수를 1초마다 세어 소수 첫째 자리까지 오른쪽 위에 글자 상자로 보인다.
+ * 글자 상자는 D_Display가 프레임마다 지우므로 내보내기 직전에 넣는다. */
+#define FPS_MARGIN 4  // 그림 오른쪽 위 모서리에서 떨어진 화소
+static unsigned long fps_start_us;
+static unsigned long fps_frames;
+static doom_char_t fps_text[16] = { 'F', 'P', 'S', ' ', '-', '-', 0 };
+
+static void fps_push(void)
+{
+    int sec, usec;
+    sys_gettime(&sec, &usec);
+    unsigned long now = (unsigned long)sec * 1000000 + (unsigned)usec;
+    if (!fps_start_us)
+        fps_start_us = now;
+    fps_frames++;
+    unsigned long elapsed = now - fps_start_us;
+    if (elapsed >= 1000000)
+    {
+        unsigned long tenths = (fps_frames * 10000000UL + elapsed / 2) / elapsed;
+        char line[16];
+        int n = sprintf(line, "FPS %lu.%lu", tenths / 10, tenths % 10);
+        for (int i = 0; i <= n; i++)
+            fps_text[i] = (doom_char_t)line[i];
+        fps_frames = 0;
+        fps_start_us = now;
+    }
+    int cells = 0;
+    while (fps_text[cells])
+        cells++;
+    doom_textbox_t box = {
+        fps_text,
+        DOOM_FRAMEBUFFER_WIDTH - DOOM_LETTERBOX_RIGHT - cells * DOOM_TEXT_CELL_WIDTH - FPS_MARGIN,
+        DOOM_LETTERBOX_TOP + FPS_MARGIN,
+        cells,
+        1,
+    };
+    doom_push_textbox(&box);
+}
+#endif
+
 static void present(void)
 {
+#ifdef DOOM_USE_VGA_SIZE
+    fps_push();
+#endif
     if (!g_mask)
     {
         // register long r255 __asm__("$255") = (long)doom_get_framebuffer(3 /* RGB */);
@@ -175,6 +219,48 @@ static void present(void)
     doom_draw_crosshair(1);
     sys_video_indexed_present(doom_get_screen_palette());
     doom_draw_crosshair(0);
+}
+
+/* 게임 진행: 지난 회차 뒤 흐른 시간(1/35초 tic 수)만큼 tic을 돌리고 화면은 한 번 그린다.
+ * 게임 속도가 실제 시간과 같고, 회차가 1/35초보다 길면 한 화면 사이에 tic이 여러 개 진행된다.
+ * 새 tic이 아직 지나지 않았으면 지날 때까지 기다린다. 한 번에 따라잡는 tic은 MAX_CATCHUP_TICS까지다.
+ * D_DoomLoop(singletics)의 tic 하나 처리 순서를 그대로 쓴다. */
+#define MAX_CATCHUP_TICS 4  // 로딩처럼 오래 멈춘 뒤 게임이 한꺼번에 몰려 진행되지 않게 한다
+static int last_tic = -1;   // 마지막으로 진행한 시각(I_GetTime). 화면 전환 중에는 따라잡지 않는다
+
+static void update(void)
+{
+    if (is_wiping_screen)
+    {
+        D_UpdateWipe();
+        last_tic = I_GetTime();
+        return;
+    }
+    int now = I_GetTime();
+    if (last_tic < 0)
+        last_tic = now - 1;
+    while (now == last_tic)
+        now = I_GetTime();
+    int tics = now - last_tic;
+    if (tics > MAX_CATCHUP_TICS)
+        tics = MAX_CATCHUP_TICS;
+    last_tic = now;
+
+    I_StartFrame();
+    while (tics-- > 0)
+    {
+        I_StartTic();
+        D_ProcessEvents();
+        G_BuildTiccmd(&netcmds[consoleplayer][maketic % BACKUPTICS]);
+        if (advancedemo)
+            D_DoAdvanceDemo();
+        M_Ticker();
+        G_Ticker();
+        gametic++;
+        maketic++;
+    }
+    S_UpdateSounds(players[consoleplayer].mo);
+    D_Display();
 }
 
 int main(int argc, char** argv)
@@ -222,9 +308,7 @@ int main(int argc, char** argv)
     {
         doom_input();
 
-        // 호출마다 D_DoomLoop를 한 번만 돌고 돌아와 매번 present한다.
-        // PureDOOM은 singletics라 한 번에 tic 하나를 돌린다. 한 회차가 1/35초보다 길면 게임이 그만큼 느리게 흐른다.
-        doom_force_update();
+        update();
 
         // DOOM_MUTE_SFX로 빌드하면 효과음 버퍼를 믹서에 보내지 않는다(음악만 들어 보는 시험용)
 #ifndef DOOM_MUTE_SFX
