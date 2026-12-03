@@ -8,6 +8,7 @@ use super::frame::FrameConvert;
 use super::hdmi::Hdmi;
 use super::map::{self, Target};
 use super::ram::Ram;
+use super::render::RenderAccel;
 use super::rom::BootRom;
 use super::sd::SdSpi;
 use super::sys::SysControl;
@@ -36,6 +37,8 @@ pub struct SystemBus {
     pub console: Console,
     pub sd: SdSpi,
     pub frame: FrameConvert,
+    /// 렌더 가속기. 넣은 명령을 곧바로 frame의 원본 창에 그린다
+    pub render: RenderAccel,
     pub hdmi: Hdmi,
     pub opl: Opl,
     pub mixer: Mixer,
@@ -54,6 +57,7 @@ impl SystemBus {
             console: Console::new(),
             sd,
             frame: FrameConvert::new(),
+            render: RenderAccel::new(),
             hdmi: Hdmi::new(),
             opl: Opl::new(),
             mixer: Mixer::new(),
@@ -94,6 +98,7 @@ impl SystemBus {
             Target::Console => &mut self.console,
             Target::Sd => &mut self.sd,
             Target::Frame => &mut self.frame,
+            Target::Render => &mut self.render,
             Target::Hdmi => &mut self.hdmi,
             Target::Opl => &mut self.opl,
             Target::Mixer => &mut self.mixer,
@@ -116,6 +121,10 @@ impl SystemBus {
         if target == Target::Frame && self.frame.take_start() {
             let address = self.frame.convert(&mut self.ram);
             self.hdmi.present(address);
+        }
+        // 렌더 명령: RAM의 텍스처로 원본 창에 그린다
+        if target == Target::Render {
+            self.render.draw(&self.ram, self.frame.screen_mut());
         }
         // 효과음 재생 요청과 비프는 소리 스레드로
         if let Some(tx) = &self.audio {

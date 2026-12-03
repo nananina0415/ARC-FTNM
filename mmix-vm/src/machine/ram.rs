@@ -65,6 +65,11 @@ impl Ram {
         self.chunks[c].as_ref().map_or(0, |chunk| chunk[(addr as usize) & (CHUNK - 1)])
     }
 
+    /// RAM 밖은 0
+    pub fn byte_or_zero(&self, addr: u64) -> u8 {
+        if addr < self.size { self.byte(addr) } else { 0 }
+    }
+
     pub fn set_byte(&mut self, addr: u64, value: u8) {
         let c = (addr >> CHUNK_BITS) as usize;
         let chunk = self.chunks[c].get_or_insert_with(|| Box::new([0; CHUNK]));

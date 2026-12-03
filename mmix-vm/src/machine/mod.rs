@@ -8,6 +8,7 @@ pub mod frame;
 pub mod hdmi;
 pub mod map;
 pub mod ram;
+pub mod render;
 pub mod rom;
 pub mod sd;
 pub mod sys;

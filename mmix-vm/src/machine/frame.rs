@@ -55,6 +55,11 @@ impl FrameConvert {
         (self.last + 1) % 3
     }
 
+    /// 원본 창(64 KB). 렌더 가속기가 그린다
+    pub fn screen_mut(&mut self) -> &mut [u8] {
+        &mut self.source[..]
+    }
+
     pub fn take_start(&mut self) -> bool {
         std::mem::take(&mut self.started)
     }

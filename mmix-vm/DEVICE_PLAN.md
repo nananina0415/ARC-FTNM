@@ -13,7 +13,7 @@ mmix-vm이 흉내 내는 보드(`MMIX_BOARD`, 지금은 PA100T-EDU)의 RAM과 MM
 
 - RAM: 주소 [0, MEM_SIZE). MEM_SIZE는 보드의 `board.ld`. 쓴 64 KB 단위만 잡는다.
 - MMIO: 주소 [2^48, 2^49)의 오프셋, 블록 = 오프셋 / 4096. boot=1이면 [0, 2^16)도 같은 오프셋의 MMIO(부트 ROM)다.
-- 블록 0~15 부트 ROM, 16 콘솔, 17 SD, 24~27 HDMI, 34 타이머, 35 USB, 0xFF80~0xFFBF 프레임 변환기, 0xFFFD 시스템 제어, 0xFFFE 믹서, 0xFFFF OPL. 그 밖은 오류.
+- 블록 0~15 부트 ROM, 16 콘솔, 17 SD, 24~27 HDMI, 34 타이머, 35 USB, 0xFF80~0xFFBF 프레임 변환기, 0xFFFC 렌더 가속기, 0xFFFD 시스템 제어, 0xFFFE 믹서, 0xFFFF OPL. 그 밖은 오류.
 - 읽기는 옥타 단위로 읽어 필요한 바이트를 고른다. 부분 쓰기(옥타가 아닌 store)는 프레임 변환기만 받고, 다른 장치로 가면 오류다.
 
 ## 단계

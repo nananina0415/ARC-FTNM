@@ -9,7 +9,7 @@ FPGA용 바이너리는 VM에서 반드시 돌아야 한다. VM은 FPGA보다 �
 | 경로 | 내용 | 계획·기준 |
 |---|---|---|
 | `src/cpu/` | MMIX 전체 명령 집합 해석기. 부동소수점은 x86-64·AArch64 `asm!` | `CPU_PLAN.md` |
-| `src/machine/` | 흉내 내는 보드: RAM, MMIO 디코더, 부트 ROM, 시스템 제어, 타이머, 콘솔, SD, 프레임 변환기, HDMI, OPL·믹서, USB | `DEVICE_PLAN.md` |
+| `src/machine/` | 흉내 내는 보드: RAM, MMIO 디코더, 부트 ROM, 시스템 제어, 타이머, 콘솔, SD, 프레임 변환기, 렌더 가속기, HDMI, OPL·믹서, USB | `DEVICE_PLAN.md` |
 | `src/host/` | 호스트 연결: 데스크톱 창·키보드·게임패드, Linux 키오스크 화면·입력, 소리 | `HOST_PLAN.md` |
 | `src/bin/mmo.rs` | mmixal `.mmo`를 mmix-sim 규칙으로 실행해 MMIXware `mmix`와 결과를 맞춰 보는 도구 | `CPU_PLAN.md` |
 | `build.rs` | 흉내 낼 보드를 골라 RAM 크기와 장치 맵을 정한다 | |
