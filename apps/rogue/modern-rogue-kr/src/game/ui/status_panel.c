@@ -280,8 +280,25 @@ static void draw_stats(void)
     snprintf(stats[6], sizeof stats[6], lang_text(TXT_STATS_WEAPON),
              cur_weapon ? weapon : lang_text(TXT_LABEL_NONE));
 
-    for (int i = 0; i < PANEL_ROWS; ++i)
-        draw_label(DUNGEON_ROWS + i, STAT_COLUMN, NUMCOLS, stats[i], FALSE);
+    // 체력이 최대의 절반 이하이면 노랑, 4분의 1 이하이면 빨강(허기 표시와 같은 색)
+    uint32_t health_color = 0;
+#if ROGUE_COLOR
+    if (dungeon_colors && max_hp > 0) {
+        if (pstats.s_hpt * 4 <= max_hp)
+            health_color = 0xff657b;
+        else if (pstats.s_hpt * 2 <= max_hp)
+            health_color = 0xffdf57;
+    }
+#endif
+    for (int i = 0; i < PANEL_ROWS; ++i) {
+        if (i == HEALTH_ROW) {
+            uint16_t line[NUMCOLS + 1];
+            decode_text_line(line, stats[i], NUMCOLS - STAT_COLUMN);
+            draw_text_with_color(DUNGEON_ROWS + i, STAT_COLUMN, NUMCOLS, line, FALSE, health_color);
+        } else {
+            draw_label(DUNGEON_ROWS + i, STAT_COLUMN, NUMCOLS, stats[i], FALSE);
+        }
+    }
 
     if (hungry_state) {
         char hunger[STAT_TEXT_BYTES];
