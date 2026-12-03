@@ -9,6 +9,7 @@
 #include "sys.h"
 #include "device/audio.h"
 #include "device/frame.h"
+#include "device/render.h"
 #include "device/usb.h"
 #include "panel_input.h"
 
@@ -89,6 +90,55 @@ static void do_music(void)
     }
 }
 
+/* 렌더 가속기(device/render.h): 기둥·span·어둡게 하기를 FPGA가 프레임 변환기 원본 창에 그린다.
+ * 가속기가 받지 못하는 명령(colormap 표 밖, DDR 밖의 원본)은 -1을 돌려 PureDOOM이 CPU로 그린다. */
+#define RENDER_RAM_LIMIT (1UL << 30)  // 가속기가 읽는 DDR 주소 범위
+static render_regs_t* g_render;
+static const unsigned char* g_colormaps;  // doom_init 뒤에 정한다. 그 전에는 모든 명령을 CPU로 그린다
+
+/* colormap 표 안의 번호. 표 밖이면 -1 */
+static int render_map(const unsigned char* colormap)
+{
+    unsigned long offset = (unsigned long)(colormap - g_colormaps);
+    if (!g_colormaps || (offset & 255) || offset >= RENDER_COLORMAPS * 256)
+        return -1;
+    return (int)(offset >> 8);
+}
+
+static int render_column_cb(const unsigned char* source, int dest, int count, const unsigned char* colormap,
+                            unsigned int frac, unsigned int step)
+{
+    int map = render_map(colormap);
+    if (map < 0 || count > 255 || (unsigned long)source >= RENDER_RAM_LIMIT)
+        return -1;
+    render_column(g_render, source, (unsigned)dest, (unsigned)count, (unsigned)map, frac, step);
+    return 0;
+}
+
+static int render_span_cb(const unsigned char* flat, int dest, int count, const unsigned char* colormap,
+                          unsigned int xfrac, unsigned int yfrac, unsigned int xstep, unsigned int ystep)
+{
+    int map = render_map(colormap);
+    if (map < 0 || count > 511 || (unsigned long)flat >= RENDER_RAM_LIMIT)
+        return -1;
+    render_span(g_render, flat, (unsigned)dest, (unsigned)count, (unsigned)map, xfrac, yfrac, xstep, ystep);
+    return 0;
+}
+
+static int render_darken_cb(int top, const unsigned char* colormap)
+{
+    int map = render_map(colormap);
+    if (map < 0)
+        return -1;
+    render_darken(g_render, (unsigned)top, (unsigned)map);
+    return 0;
+}
+
+static void render_wait_cb(void)
+{
+    render_wait(g_render);
+}
+
 static void doom_input(void)
 {
     joystick_t joystick;
@@ -140,6 +190,15 @@ int main(int argc, char** argv)
     {
         doom_set_screen((unsigned char*)screen);
         g_mask = (unsigned char*)mask;
+
+        /* 가속기는 변환기 원본 창에 그리므로 원본 창을 화면으로 쓸 때만 붙인다 */
+        void* regs;
+        if (sys_render_open(&regs) == 0)
+        {
+            static const doom_render_funcs_t funcs = { render_column_cb, render_span_cb, render_darken_cb, render_wait_cb };
+            g_render = (render_regs_t*)regs;
+            doom_set_render_funcs(&funcs);
+        }
     }
 
     doom_set_default_int("key_strafeleft",  DOOM_KEY_A);
@@ -148,6 +207,11 @@ int main(int argc, char** argv)
 
     doom_init(argc, argv, DOOM_FLAG_HIDE_MOUSE_OPTIONS);
     log_open = 0;  // 시작 과정이 끝났다. 이후 출력은 버린다
+    if (g_render)
+    {
+        render_load_colormaps(g_render, doom_get_colormaps());
+        g_colormaps = doom_get_colormaps();
+    }
 
     /* 음악 악기: WAD의 GENMIDI lump(OPL 악기 정의)를 커널 MIDI 신디사이저에 넘긴다 */
     int genmidi = W_CheckNumForName("GENMIDI");

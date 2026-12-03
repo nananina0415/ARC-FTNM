@@ -130,6 +130,7 @@ FPGA 링크 스크립트는 `libc/crtn.s`가 예약한 전역 레지스터를 �
 DOOM 내부 렌더는 320×200이고, HDMI 출력은 640×480이다.
 
 - FPGA에 프레임 변환기(`mmix-fpga/pseudo/frame/frame.pseudo`)가 있으면 `sys_video_indexed_open()`이 돌려준 원본 창을 `doom_set_screen()`으로 게임 화면에 쓴다. 매 프레임 글자 상자를 다음 출력 버퍼에 그리고 마스크 창에 표시한 뒤(`doom_draw_text_boxes()`), 조준점을 원본 창에 그려 `sys_video_indexed_present()`로 팔레트와 함께 넘긴다. 팔레트 변환, 확대, 레터박스, 출력 버퍼 쓰기와 화면 전환은 변환기가 한다.
+- 이때 렌더 가속기(`mmix-fpga/pseudo/render/`)가 있으면(`sys_render_open()`) `doom_set_render_funcs()`로 기둥·span·어둡게 하기를 가속기에 넘기고, `doom_init()` 뒤 colormap 표를 가속기에 올린다. 가속기가 받지 못하는 명령(colormap 표 밖, DDR 밖의 원본)은 PureDOOM이 CPU로 그린다.
 - 변환기가 없으면 PureDOOM의 `DOOM_USE_VGA_SIZE`로 확대한 640×480 프레임버퍼(`DOOM_FRAMEBUFFER_WIDTH` / `DOOM_FRAMEBUFFER_HEIGHT`)를 `sys_video_present()`로 낸다. `DOOM_DOUBLE_BUFFER`로 버퍼 두 개를 번갈아 내보낸다.
 
 게임 루프는 회차마다 `doom_force_update()`로 tic 하나와 렌더 하나를 돌리고 화면을 낸다. 한 회차가 1/35초보다 길면 게임이 그만큼 느리게 흐른다.
