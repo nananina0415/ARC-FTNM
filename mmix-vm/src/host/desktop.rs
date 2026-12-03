@@ -51,8 +51,12 @@ pub fn run(shared: Arc<Shared>, scale: Scale) -> Result<(), String> {
         }
         let now = shared.frame_serial.load(Ordering::Acquire);
         if now != serial {
+            #[cfg(feature = "stats")]
+            let start = std::time::Instant::now();
             buffer.copy_from_slice(&shared.frame.lock().unwrap());
             serial = now;
+            #[cfg(feature = "stats")]
+            shared.count_present(start);
         }
         window.update_with_buffer(&buffer, WIDTH, HEIGHT).map_err(|e| e.to_string())?;
     }

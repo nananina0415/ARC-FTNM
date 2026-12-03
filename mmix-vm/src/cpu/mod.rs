@@ -121,6 +121,9 @@ pub struct Cpu {
     resume: Option<Resume>,
     /// 마지막 GET rQ 때의 rQ. 그 뒤 1이 된 비트는 PUT rQ가 지우지 못한다
     rq_seen: u64,
+    /// opcode별 실행 수(stats 기능)
+    #[cfg(feature = "stats")]
+    pub opcodes: Box<[u64; 256]>,
 }
 
 impl Cpu {
@@ -138,6 +141,8 @@ impl Cpu {
             config,
             resume: None,
             rq_seen: 0,
+            #[cfg(feature = "stats")]
+            opcodes: Box::new([0; 256]),
         };
         cpu.reset();
         cpu
@@ -248,6 +253,10 @@ impl Cpu {
         let mut op = (inst >> 24) as u8;
         if let Some(Resume { rop: RESUME_SET, .. }) = resume {
             op = ORI;
+        }
+        #[cfg(feature = "stats")]
+        {
+            self.opcodes[op as usize] += 1;
         }
         let mut c = Ctx {
             loc,

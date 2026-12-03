@@ -176,6 +176,8 @@ pub fn run(shared: Arc<Shared>) -> Result<(), String> {
         let now = shared.frame_serial.load(Ordering::Acquire);
         if now != serial {
             serial = now;
+            #[cfg(feature = "stats")]
+            let start = std::time::Instant::now();
             let frame = shared.frame.lock().unwrap();
             for y in 0..HEIGHT {
                 for sy in 0..scale {
@@ -192,6 +194,9 @@ pub fn run(shared: Arc<Shared>) -> Result<(), String> {
                     }
                 }
             }
+            drop(frame);
+            #[cfg(feature = "stats")]
+            shared.count_present(start);
         }
         std::thread::sleep(Duration::from_millis(8));
     }

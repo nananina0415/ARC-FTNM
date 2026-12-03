@@ -45,6 +45,9 @@ pub struct SystemBus {
     pub usb: UsbHid,
     /// 소리 스레드로 보내는 채널(효과음 버퍼, 비프). OPL은 opl.audio로 따로 보낸다
     pub audio: Option<Sender<AudioEvent>>,
+    /// RAM·MMIO 접근 수(stats 기능)
+    #[cfg(feature = "stats")]
+    pub stats: crate::stats::BusStats,
 }
 
 impl SystemBus {
@@ -63,6 +66,8 @@ impl SystemBus {
             mixer: Mixer::new(),
             usb: UsbHid::new(None),
             audio: None,
+            #[cfg(feature = "stats")]
+            stats: crate::stats::BusStats::new(),
         }
     }
 
@@ -108,11 +113,19 @@ impl SystemBus {
 
     fn mmio_read(&mut self, offset: u64) -> Result<u64, BusError> {
         let (target, off) = map::decode(offset).ok_or(BusError)?;
+        #[cfg(feature = "stats")]
+        {
+            self.stats.mmio_read[target as usize] += 1;
+        }
         self.device(target).read(off)
     }
 
     fn mmio_write(&mut self, offset: u64, data: u64, mask: u8) -> Result<(), BusError> {
         let (target, off) = map::decode(offset).ok_or(BusError)?;
+        #[cfg(feature = "stats")]
+        {
+            self.stats.mmio_write[target as usize] += 1;
+        }
         if mask != 0xff && !map::accepts_partial(target) {
             return Err(BusError);
         }
@@ -157,6 +170,10 @@ fn lane(addr: u64, size: Size) -> (u32, u8) {
 
 impl Bus for SystemBus {
     fn fetch(&mut self, addr: u64) -> Result<u32, BusError> {
+        #[cfg(feature = "stats")]
+        {
+            self.stats.fetch += 1;
+        }
         self.load(addr, Size::Tetra).map(|v| v as u32)
     }
 
@@ -170,6 +187,10 @@ impl Bus for SystemBus {
         if !self.ram.contains(addr, size.bytes()) {
             return Err(BusError);
         }
+        #[cfg(feature = "stats")]
+        {
+            self.stats.ram_load += 1;
+        }
         Ok(self.ram.read(addr, size.bytes()))
     }
 
@@ -181,6 +202,10 @@ impl Bus for SystemBus {
         }
         if !self.ram.contains(addr, size.bytes()) {
             return Err(BusError);
+        }
+        #[cfg(feature = "stats")]
+        {
+            self.stats.ram_store += 1;
         }
         self.ram.write(addr, size.bytes(), value);
         Ok(())

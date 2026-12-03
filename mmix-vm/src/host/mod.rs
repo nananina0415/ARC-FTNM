@@ -52,6 +52,11 @@ pub struct Shared {
     pub quit: AtomicBool,
     /// 기계가 멈췄다(화면·입력 루프가 끝난다)
     pub done: AtomicBool,
+    /// 화면 스레드가 새 프레임을 호스트 화면에 옮긴 횟수와 걸린 시간(stats 기능)
+    #[cfg(feature = "stats")]
+    pub presents: AtomicU64,
+    #[cfg(feature = "stats")]
+    pub present_ns: AtomicU64,
 }
 
 impl Shared {
@@ -62,7 +67,18 @@ impl Shared {
             input: [AtomicU32::new(0), AtomicU32::new(0)],
             quit: AtomicBool::new(false),
             done: AtomicBool::new(false),
+            #[cfg(feature = "stats")]
+            presents: AtomicU64::new(0),
+            #[cfg(feature = "stats")]
+            present_ns: AtomicU64::new(0),
         }
+    }
+
+    /// 화면 스레드의 프레임 옮기기 한 번(stats 기능)
+    #[cfg(feature = "stats")]
+    pub fn count_present(&self, since: std::time::Instant) {
+        self.presents.fetch_add(1, Ordering::Relaxed);
+        self.present_ns.fetch_add(since.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }
 
     pub fn set_input(&self, source: Source, bits: u32) {

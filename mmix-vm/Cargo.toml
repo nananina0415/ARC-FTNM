@@ -22,3 +22,11 @@ desktop = ["dep:minifb", "dep:gilrs"]
 audio = ["dep:cpal", "dep:opal_nrp"]
 # Linux 키오스크: DRM/KMS 화면(drm), 키보드·게임패드(evdev)
 kiosk = ["dep:drm", "dep:evdev"]
+# 성능 측정 계수(--stats). 평소 빌드에는 넣지 않는다(PERF_PLAN.md)
+stats = []
+
+# 프로파일러용: release 최적화에 디버그 심볼을 남긴다. 프레임 포인터는 RUSTFLAGS로 켠다(PERF_PLAN.md)
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = false

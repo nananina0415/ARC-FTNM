@@ -63,13 +63,35 @@ pub struct Machine {
     pub cpu: Cpu,
     pub bus: SystemBus,
     host: Option<HostState>,
+    /// 입력 스크립트: (명령 수, 그때부터의 USB 입력 비트). 명령 수 순서
+    script: Vec<(u64, u32)>,
+    next_script: usize,
+    /// 실행 수·PC 표본·호스트 일(stats 기능)
+    #[cfg(feature = "stats")]
+    pub stats: crate::stats::MachineStats,
 }
 
 impl Machine {
     /// 리셋 상태의 보드. RAM 크기는 보드의 MEM_SIZE. `sd`는 SD 카드 디스크 이미지(없으면 카드 없음)
     pub fn new(rom: BootRom, sd: Option<File>) -> Machine {
         let sd = SdSpi::new(sd.map(SdCard::new));
-        Machine { cpu: Cpu::new(Config::default()), bus: SystemBus::new(board::MEM_SIZE, rom, sd), host: None }
+        Machine {
+            cpu: Cpu::new(Config::default()),
+            bus: SystemBus::new(board::MEM_SIZE, rom, sd),
+            host: None,
+            script: Vec::new(),
+            next_script: 0,
+            #[cfg(feature = "stats")]
+            stats: crate::stats::MachineStats::new(),
+        }
+    }
+
+    /// 입력 스크립트: 실행한 명령 수가 각 항목의 수에 이르면 USB 조이스틱 입력을 그 비트(host::input)로 바꾼다.
+    /// 호스트 입력이 있으면 함께 OR한다. 같은 실행을 재현하는 측정용이다
+    pub fn set_input_script(&mut self, mut script: Vec<(u64, u32)>) {
+        script.sort_by_key(|&(at, _)| at);
+        self.script = script;
+        self.next_script = 0;
     }
 
     /// 화면·입력 연결: 60 Hz마다 화면을 `shared`에 쓰고, USB 조이스틱 입력을 `shared`에서 읽는다
@@ -93,11 +115,24 @@ impl Machine {
 
     fn run_inner(&mut self, limit: Option<u64>) -> End {
         let mut n = 0u64;
+        let mut next_input = self.script.get(self.next_script).map_or(u64::MAX, |&(at, _)| at);
         loop {
             if limit.is_some_and(|l| n >= l) {
                 return End::Limit;
             }
+            if n >= next_input {
+                self.bus.usb.script = Some(self.script[self.next_script].1);
+                self.next_script += 1;
+                next_input = self.script.get(self.next_script).map_or(u64::MAX, |&(at, _)| at);
+            }
             n += 1;
+            #[cfg(feature = "stats")]
+            {
+                self.stats.executed += 1;
+                if n % crate::stats::PC_SAMPLE_INTERVAL == 0 {
+                    *self.stats.pcs.entry(self.cpu.pc).or_insert(0) += 1;
+                }
+            }
             match self.cpu.step(&mut self.bus) {
                 Ok(()) => {}
                 Err(Stop::Halt) => return End::Halt,
@@ -117,6 +152,10 @@ impl Machine {
 
     /// 호스트 쪽 일: 화면 갱신, P 버튼, 끄기 요청. 꺼져야 하면 참
     fn host_tick(&mut self) -> bool {
+        #[cfg(feature = "stats")]
+        {
+            self.stats.host_ticks += 1;
+        }
         let Some(h) = &mut self.host else { return false };
         if h.shared.quit.load(Ordering::Relaxed) {
             return true;
@@ -126,6 +165,11 @@ impl Machine {
             self.bus.hdmi.scanout(&self.bus.ram, &mut h.frame);
             h.shared.publish_frame(&h.frame);
             h.next_vsync = (h.next_vsync + VSYNC).max(now);
+            #[cfg(feature = "stats")]
+            {
+                self.stats.scanouts += 1;
+                self.stats.scanout_ns += now.elapsed().as_nanos() as u64;
+            }
         }
         // P 버튼(mmix-fpga/pseudo/power/power.pseudo PowerControl): 3초 누르면 꺼짐, 짧게 눌렀다 떼면 뗌 표시
         if h.shared.input() & host::input::P != 0 {

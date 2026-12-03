@@ -3,6 +3,9 @@
 #[cfg(not(mmix_board = "PA100T-EDU"))]
 compile_error!("이 보드의 장치 맵이 없다(src/machine/map.rs)");
 
+/// Target 순서대로의 이름(측정 출력용)
+pub const TARGET_NAMES: [&str; 11] = ["ROM", "콘솔", "SD", "HDMI", "타이머", "USB", "프레임", "렌더", "시스템", "믹서", "OPL"];
+
 /// MMIO 장치
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
