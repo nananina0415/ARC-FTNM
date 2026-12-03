@@ -366,15 +366,7 @@ impl Cpu {
             return self.slow(bus);
         }
         let loc = self.pc;
-        self.icache.check_generation(bus.code_generation());
-        let inst = match self.icache.get(loc) {
-            (Some(inst), _, _) => inst,
-            (None, page, i) => {
-                let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
-                self.icache.put(loc, page, i, inst);
-                inst
-            }
-        };
+        let inst = self.fetch(bus, loc)?;
         self.pc = loc.wrapping_add(4);
         #[cfg(feature = "stats")]
         {
@@ -384,6 +376,20 @@ impl Cpu {
             return Ok(());
         }
         self.general(bus, loc, inst, None)
+    }
+
+    /// `loc`의 명령어. 읽어 둔 것이 없으면 버스에서 읽어 둔다
+    #[inline(always)]
+    fn fetch<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<u32, Stop> {
+        self.icache.check_generation(bus.code_generation());
+        match self.icache.get(loc) {
+            (Some(inst), _) => Ok(inst),
+            (None, slot) => {
+                let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
+                self.icache.put(loc, slot, inst);
+                Ok(inst)
+            }
+        }
     }
 
     /// 동적 trap·RESUME 끼워 넣기를 확인해야 할 때의 명령 하나
@@ -407,15 +413,7 @@ impl Cpu {
             Some(r) => (self.pc.wrapping_sub(4), r.inst),
             None => {
                 let loc = self.pc;
-                self.icache.check_generation(bus.code_generation());
-                let inst = match self.icache.get(loc) {
-                    (Some(inst), _, _) => inst,
-                    (None, page, i) => {
-                        let inst = bus.fetch(loc & !3).map_err(|_| Stop::Fault(Fault::Fetch { loc }))?;
-                        self.icache.put(loc, page, i, inst);
-                        inst
-                    }
-                };
+                let inst = self.fetch(bus, loc)?;
                 self.pc = loc.wrapping_add(4);
                 (loc, inst)
             }
@@ -786,13 +784,15 @@ impl Cpu {
             // 레지스터 스택
             PUSHGO | PUSHGOI => {
                 self.pc = c.w;
-                self.push(c, bus)?;
+                self.push(c.xx, c.loc, bus)?;
+                c.dest = None;
             }
             PUSHJ | PUSHJB => {
                 self.pc = z;
-                self.push(c, bus)?;
+                self.push(c.xx, c.loc, bus)?;
+                c.dest = None;
             }
-            POP => self.pop(c, bus)?,
+            POP => self.pop(c.xx, c.yz, c.loc, bus)?,
             SAVE => {
                 if (c.xx as u32) < self.big_g || c.yy != 0 || c.zz != 0 {
                     return Err(illegal(c));
@@ -936,6 +936,47 @@ impl Cpu {
                 self.count(loc, op);
                 return Ok(true);
             }
+            // PUSHJ·PUSHGO: 형식에 X_DEST가 있어 일반 경로처럼 $X를 결과 레지스터로 정한 뒤 레지스터 스택을 민다
+            PUSHJ | PUSHJB | PUSHGO | PUSHGOI => {
+                let target = if op & 0xfe == PUSHJ {
+                    let yz = (inst & 0xffff) as i64 - if op & 1 != 0 { 0x1_0000 } else { 0 };
+                    loc.wrapping_add((yz << 2) as u64)
+                } else {
+                    self.reg(yy).wrapping_add(z(self))
+                };
+                self.install_dest(xx, bus, loc)?;
+                self.pc = target;
+                self.push(xx, loc, bus)?;
+                self.count(loc, op);
+                return Ok(true);
+            }
+            POP => {
+                self.pop(xx, (inst & 0xffff) as u64, loc, bus)?;
+                self.count(loc, op);
+                return Ok(true);
+            }
+            GETA | GETAB => {
+                let yz = (inst & 0xffff) as i64 - if op & 1 != 0 { 0x1_0000 } else { 0 };
+                loc.wrapping_add((yz << 2) as u64)
+            }
+            // GO: $X ← 다음 명령 주소, PC ← $Y + Z
+            GO | GOI => {
+                let target = self.reg(yy).wrapping_add(z(self));
+                let dest = self.install_dest(xx, bus, loc)?;
+                self.write(dest, self.pc);
+                self.pc = target;
+                self.count(loc, op);
+                return Ok(true);
+            }
+            // STCO: 옥타에 상수 X를 쓴다
+            STCO | STCOI => {
+                let w = self.reg(yy).wrapping_add(z(self));
+                let addr = Size::Octa.align(w);
+                self.icache.store(addr);
+                bus.store(addr, Size::Octa, xx as u64).map_err(|_| mem_fault(loc, w))?;
+                self.count(loc, op);
+                return Ok(true);
+            }
             _ => return Ok(false),
         };
         let dest = self.install_dest(xx, bus, loc)?;
@@ -953,46 +994,47 @@ impl Cpu {
     }
 
     /// PUSHJ·PUSHGO: $X(전역이면 rL 자리)를 구멍으로 남기고 그 아래 로컬을 감춘다. rJ = 다음 명령 주소
-    fn push<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
-        let mut xx = c.xx as u32;
+    /// `xx`는 명령의 X, `loc`은 명령 주소다. 형식의 X_DEST에 따른 `install_dest`는 부르는 쪽이 먼저 한다
+    #[inline(always)]
+    fn push<B: Bus>(&mut self, xx: usize, loc: u64, bus: &mut B) -> Result<(), Stop> {
+        let mut xx = xx as u32;
         if xx >= self.big_g {
             xx = self.big_l;
             self.big_l += 1;
-            self.make_room(bus, c.loc)?;
+            self.make_room(bus, loc)?;
         }
         // 구멍에 감춘 레지스터 수를 적는다
         let k = self.ring(xx);
         self.l[k] = xx as u64;
-        c.x = c.loc.wrapping_add(4);
-        self.g[RJ] = c.x;
+        self.g[RJ] = loc.wrapping_add(4);
         self.big_l -= xx + 1;
         self.o = self.o.wrapping_add(xx + 1);
         self.g[RO] = self.g[RO].wrapping_add(((xx + 1) as u64) << 3);
         self.g[RL] = self.big_l as u64;
-        c.dest = None;
         Ok(())
     }
 
-    /// POP X,YZ: 결과 X개를 남기고 감췄던 로컬을 되살린 뒤 rJ + 4·YZ로 간다
-    fn pop<B: Bus>(&mut self, c: &mut Ctx, bus: &mut B) -> Result<(), Stop> {
-        let xx = c.xx as u32;
+    /// POP X,YZ: 결과 X개를 남기고 감췄던 로컬을 되살린 뒤 rJ + 4·YZ로 간다. `loc`은 명령 주소
+    #[inline]
+    fn pop<B: Bus>(&mut self, xx: usize, yz: u64, loc: u64, bus: &mut B) -> Result<(), Stop> {
+        let xx = xx as u32;
         let mut y = 0;
         if xx != 0 && xx <= self.big_l {
             y = self.l[self.ring(xx - 1)];
         }
         if self.g[RS] == self.g[RO] {
-            self.stack_load(bus, c.loc)?;
+            self.stack_load(bus, loc)?;
         }
         let k = (self.l[self.ring(self.lmask)] & 0xff) as u32; // 칸 O-1: 구멍
         while self.o.wrapping_sub(self.s) <= k {
-            self.stack_load(bus, c.loc)?;
+            self.stack_load(bus, loc)?;
         }
         self.big_l = (k + if xx <= self.big_l { xx } else { self.big_l + 1 }).min(self.big_g);
         if self.big_l > k {
             let hole = self.ring(self.lmask);
             self.l[hole] = y;
         }
-        self.pc = self.g[RJ].wrapping_add(c.yz << 2);
+        self.pc = self.g[RJ].wrapping_add(yz << 2);
         self.o = self.o.wrapping_sub(k + 1);
         self.g[RO] = self.g[RO].wrapping_sub(((k + 1) as u64) << 3);
         self.g[RL] = self.big_l as u64;
