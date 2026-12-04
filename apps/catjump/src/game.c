@@ -225,7 +225,7 @@ uint64_t score(const game_t* game)
 
 static sky_phase_t sky_phase(uint64_t points)
 {
-    enum { DAY_POINTS = 140, TWILIGHT_POINTS = 40, NIGHT_POINTS = 160,
+    enum { DAY_POINTS = 160, TWILIGHT_POINTS = 80, NIGHT_POINTS = 160,
            CYCLE_POINTS = DAY_POINTS + NIGHT_POINTS + 2 * TWILIGHT_POINTS };
     const unsigned cycle = points % CYCLE_POINTS;
     if (cycle < DAY_POINTS) return DAYLIGHT;
