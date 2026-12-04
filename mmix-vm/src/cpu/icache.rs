@@ -50,13 +50,25 @@ impl ICache {
         self.code.fill(0);
     }
 
-    /// 버스의 코드 세대가 바뀌었으면 비운다
+    /// 버스의 코드 세대가 바뀌었으면 비우고 참
     #[inline]
-    pub fn check_generation(&mut self, generation: u64) {
+    pub fn check_generation(&mut self, generation: u64) -> bool {
         if generation != self.generation {
             self.flush();
             self.generation = generation;
+            return true;
         }
+        false
+    }
+
+    #[inline]
+    pub fn same_generation(&self, generation: u64) -> bool {
+        generation == self.generation
+    }
+
+    /// 페이지 번호마다 읽어 둔 명령이 있는지의 비트 표 주소(번역 코드가 store 때 본다). 표는 다시 잡지 않는다
+    pub fn code_bits(&self) -> u64 {
+        self.code.as_ptr() as u64
     }
 
     /// `loc`의 읽어 둔 명령어(없으면 None)와 그 칸 위치
@@ -103,17 +115,18 @@ impl ICache {
         }
     }
 
-    /// CPU가 `addr`에 썼다: 그 페이지에 읽어 둔 명령이 있으면 비운다
+    /// CPU가 `addr`에 썼다: 그 페이지에 읽어 둔 명령이 있으면 비우고 참
     #[inline]
-    pub fn store(&mut self, addr: u64) {
+    pub fn store(&mut self, addr: u64) -> bool {
         let key = addr >> PAGE_BITS;
         if key >= TRACKED_PAGES || self.code[(key / 64) as usize] & (1 << (key % 64)) == 0 {
-            return;
+            return false;
         }
         self.code[(key / 64) as usize] &= !(1 << (key % 64));
         if let Some(&b) = self.index.get(&key) {
             self.entries[b..b + PER_PAGE].fill(0);
         }
+        true
     }
 }
 

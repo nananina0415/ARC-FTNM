@@ -29,6 +29,10 @@ pub fn div_unsigned(hi: u64, y: u64, z: u64) -> (u64, u64) {
     if hi >= z {
         return (hi, y);
     }
+    // 상위가 0이면(rD = 0, 흔한 경우) 64비트 나눗셈으로 된다. 위 조건에서 z ≠ 0이다
+    if hi == 0 {
+        return (y / z, y % z);
+    }
     let n = ((hi as u128) << 64) | y as u128;
     ((n / z as u128) as u64, (n % z as u128) as u64)
 }

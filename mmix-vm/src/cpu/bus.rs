@@ -47,6 +47,21 @@ pub trait Bus {
     fn pending(&self) -> bool {
         false
     }
+
+    /// 번역 코드가 RAM을 직접 읽고 쓸 수 있게 내주는 정보. 없으면 `Cpu::run`이 번역을 쓰지 않는다
+    fn ram_view(&mut self) -> Option<RamView> {
+        None
+    }
+}
+
+/// RAM의 호스트 메모리 배치. 주소는 `Cpu::run` 한 번 동안 바뀌지 않아야 한다.
+/// RAM [0, size)는 64 KB 덩어리로 나뉘고, `chunks`는 덩어리마다 첫 바이트의 주소(아직 잡지 않았으면 0)를 담은 표다.
+/// 값은 빅엔디언이다. `boot`가 가리키는 bool이 참이면 [0, 2^16)은 RAM이 아니다(부트 ROM)
+#[derive(Clone, Copy, Debug)]
+pub struct RamView {
+    pub chunks: u64,
+    pub size: u64,
+    pub boot: u64,
 }
 
 /// 캐시 관리 명령 종류

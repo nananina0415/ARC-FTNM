@@ -18,6 +18,13 @@ impl Ram {
         self.size
     }
 
+    /// 덩어리 표의 주소(`RamView::chunks`). 덩어리마다 첫 바이트 주소이고 아직 잡지 않았으면 0이다.
+    /// `Option<Box<_>>`은 None이 0인 포인터 하나로 표현된다. 표 자체는 다시 잡지 않는다
+    pub fn chunk_table(&self) -> u64 {
+        const _: () = assert!(CHUNK_BITS == 16);
+        self.chunks.as_ptr() as u64
+    }
+
     pub fn contains(&self, addr: u64, len: u64) -> bool {
         addr < self.size && len <= self.size - addr
     }

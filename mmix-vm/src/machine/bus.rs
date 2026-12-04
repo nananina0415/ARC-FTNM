@@ -14,7 +14,7 @@ use super::sd::SdSpi;
 use super::sys::SysControl;
 use super::timer::Timer;
 use super::usb::UsbHid;
-use crate::cpu::bus::{Bus, BusError, Size};
+use crate::cpu::bus::{Bus, BusError, RamView, Size};
 use crate::host::AudioEvent;
 use std::sync::mpsc::Sender;
 
@@ -185,6 +185,10 @@ impl Bus for SystemBus {
     #[inline]
     fn pending(&self) -> bool {
         self.sys.has_event()
+    }
+
+    fn ram_view(&mut self) -> Option<RamView> {
+        Some(RamView { chunks: self.ram.chunk_table(), size: self.ram.size(), boot: &self.sys.boot as *const bool as u64 })
     }
 
     fn fetch(&mut self, addr: u64) -> Result<u32, BusError> {

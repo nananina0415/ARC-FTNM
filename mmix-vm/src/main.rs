@@ -7,6 +7,7 @@
 //!   --input-script: 줄마다 "<명령 수> [버튼...]". 실행한 명령 수가 그 수에 이르면 USB 조이스틱 입력을 그 버튼들로 바꾼다
 //!                   (버튼: a b c d w x y z p m left right up down, 없으면 모두 뗌. #부터는 주석). 측정용 재현 입력이다
 //!   --stats: 끝날 때 <접두어>.txt(요약)와 <접두어>.pcs(게스트 PC 표본)를 쓴다(stats 기능으로 빌드했을 때)
+//!   --no-jit: 블록 번역(JIT) 없이 해석기만 쓴다
 //! 종료 코드: 꺼짐·HALT·명령 수 한도는 0, 폴트는 오류 코드의 종류(1 CPU, 2 보드, 3 BIOS, 4 커널, 5 알 수 없음),
 //! 인자·파일 오류는 64. 폴트의 전체 코드와 설명은 표준 오류로 낸다.
 
@@ -28,7 +29,7 @@ const EXIT_USAGE: i32 = 64;
 fn usage() -> ! {
     eprintln!(
         "사용법: mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <파일>] [--headless] [--kiosk] \
-         [--scale 1|2|4] [--input-script <파일>] [--stats <접두어>]"
+         [--scale 1|2|4] [--input-script <파일>] [--stats <접두어>] [--no-jit]"
     );
     exit(EXIT_USAGE);
 }
@@ -122,6 +123,7 @@ fn main() {
     let mut scale = 1usize;
     let mut script_path = None;
     let mut stats_prefix = None;
+    let mut no_jit = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -134,6 +136,7 @@ fn main() {
             "--scale" => scale = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage()),
             "--input-script" => script_path = Some(args.next().unwrap_or_else(|| usage())),
             "--stats" => stats_prefix = Some(args.next().unwrap_or_else(|| usage())),
+            "--no-jit" => no_jit = true,
             _ => usage(),
         }
     }
@@ -160,6 +163,9 @@ fn main() {
     });
 
     let mut m = Machine::new(rom, sd);
+    if no_jit {
+        m.cpu.disable_jit();
+    }
     if let Some(p) = &script_path {
         m.set_input_script(read_input_script(p));
     }

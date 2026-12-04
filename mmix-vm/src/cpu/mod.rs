@@ -6,6 +6,7 @@ mod float;
 mod fpu;
 mod icache;
 mod int;
+mod jit;
 pub mod opcode;
 pub mod special;
 
@@ -22,11 +23,13 @@ pub struct Config {
     pub halt_on_trap0: bool,
     /// 리셋 뒤 rN 값(버전 바이트와 생성 시각). FPGA는 0이다
     pub serial: u64,
+    /// `Cpu::run`이 자주 실행하는 블록을 번역해 실행한다(jit.rs). stats 기능은 opcode를 해석기에서 세므로 끈다
+    pub jit: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { ring_size: 256, halt_on_trap0: true, serial: 0 }
+        Config { ring_size: 256, halt_on_trap0: true, serial: 0, jit: !cfg!(feature = "stats") }
     }
 }
 
@@ -108,6 +111,8 @@ pub struct Cpu {
     pub g: [u64; 256],
     /// 로컬 레지스터 링. 칸 i(절대 위치)는 l[i & lmask]이고, 다 차면 늘린다(`make_room`)
     l: Vec<u64>,
+    /// l의 시작 주소(번역 코드가 링을 직접 읽고 쓴다). l을 다시 잡을 때 고친다
+    l_base: usize,
     lmask: u32,
     /// rL, rG
     big_l: u32,
@@ -140,6 +145,20 @@ pub struct Cpu {
     attention: bool,
     /// 읽어 둔 명령어
     icache: icache::ICache,
+    /// 블록 번역기. 끄면 None
+    jit: Option<Box<jit::Jit>>,
+    /// 번역 코드·helper가 멈춘 이유와 helper의 실패 표시
+    jit_stop: Option<Stop>,
+    jit_status: u32,
+    /// 블록 출구가 다음 블록으로 이어 갈 수 있는 icount 상한(그 블록이 끝나도 명령 수 한도·rI 기한을 넘지 않는다)
+    jit_limit: u64,
+    /// 블록이 비어 있는 출구 칸으로 나갔으면 칸 번호 + 1. 다음에 찾은 블록을 그 칸에 잇는다
+    jit_link: u64,
+    /// 번역 코드가 읽는 RAM 덩어리 표, RAM 크기, 부트 겹침 표시 주소, 코드 페이지 비트 표 주소. `run`이 들어올 때 정한다
+    jit_chunks: u64,
+    jit_ram_size: u64,
+    jit_boot: u64,
+    jit_code_bits: u64,
     /// opcode별 실행 수(stats 기능)
     #[cfg(feature = "stats")]
     pub opcodes: Box<[u64; 256]>,
@@ -148,9 +167,11 @@ pub struct Cpu {
 impl Cpu {
     pub fn new(config: Config) -> Cpu {
         assert!(config.ring_size >= 256 && config.ring_size.is_power_of_two(), "링 크기는 256 이상의 2의 거듭제곱");
+        let jit = if config.jit { jit::Jit::new().map(Box::new) } else { None };
         let mut cpu = Cpu {
             g: [0; 256],
             l: vec![0; config.ring_size],
+            l_base: 0,
             lmask: (config.ring_size - 1) as u32,
             big_l: 0,
             big_g: 255,
@@ -171,11 +192,26 @@ impl Cpu {
             ru_skip: 0,
             attention: false,
             icache: icache::ICache::new(),
+            jit,
+            jit_stop: None,
+            jit_status: 0,
+            jit_limit: 0,
+            jit_link: 0,
+            jit_chunks: 0,
+            jit_ram_size: 0,
+            jit_boot: 0,
+            jit_code_bits: 0,
             #[cfg(feature = "stats")]
             opcodes: Box::new([0; 256]),
         };
+        cpu.l_base = cpu.l.as_mut_ptr() as usize;
         cpu.reset();
         cpu
+    }
+
+    /// 블록 번역을 끈다(해석기만 쓴다)
+    pub fn disable_jit(&mut self) {
+        self.jit = None;
     }
 
     /// FPGA 리셋과 같다: 모든 레지스터 0, L=0, G=255, rO=rS=0, PC=0
@@ -202,6 +238,9 @@ impl Cpu {
         self.ru_skip = 0;
         self.attention = false;
         self.icache.flush();
+        if let Some(j) = &mut self.jit {
+            j.flush();
+        }
     }
 
     /// 특수 레지스터 값. rC·rI·rU는 실행 명령 수로 계산한다
@@ -313,6 +352,7 @@ impl Cpu {
             l[(i & mask) as usize] = self.l[(i & self.lmask) as usize];
         }
         self.l = l;
+        self.l_base = self.l.as_mut_ptr() as usize;
         self.lmask = mask;
         Ok(())
     }
@@ -321,7 +361,7 @@ impl Cpu {
     fn stack_store<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<(), Stop> {
         let addr = self.g[RS];
         let k = (self.s & self.lmask) as usize;
-        self.icache.store(addr);
+        self.code_store(addr);
         bus.store(Size::Octa.align(addr), Size::Octa, self.l[k]).map_err(|_| mem_fault(loc, addr))?;
         self.g[RS] = addr.wrapping_add(8);
         self.s = self.s.wrapping_add(1);
@@ -340,9 +380,23 @@ impl Cpu {
 
     /// 명령을 최대 `budget`개 실행하고 실행한 수를 돌려준다. 버스가 확인을 요청하면(`Bus::pending`) 그 명령 뒤에 돌아온다.
     /// 호출 한 번에 여러 명령을 돌아 명령마다 드는 함수 진입·복귀를 없앤다
+    /// 번역한 블록이 있으면 블록 단위로 실행한다(jit.rs)
     pub fn run<B: Bus>(&mut self, bus: &mut B, budget: u64) -> (u64, Result<(), Stop>) {
+        let use_jit = self.jit.is_some() && self.jit_enter(bus);
         let mut n = 0;
         while n < budget {
+            if use_jit && !self.attention && !self.ru_exact {
+                if let Some((k, result)) = self.jit_block(bus, budget - n) {
+                    n += k;
+                    if result.is_err() {
+                        return (n, result);
+                    }
+                    if bus.pending() {
+                        break;
+                    }
+                    continue;
+                }
+            }
             n += 1;
             if let Err(e) = self.step_inline(bus) {
                 return (n, Err(e));
@@ -352,6 +406,134 @@ impl Cpu {
             }
         }
         (n, Ok(()))
+    }
+
+    /// 번역 코드가 읽을 RAM·코드 표 위치를 정한다. 버스가 RAM을 내주지 않으면 번역을 쓰지 않는다
+    fn jit_enter<B: Bus>(&mut self, bus: &mut B) -> bool {
+        let Some(view) = bus.ram_view() else { return false };
+        self.jit_chunks = view.chunks;
+        self.jit_ram_size = view.size;
+        self.jit_boot = view.boot;
+        self.jit_code_bits = self.icache.code_bits();
+        self.jit_link = 0;
+        true
+    }
+
+    /// PC의 블록을 실행한다. 블록이 없거나(아직 덜 실행됐거나 번역할 수 없음) 지금 돌릴 수 없으면 None(해석기가 한 명령)
+    #[inline]
+    fn jit_block<B: Bus>(&mut self, bus: &mut B, room: u64) -> Option<(u64, Result<(), Stop>)> {
+        if self.icache.check_generation(bus.code_generation()) {
+            self.jit.as_mut()?.flush();
+        }
+        if self.jit.as_ref()?.has_pending() {
+            self.jit.as_mut()?.poll();
+        }
+        let pc = self.pc;
+        let lg = jit::lg_key(self.big_l, self.big_g);
+        let link = std::mem::take(&mut self.jit_link);
+        let (f, len) = match self.jit.as_mut()?.lookup(pc, lg) {
+            jit::Lookup::Run(f, len) => (f, len),
+            jit::Lookup::Interpret => return None,
+            jit::Lookup::Compile => {
+                self.jit_request(bus);
+                return None;
+            }
+        };
+        let len = len as u64;
+        // 명령 수 한도 안에서 끝나야 하고, rI가 블록 안에서 0이 되면 그 명령에서 정확히 세워야 한다
+        let to_interval = self.ri_hit.wrapping_sub(self.icount);
+        if len > room || (1..=len).contains(&to_interval) {
+            return None;
+        }
+        // 직전 블록이 비어 있는 출구 칸으로 나와 바로 이 블록에 왔다(해석기를 거치지 않았다)
+        if link != 0 {
+            self.jit.as_mut()?.link(link - 1, pc, lg);
+        }
+        // 이어 가는 블록도 끝나서 한도와 rI 기한(ri_hit의 바로 앞 명령까지)을 넘지 않도록
+        let mut end = self.icount.wrapping_add(room);
+        if to_interval != 0 && to_interval <= room {
+            end = self.icount.wrapping_add(to_interval - 1);
+        }
+        self.jit_limit = end.saturating_sub(jit::MAX_LEN as u64);
+        let before = self.icount;
+        self.jit_status = 0;
+        let entry: jit::EntryFn = unsafe { std::mem::transmute(self.jit.as_ref()?.entry) };
+        let status = unsafe { entry(f, self as *mut Cpu as *mut u8, bus as *mut B as *mut u8) };
+        let k = self.icount.wrapping_sub(before);
+        if status == jit::STATUS_OK {
+            Some((k, Ok(())))
+        } else {
+            Some((k, Err(self.jit_stop.take().unwrap_or(Stop::Halt))))
+        }
+    }
+
+    /// 블록 끝에서 해석기가 실행한 명령 뒤에 바로 이어 갈 블록(jit.rs h_next). 디스패처의 확인을 여기서 한다:
+    /// rQ·rK·RESUME 확인이 필요 없고, 버스가 확인을 요청하지 않았고, 코드 세대가 그대로이고, 명령 수가 jit_limit 안이다
+    fn jit_next<B: Bus>(&mut self, bus: &mut B) -> usize {
+        if self.attention
+            || self.ru_exact
+            || bus.pending()
+            || !self.icache.same_generation(bus.code_generation())
+            || self.icount > self.jit_limit
+        {
+            return 0;
+        }
+        let lg = jit::lg_key(self.big_l, self.big_g);
+        self.jit.as_ref().map_or(0, |j| j.probe(self.pc, lg))
+    }
+
+    /// PC부터 블록을 모아 번역을 요청한다(번역 스레드가 하고, 그동안은 해석기로 실행한다)
+    #[cold]
+    fn jit_request<B: Bus>(&mut self, bus: &mut B) {
+        let mut insts = Vec::with_capacity(jit::MAX_LEN);
+        let mut loc = self.pc;
+        loop {
+            let Ok(inst) = self.fetch(bus, loc) else { break };
+            insts.push((loc, inst));
+            loc = loc.wrapping_add(4);
+            if jit::ends_block(inst) || insts.len() >= jit::MAX_LEN || loc & 0xfff == 0 {
+                break;
+            }
+        }
+        if insts.is_empty() {
+            return;
+        }
+        let (big_l, big_g) = (self.big_l, self.big_g);
+        if let Some(j) = &mut self.jit {
+            j.request::<B>(insts, big_l, big_g);
+        }
+    }
+
+    /// 블록 끝에서 해석기가 명령 하나를 실행한다(`step`과 같고, 동적 trap·RESUME 확인은 `run`이 블록 밖에서 한다)
+    fn exec_one<B: Bus>(&mut self, bus: &mut B, loc: u64, inst: u32) -> Result<(), Stop> {
+        self.pc = loc.wrapping_add(4);
+        #[cfg(feature = "stats")]
+        {
+            self.opcodes[(inst >> 24) as usize] += 1;
+        }
+        if self.fast(bus, loc, inst)? {
+            return Ok(());
+        }
+        self.general(bus, loc, inst, None)
+    }
+
+    #[cold]
+    fn flush_jit(&mut self) {
+        if let Some(j) = &mut self.jit {
+            j.flush();
+        }
+    }
+
+    /// CPU가 addr에 쓴다: 그 페이지에 읽어 둔 명령이 있었으면 그 페이지의 명령과 번역한 블록을 버리고 참
+    #[inline]
+    fn code_store(&mut self, addr: u64) -> bool {
+        if !self.icache.store(addr) {
+            return false;
+        }
+        if let Some(j) = &mut self.jit {
+            j.invalidate_page(addr >> 12);
+        }
+        true
     }
 
     /// 명령 하나를 실행한다. rQ∧rK가 0이 아니면 명령 대신 동적 trap으로 rTT에 간다
@@ -381,7 +563,9 @@ impl Cpu {
     /// `loc`의 명령어. 읽어 둔 것이 없으면 버스에서 읽어 둔다
     #[inline(always)]
     fn fetch<B: Bus>(&mut self, bus: &mut B, loc: u64) -> Result<u32, Stop> {
-        self.icache.check_generation(bus.code_generation());
+        if self.icache.check_generation(bus.code_generation()) {
+            self.flush_jit();
+        }
         match self.icache.get(loc) {
             (Some(inst), _) => Ok(inst),
             (None, slot) => {
@@ -908,7 +1092,7 @@ impl Cpu {
                 let w = self.reg(yy).wrapping_add(z(self));
                 let size = [Size::Byte, Size::Wyde, Size::Tetra, Size::Octa][((op >> 2) & 3) as usize];
                 let addr = size.align(w);
-                self.icache.store(addr);
+                self.code_store(addr);
                 bus.store(addr, size, self.reg(xx)).map_err(|_| mem_fault(loc, w))?;
                 self.count(loc, op);
                 return Ok(true);
@@ -972,7 +1156,7 @@ impl Cpu {
             STCO | STCOI => {
                 let w = self.reg(yy).wrapping_add(z(self));
                 let addr = Size::Octa.align(w);
-                self.icache.store(addr);
+                self.code_store(addr);
                 bus.store(addr, Size::Octa, xx as u64).map_err(|_| mem_fault(loc, w))?;
                 self.count(loc, op);
                 return Ok(true);
@@ -989,7 +1173,7 @@ impl Cpu {
     #[inline]
     fn store_mem<B: Bus>(&mut self, bus: &mut B, c: &Ctx, size: Size, value: u64) -> Result<(), Stop> {
         let addr = size.align(c.w);
-        self.icache.store(addr);
+        self.code_store(addr);
         bus.store(addr, size, value).map_err(|_| mem_fault(c.loc, c.w))
     }
 
@@ -1061,7 +1245,7 @@ impl Cpu {
         loop {
             let v = if k == RZ + 1 { ((self.big_g as u64) << 56) | (self.g[RA] & 0xffff_ffff) } else { self.g[k] };
             let addr = self.g[RS];
-            self.icache.store(addr);
+            self.code_store(addr);
             bus.store(Size::Octa.align(addr), Size::Octa, v).map_err(|_| mem_fault(c.loc, addr))?;
             self.s = self.s.wrapping_add(1);
             self.g[RS] = addr.wrapping_add(8);
