@@ -48,7 +48,7 @@ mmix-vm --rom <rom.bin> [--sd <디스크 이미지>] [--max 명령수] [--ppm <�
 
 | 인자 | 뜻 |
 |---|---|
-| `--rom` | BIOS ROM 이미지(`nnix-os/build/rom/rom.bin`, 64 KB 이하) |
+| `--rom` | BIOS ROM 이미지(`build/nnix-os/rom/rom.bin`, 64 KB 이하) |
 | `--sd` | SD 카드 디스크 이미지(FAT32, 읽고 쓴다). 없으면 카드 없음 |
 | `--max` | 이만큼 명령을 실행하면 멈춘다 |
 | `--ppm` | 끝날 때 화면(640×480)을 PPM 파일로 저장한다 |
