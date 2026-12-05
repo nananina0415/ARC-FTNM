@@ -2,8 +2,9 @@
 #define NNIX_PI_FF_H
 
 // 파이용 FatFs 호환층. 메뉴와 앱이 FatFs로 직접 부르는 함수만 POSIX 파일로 제공한다(runtime/c/ff_posix.c).
-// 이름·값·반환 규약은 FatFs R0.15(nnix-os/third_party/fatfs/ff.h)와 같다. 경로는 앱 폴더(nnix SD 루트) 기준이다.
-// FIL.obj.sclust는 FatFs의 시작 클러스터 대신 그 파일 경로의 번호다(proc_execve가 경로로 되돌린다).
+// 이름·값·반환 규약은 FatFs R0.15(nnix-os/third_party/fatfs/ff.h)와 같다.
+// 경로: "/"로 시작하면 nnix SD 루트(환경 변수 NNIX_ROOT) 기준, 아니면 게임 폴더(현재 디렉터리) 기준이다.
+// FIL·DIR의 obj.sclust는 FatFs의 시작 클러스터 대신 그 경로의 번호다(kernel_exec_app이 경로로 되돌린다).
 
 #include <stdint.h>
 #include <stdio.h>
@@ -19,6 +20,8 @@ typedef DWORD LBA_t;
 
 #define FF_LFN_BUF 255
 #define FF_SFN_BUF 12
+// 파일 시스템 경로(nnix_pi_path 결과) 버퍼 크기
+#define NNIX_PI_PATH_MAX 1024
 
 typedef enum {
     FR_OK = 0,
@@ -70,7 +73,7 @@ typedef struct {
 typedef struct {
     FFOBJID obj;
     void* dir;  // DIR* (dirent.h)
-    char path[FF_LFN_BUF + 1];
+    char path[NNIX_PI_PATH_MAX];
 } DIR;
 
 typedef struct {
@@ -106,7 +109,10 @@ FSIZE_t f_tell(FIL* fp);
 FSIZE_t f_size(FIL* fp);
 int f_eof(FIL* fp);
 
-// 앱 폴더 기준 경로를 파일 시스템 경로로 바꾼다("/a" → "a"). 런타임의 다른 C 부분도 쓴다
-const char* nnix_pi_path(const char* path);
+// nnix 경로를 파일 시스템 절대 경로로 바꿔 out(NNIX_PI_PATH_MAX바이트)에 쓰고 out을 돌려준다. 너무 길면 NULL.
+// 런타임의 다른 부분(proc.c, files.rs)도 쓴다
+const char* nnix_pi_path(const char* path, char* out);
+// nnix SD 루트의 파일 시스템 경로
+const char* nnix_pi_root(void);
 
 #endif

@@ -1,4 +1,4 @@
-// FatFs 호환층(include/fatfs/ff.h)의 POSIX 구현. 경로는 앱 폴더(현재 디렉터리) 기준이다.
+// FatFs 호환층(include/fatfs/ff.h)의 POSIX 구현. "/"로 시작하는 경로는 nnix SD 루트, 나머지는 게임 폴더(현재 디렉터리) 기준이다.
 
 #define _GNU_SOURCE
 #include "fatfs/ff.h"
@@ -11,7 +11,40 @@
 #include <time.h>
 #include <unistd.h>
 
-// FIL.obj.sclust 대신 쓰는 경로 번호표. 번호는 FatFs 클러스터처럼 2부터다(0은 "없음")
+// nnix SD 루트. 메뉴가 처음 뜬 디렉터리이고, 실행하는 앱에는 환경 변수 NNIX_ROOT로 물려준다
+static char root[NNIX_PI_PATH_MAX];
+
+__attribute__((constructor)) static void init_root(void) {
+    const char* r = getenv("NNIX_ROOT");
+    if (r && *r && strlen(r) < sizeof root) strcpy(root, r);
+    else if (!getcwd(root, sizeof root)) strcpy(root, "/");
+    setenv("NNIX_ROOT", root, 1);
+}
+
+const char* nnix_pi_root(void) {
+    return root;
+}
+
+const char* nnix_pi_path(const char* path, char* out) {
+    if (path[0] == '0' && path[1] == ':') path += 2;
+    char base[NNIX_PI_PATH_MAX];
+    if (*path == '/' || *path == '\\') {
+        while (*path == '/' || *path == '\\') path++;
+        strcpy(base, root);
+    } else if (!getcwd(base, sizeof base)) {
+        return NULL;
+    }
+    size_t n = strlen(base);
+    const char* sep = *path && base[n - 1] != '/' ? "/" : "";
+    int w = snprintf(out, NNIX_PI_PATH_MAX, "%s%s%s", base, sep, path);
+    if (w < 0 || w >= NNIX_PI_PATH_MAX) return NULL;
+    // FatFs는 "\"도 구분자로 받는다
+    for (char* c = out + n; *c; c++)
+        if (*c == '\\') *c = '/';
+    return out;
+}
+
+// FIL·DIR.obj.sclust 대신 쓰는 경로 번호표(파일 시스템 절대 경로). 번호는 FatFs 클러스터처럼 2부터다(0은 "없음")
 #define PATHS 256
 static char* paths[PATHS];
 static int path_count;
@@ -24,16 +57,17 @@ static DWORD path_number(const char* path) {
     return paths[path_count] ? (DWORD)(path_count++ + 2) : 0;
 }
 
-// proc.c: 경로 번호 → 경로(앱 폴더 기준). 없으면 NULL
+// proc.c: 경로 번호 → 경로. 없으면 NULL
 const char* nnix_pi_path_of(long number) {
     long i = number - 2;
     return i >= 0 && i < path_count ? paths[i] : NULL;
 }
 
-const char* nnix_pi_path(const char* path) {
-    while (*path == '/') path++;
-    return *path ? path : ".";
-}
+// 경로를 바꿀 수 없으면(너무 김) FR_INVALID_NAME으로 돌아간다
+#define MAP(var, path)                              \
+    char var##_buf[NNIX_PI_PATH_MAX];               \
+    const char* var = nnix_pi_path(path, var##_buf); \
+    if (!var) return FR_INVALID_NAME
 
 static FRESULT result(int err) {
     switch (err) {
@@ -60,7 +94,7 @@ FRESULT f_mount(FATFS* fs, const TCHAR* path, BYTE opt) {
 }
 
 FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode) {
-    const char* p = nnix_pi_path(path);
+    MAP(p, path);
     int flags = (mode & FA_WRITE) ? ((mode & FA_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
     if (mode & FA_CREATE_ALWAYS) flags |= O_CREAT | O_TRUNC;
     else if (mode & FA_CREATE_NEW) flags |= O_CREAT | O_EXCL;
@@ -157,13 +191,13 @@ void nnix_pi_rewinddir(void* dir);
 int nnix_pi_readdir(void* dir, char* name, int size);
 
 FRESULT f_opendir(DIR* dp, const TCHAR* path) {
-    const char* p = nnix_pi_path(path);
+    MAP(p, path);
     void* d = nnix_pi_opendir(p);
     if (!d) return result(errno);
     dp->dir = d;
-    strncpy(dp->path, p, FF_LFN_BUF);
-    dp->path[FF_LFN_BUF] = '\0';
-    dp->obj.sclust = 0;
+    strcpy(dp->path, p);
+    // 메뉴가 게임 폴더를 열어 얻은 번호를 실행할 때 넘긴다
+    dp->obj.sclust = path_number(p);
     return FR_OK;
 }
 
@@ -185,7 +219,7 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno) {
             fno->fname[0] = '\0';
             return r < 0 ? result(-r) : FR_OK;
         }
-        char full[2 * FF_LFN_BUF + 2];
+        char full[NNIX_PI_PATH_MAX + FF_LFN_BUF + 2];
         snprintf(full, sizeof full, "%s/%s", dp->path, name);
         struct stat st;
         if (stat(full, &st) != 0) continue;
@@ -195,7 +229,7 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno) {
 }
 
 FRESULT f_stat(const TCHAR* path, FILINFO* fno) {
-    const char* p = nnix_pi_path(path);
+    MAP(p, path);
     struct stat st;
     if (stat(p, &st) != 0) return result(errno);
     if (fno) {
@@ -206,11 +240,12 @@ FRESULT f_stat(const TCHAR* path, FILINFO* fno) {
 }
 
 FRESULT f_mkdir(const TCHAR* path) {
-    return mkdir(nnix_pi_path(path), 0755) == 0 ? FR_OK : result(errno);
+    MAP(p, path);
+    return mkdir(p, 0755) == 0 ? FR_OK : result(errno);
 }
 
 FRESULT f_unlink(const TCHAR* path) {
-    const char* p = nnix_pi_path(path);
+    MAP(p, path);
     struct stat st;
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return rmdir(p) == 0 ? FR_OK : result(errno);
     return unlink(p) == 0 ? FR_OK : result(errno);
@@ -218,8 +253,9 @@ FRESULT f_unlink(const TCHAR* path) {
 
 FRESULT f_rename(const TCHAR* path_old, const TCHAR* path_new) {
     // FatFs는 대상이 있으면 FR_EXIST다(POSIX rename은 덮어쓴다)
-    const char* to = nnix_pi_path(path_new);
+    MAP(from, path_old);
+    MAP(to, path_new);
     struct stat st;
     if (stat(to, &st) == 0) return FR_EXIST;
-    return rename(nnix_pi_path(path_old), to) == 0 ? FR_OK : result(errno);
+    return rename(from, to) == 0 ? FR_OK : result(errno);
 }

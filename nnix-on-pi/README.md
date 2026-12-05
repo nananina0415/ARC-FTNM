@@ -5,23 +5,28 @@
 ## 동작
 
 - 파이 전원 → nnix 메뉴(`nnix.os`) → 앱 → 앱이 끝나면(`sys_exit`, `kernel_crash`) 다시 nnix 메뉴.
-- 메뉴와 앱은 각각 실행 파일이다. 앱 실행(`sys_execve`, 메뉴의 `proc_execve`)은 프로세스를 그 실행 파일로 바꾸고(`exec`), 끝나면 `nnix.os`로 바꾼다.
+- 메뉴와 앱은 각각 실행 파일이다. 앱 실행(`sys_execve`, 메뉴의 `kernel_exec_app`)은 프로세스를 그 실행 파일로 바꾸고(`exec`), 끝나면 SD 루트의 `nnix.os`로 바꾼다.
+- 메뉴 타이틀은 `NNIX on PI`이고 글자색은 밝은 보라(`#B388FF`)다.
+- 비프음(완료음·동작 중 비프)은 내지 않는다.
+- P를 3초 누르면 파이를 다시 켠다(FPGA에서는 같은 누름에 꺼진다). 메뉴나 앱이 입력을 읽는 동안 동작한다.
+- 메뉴와 앱은 자기 첫 화면이 나간 뒤부터 입력을 받는다. 그때 눌려 있던 버튼은 뗄 때까지 무시한다(앞 프로세스에서 누른 버튼이 새 누름으로 읽히지 않는다).
 - 자동 시작 스크립트가 `nnix.os`를 반복 실행해, 앱이 비정상 종료해도 메뉴로 돌아온다.
 
 ## SD 배치
 
 - 앱은 SD의 두 번째 파티션(FAT32)에 둔다. PC에 SD를 꽂으면 드라이브로 보인다. 파이에서는 쓰기 가능하게 마운트한다.
-- 앱 폴더가 nnix의 SD 루트다. `/파일`과 상대 경로는 모두 이 폴더 기준이다.
-- 메뉴는 앱 폴더의 `이름.app`과 `이름.link.app`(첫 단어가 실행 파일, 나머지가 인자)을 보여 준다.
+- 이 파티션이 nnix의 SD 루트다(메뉴가 처음 뜬 디렉터리, 앱에는 환경 변수 `NNIX_ROOT`로 넘긴다). 배치 규약은 nnix와 같다(최상위 `README.md`): 게임은 `/2048.app/2048.app`처럼 SD 루트 바로 아래 게임 폴더에 둔다.
+- 앱은 게임 폴더를 현재 디렉터리로 삼아 실행된다. `/`로 시작하는 경로는 SD 루트, 나머지는 게임 폴더 기준이다.
 
 ## 구성
 
 | 경로 | 내용 |
 |---|---|
 | `runtime/` | 런타임 정적 라이브러리(Rust). `nnix-os/kernel/sys.h`의 `sys_*`, 드라이버 함수(`hdmi_present`, `usb_joystick` 등), 화면(DRM/KMS), 입력(evdev), 소리(ALSA, OPL3는 mmix-vm과 같은 Opal), 파일. MIDI는 `nnix-os/kernel/midi.c`를 그대로 링크한다 |
-| `runtime/c/` | C로 둔 부분: FatFs 호환층(POSIX), 실행 흐름(`proc_execve`, `sys_exit`, `kernel_crash`) |
+| `runtime/c/` | C로 둔 부분: FatFs 호환층(POSIX), 실행 흐름(`kernel_exec_app`, `sys_exit`, `kernel_crash`) |
 | `include/` | 파이용 헤더. 빌드할 때 `nnix-os/kernel`보다 먼저 찾는다(`fatfs/ff.h` 등) |
 
 - C 라이브러리는 파이의 musl을 쓴다. nnix libc, MMIX 시작 코드(`crt0.s`, `crtn.s`), 링크 스크립트, 실행 파일 변환(`tools/mkexe.py`)은 쓰지 않는다.
 - 앱의 MMIX 전용 파일 자리에는 앱 빌드가 대상에 맞는 파일을 고른다.
 - 빌드는 원격 빌드 서버에서 zig(aarch64-linux-musl)와 cargo-zigbuild로 크로스 빌드한다. 소리 때문에 musl과 alsa-lib을 동적 링크한다(파이에 alsa-lib 필요).
+- `nnix-on-pi/build.sh`의 기본 출력은 저장소의 `build/nnix-on-pi/`다. SD에 복사할 NNIX와 앱은 그 안의 `cmake/out/`에 생성된다.

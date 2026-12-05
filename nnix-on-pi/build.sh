@@ -6,7 +6,10 @@
 #   결과: <빌드 폴더>/cmake/out/(nnix.os, 앱). 파이에서는 alsa-lib이 필요하다(musl과 함께 동적 링크).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-BUILD=${1:-$HERE/build}
+REPO=$(cd "$HERE/.." && pwd)
+BUILD=${1:-$REPO/build/nnix-on-pi}
+mkdir -p "$BUILD"
+BUILD=$(cd "$BUILD" && pwd)
 ALPINE=${ALPINE:-v3.24}
 TARGET=aarch64-unknown-linux-musl
 TOOLS=$HOME/tools
@@ -35,3 +38,10 @@ cmake -S "$HERE" -B "$BUILD/cmake" -DCMAKE_TOOLCHAIN_FILE="$HERE/cmake/aarch64-p
     -DNNIX_PI_RUNTIME="$LIB" -DNNIX_PI_SYSROOT="$SYSROOT" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD/cmake" -j "$(nproc)"
 file "$BUILD/cmake/out/"*
+
+# cdogs는 자체 CMake 프로젝트라 따로 빌드한다(소스 apps/cdogs/cdogs-sdl-kr가 있을 때). 결과: <빌드 폴더>/cdogs/sd/cdogs.app/
+CDOGS=$REPO/apps/cdogs
+if [ -d "$CDOGS/cdogs-sdl-kr/src" ]; then
+    python3 "$CDOGS/build_pi.py" "$BUILD/cdogs" --runtime "$LIB" --sysroot "$SYSROOT" --tools "$BUILD/tools"
+    file "$BUILD/cdogs/src/cdogs.app"
+fi

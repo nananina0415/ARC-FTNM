@@ -35,13 +35,18 @@ struct Display {
     thread: Mutex<Option<JoinHandle<()>>>,
     /// 마지막으로 화면 스레드를 띄운 때
     started: Mutex<Option<Instant>>,
-    /// 화면을 열지 못했으면 false
-    ok: std::sync::atomic::AtomicBool,
 }
 
 static DISPLAY: OnceLock<Display> = OnceLock::new();
 /// 화면을 열지 못한 것을 이미 알렸는지(다시 열 때까지 한 번만 알린다)
 static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 이 프로세스의 프레임을 화면(덤 버퍼)에 한 번이라도 냈는지
+static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 첫 프레임이 화면에 나갔는지(input.rs가 그 전의 입력을 넘기지 않는다)
+pub fn shown() -> bool {
+    SHOWN.load(std::sync::atomic::Ordering::Acquire)
+}
 
 fn display() -> &'static Display {
     DISPLAY.get_or_init(|| {
@@ -50,7 +55,6 @@ fn display() -> &'static Display {
             changed: Condvar::new(),
             thread: Mutex::new(None),
             started: Mutex::new(None),
-            ok: std::sync::atomic::AtomicBool::new(true),
         }
     })
 }
@@ -67,14 +71,12 @@ fn start() -> &'static Display {
         if let Some(h) = t.take() {
             let _ = h.join();
         }
-        d.ok.store(true, std::sync::atomic::Ordering::Relaxed);
         *started = Some(Instant::now());
         *t = Some(std::thread::spawn(|| {
             if let Err(e) = run(display()) {
                 if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
                     eprintln!("nnix-pi: 화면을 열지 못했다: {e}");
                 }
-                display().ok.store(false, std::sync::atomic::Ordering::Relaxed);
             }
         }));
     }
@@ -82,7 +84,7 @@ fn start() -> &'static Display {
 }
 
 /// 새 프레임(0x00RRGGBB)을 화면 스레드에 넘긴다
-fn submit(fill: impl FnOnce(&mut [u32])) -> bool {
+fn submit(fill: impl FnOnce(&mut [u32])) {
     let d = start();
     {
         let mut f = d.frame.lock().unwrap();
@@ -90,16 +92,15 @@ fn submit(fill: impl FnOnce(&mut [u32])) -> bool {
         f.serial += 1;
     }
     d.changed.notify_one();
-    d.ok.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// RGB888 640×480
-pub fn present_rgb(rgb: &[u8]) -> bool {
+pub fn present_rgb(rgb: &[u8]) {
     submit(|out| {
         for (p, c) in out.iter_mut().zip(rgb.chunks_exact(3)) {
             *p = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
         }
-    })
+    });
 }
 
 /// 다른 실행 파일로 바뀌기 전에 화면 스레드를 끝내 장치를 놓는다
@@ -269,6 +270,9 @@ fn run(d: &Display) -> Result<(), String> {
                     }
                 }
             }
+        }
+        if !SHOWN.swap(true, std::sync::atomic::Ordering::AcqRel) && crate::trace::on() {
+            crate::trace::log(format_args!("첫 화면"));
         }
     }
 }

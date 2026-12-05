@@ -1,10 +1,9 @@
-//! 소리(cpal, ALSA). mmix-vm 소리 엔진(mmix-vm/src/host/audio.rs)과 같다: FPGA 믹서·OPL3·비프를 흉내 낸다.
+//! 소리(cpal, ALSA). mmix-vm 소리 엔진(mmix-vm/src/host/audio.rs)에서 FPGA 믹서·OPL3를 흉내 내는 부분을 쓴다.
 //!   OPL3: opal_nrp를 출력 샘플레이트로 돌린다.
 //!   효과음: 버퍼(16비트 스테레오)를 재생 요청 순서대로 잇는다. 재생 중에 온 요청은 하나만 기다리고(새 요청이 덮어쓴다),
 //!           샘플레이트(11025 Hz)는 보간 없이 누산기로 맞춘다(mmix-fpga/pseudo/audio/mixer.pseudo).
 //!   섞기: 효과음 + OPL을 16비트로 자른다.
-//!   비프: 울리는 동안 믹서 대신 ±0x0800 사각파. 한 번 = 약 166 ms 소리 + 166 ms 쉼(mmix-fpga/pseudo/power/power.pseudo Beeper)
-//!         완료음(BEEP n) 약 385 Hz n번, 동작 중 비프 약 769 Hz를 약 3초(18구간)마다 1번
+//!   비프(완료음·동작 중 비프)는 파이에서 내지 않는다(lib.rs sys_beep).
 //! 출력 스트림은 처음 소리를 낼 때 연다. 열지 못하면(HDMI 소리는 모니터가 꺼지면 없다) 소리 없이 돌다가 2초 뒤 다시 연다.
 //! 다시 열 때는 기억해 둔 OPL3 레지스터 값을 먼저 써서 악기 설정을 되살린다.
 
@@ -17,20 +16,10 @@ use std::time::{Duration, Instant};
 
 /// 효과음 샘플레이트(kernel/device/audio.h AUDIO_SAMPLE_RATE)
 const SFX_RATE: u32 = 11025;
-/// FPGA 비프 구간 2^22 화소 클록(25.2 MHz)
-const BEEP_SEGMENT_S: f64 = 4_194_304.0 / 25_200_000.0;
-/// 사각파 주기 2^16, 2^15 화소 클록
-const DONE_HZ: f64 = 25_200_000.0 / 65_536.0;
-const BUSY_HZ: f64 = 25_200_000.0 / 32_768.0;
-const BEEP_LEVEL: i32 = 0x0800;
-/// 동작 중 비프는 18구간마다
-const HEARTBEAT_SEGMENTS: u64 = 18;
 
 enum Event {
     Opl(u16, u8),
     Sfx(Vec<(i16, i16)>),
-    Beep(u8),
-    Heartbeat(bool),
 }
 
 /// 소리 스레드와 그 연결
@@ -92,21 +81,6 @@ pub fn sfx(samples: &[i16]) {
     send(Event::Sfx(s));
 }
 
-pub fn beep(count: i32, heartbeat: bool) {
-    if count > 0 {
-        send(Event::Beep(count.min(7) as u8));
-    }
-    send(Event::Heartbeat(heartbeat));
-}
-
-/// 앱이 첫 화면을 내면 동작 중 비프를 끈다(nnix 커널 video_started). 소리를 연 적이 없으면 할 일이 없다
-pub fn video_started() {
-    let a = AUDIO.lock().unwrap();
-    if let Some(a) = a.as_ref() {
-        let _ = a.tx.send(Event::Heartbeat(false));
-    }
-}
-
 /// 다른 실행 파일로 바뀌기 전에 출력 장치를 놓는다
 pub fn shutdown() {
     if let Some(a) = AUDIO.lock().unwrap().take() {
@@ -119,15 +93,6 @@ struct Sfx {
     samples: Vec<(i16, i16)>,
 }
 
-struct Beep {
-    pending: u8,
-    heartbeat: bool,
-    tone: Option<f64>,
-    segments_left: u64,
-    pos: u64,
-    idle_segments: u64,
-}
-
 struct Engine {
     rx: Receiver<Event>,
     rate: u32,
@@ -136,8 +101,6 @@ struct Engine {
     next: Option<Sfx>,
     index: usize,
     acc: u64,
-    beep: Beep,
-    segment: u64,
 }
 
 impl Engine {
@@ -150,8 +113,6 @@ impl Engine {
             next: None,
             index: 0,
             acc: 0,
-            beep: Beep { pending: 0, heartbeat: false, tone: None, segments_left: 0, pos: 0, idle_segments: 0 },
-            segment: ((BEEP_SEGMENT_S * rate as f64) as u64).max(1),
         }
     }
 
@@ -169,8 +130,6 @@ impl Engine {
                     }
                 }
                 Event::Sfx(_) => {}
-                Event::Beep(n) => self.beep.pending = self.beep.pending.saturating_add(n),
-                Event::Heartbeat(on) => self.beep.heartbeat = on,
             }
         }
     }
@@ -193,54 +152,11 @@ impl Engine {
         (l as i32, r as i32)
     }
 
-    fn beep_sample(&mut self) -> Option<i32> {
-        let b = &mut self.beep;
-        if b.segments_left == 0 {
-            if b.pending > 0 {
-                b.pending -= 1;
-                b.tone = Some(DONE_HZ);
-                b.segments_left = 2;
-                b.pos = 0;
-            } else if b.heartbeat && b.idle_segments >= HEARTBEAT_SEGMENTS {
-                b.idle_segments = 0;
-                b.tone = Some(BUSY_HZ);
-                b.segments_left = 2;
-                b.pos = 0;
-            } else {
-                b.pos += 1;
-                if b.pos >= self.segment {
-                    b.pos = 0;
-                    b.idle_segments += 1;
-                }
-                return None;
-            }
-        }
-        let sounding = b.segments_left == 2;
-        let tone = b.tone.unwrap_or(DONE_HZ);
-        let value = if sounding {
-            let phase = (b.pos as f64 * tone / self.rate as f64).fract();
-            Some(if phase < 0.5 { BEEP_LEVEL } else { -BEEP_LEVEL })
-        } else {
-            None
-        };
-        b.pos += 1;
-        if b.pos >= self.segment {
-            b.pos = 0;
-            b.segments_left -= 1;
-            b.idle_segments += 1;
-        }
-        value
-    }
-
     fn frame(&mut self) -> (i16, i16) {
         let (sl, sr) = self.sfx_sample();
         let (ol, or) = self.opl.sample();
         let clamp = |v: i32| v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-        let mixed = (clamp(sl + ol as i32), clamp(sr + or as i32));
-        match self.beep_sample() {
-            Some(v) => (v as i16, v as i16),
-            None => mixed,
-        }
+        (clamp(sl + ol as i32), clamp(sr + or as i32))
     }
 }
 

@@ -5,6 +5,7 @@
 mod audio;
 mod files;
 mod input;
+mod trace;
 mod video;
 
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
@@ -103,8 +104,9 @@ pub extern "C" fn hdmi_present(buf: *const u8, width: c_int, height: c_int) -> c
         return -1;
     }
     let rgb = unsafe { std::slice::from_raw_parts(buf, video::WIDTH * video::HEIGHT * 3) };
-    audio::video_started();
-    if video::present_rgb(rgb) { 0 } else { -1 }
+    // 화면이 아직 열리지 않았어도(모니터 꺼짐) FPGA처럼 성공이다. 화면 스레드가 다시 연다
+    video::present_rgb(rgb);
+    0
 }
 
 /// dev: 0=기본, 1=HDMI, 2=LCD(파이에는 없다)
@@ -135,7 +137,6 @@ pub extern "C" fn sys_video_indexed_target(rgb: *mut *mut c_void) -> c_long {
 #[unsafe(no_mangle)]
 pub extern "C" fn sys_video_indexed_present(palette: *const c_void) -> c_long {
     let p = unsafe { std::slice::from_raw_parts(palette as *const u8, 256 * 3) };
-    audio::video_started();
     video::indexed_present(p);
     0
 }
@@ -180,10 +181,10 @@ pub extern "C" fn sys_input_joystick(dev: c_int, out: *mut Joystick) -> c_long {
 
 // ── 소리 ──────────────────────────────────────────────────────────
 
-/// count가 0이 아니면 그 횟수만큼 완료음, heartbeat는 동작 중 비프 켜기·끄기
+/// 완료음·동작 중 비프. 파이에서는 소리를 내지 않는다
 #[unsafe(no_mangle)]
 pub extern "C" fn sys_beep(count: c_int, heartbeat: c_int) {
-    audio::beep(count, heartbeat != 0);
+    let _ = (count, heartbeat);
 }
 
 /// 효과음 버퍼(11025 Hz, 16비트 스테레오, len 바이트)를 재생한다

@@ -1,4 +1,4 @@
-//! 파일(sys_fopen 등). 경로는 앱 폴더(현재 디렉터리, nnix의 SD 루트) 기준이고 "/a"는 "a"다.
+//! 파일(sys_fopen 등). "/"로 시작하는 경로는 nnix SD 루트, 나머지는 게임 폴더(현재 디렉터리) 기준이다(runtime/c/ff_posix.c).
 //! 핸들 0~2는 표준 입출력이고 1·2에 쓰면 표준 출력·오류로 간다. 반환값 규약은 nnix 커널(kernel/sys.c, fs.c)과 같다.
 //! 파일 교체 작업(sys_file_replace_async)은 시작할 때 임시 파일 <경로>.tmp에 쓰고 대상으로 이름을 바꿔 끝낸다.
 
@@ -15,14 +15,25 @@ static FILES: Mutex<Vec<Option<File>>> = Mutex::new(Vec::new());
 /// 파일 교체 작업 결과(1 성공, -1 실패). None은 빈 번호
 static JOBS: Mutex<Vec<Option<c_long>>> = Mutex::new(Vec::new());
 
-/// 앱 폴더 기준 경로("/a" → "a", "" → ".")
+/// include/fatfs/ff.h NNIX_PI_PATH_MAX
+const PATH_MAX: usize = 1024;
+
+unsafe extern "C" {
+    /// runtime/c/ff_posix.c: nnix 경로 → 파일 시스템 절대 경로
+    fn nnix_pi_path(path: *const c_char, out: *mut c_char) -> *const c_char;
+}
+
+/// 파일 시스템 경로("/a"는 SD 루트 기준, 나머지는 게임 폴더 기준)
 pub fn path(p: *const c_char) -> Option<String> {
     if p.is_null() {
         return None;
     }
-    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
-    let s = s.trim_start_matches('/');
-    Some(if s.is_empty() { ".".to_string() } else { s.to_string() })
+    let mut out = [0 as c_char; PATH_MAX];
+    let r = unsafe { nnix_pi_path(p, out.as_mut_ptr()) };
+    if r.is_null() {
+        return None;
+    }
+    Some(unsafe { CStr::from_ptr(r) }.to_string_lossy().into_owned())
 }
 
 /// mode: 0=r 1=w 2=a 3=r+ 4=w+ 5=a+
