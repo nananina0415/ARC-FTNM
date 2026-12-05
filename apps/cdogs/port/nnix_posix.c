@@ -21,6 +21,7 @@
 #undef DIR
 
 enum { FIRST_FILE = 3, FILE_COUNT = 64, NNIX_PATH_MAX = 1024 };
+static char app_directory[NNIX_PATH_MAX];
 static struct {
     FIL *file;
     int flags;
@@ -283,11 +284,15 @@ int access(const char *path, int mode)
 
 char *getcwd(char *buffer, size_t size)
 {
-    if (!buffer || size < 2) {
+    if (!buffer || size <= strlen(app_directory)) {
         errno = ERANGE;
         return NULL;
     }
-    return strcpy(buffer, "/");
+    if (!app_directory[0]) {
+        errno = EIO;
+        return NULL;
+    }
+    return strcpy(buffer, app_directory);
 }
 
 char *basename(char *path)
@@ -328,7 +333,9 @@ char *realpath(const char *path, char *resolved)
         return NULL;
     }
     char canonical[NNIX_PATH_MAX] = "/";
-    size_t end = 1;
+    if (*path != '/' && !getcwd(canonical, sizeof canonical))
+        return NULL;
+    size_t end = strlen(canonical);
     while (*path) {
         path += strspn(path, "/");
         size_t length = strcspn(path, "/");
@@ -422,7 +429,12 @@ int __wrap_main(int argc, char **argv)
     static char name[] = "cdogs";
     static char *defaults[] = { name, NULL };
     kernel_init_fs();
-    setenv("XDG_CONFIG_HOME", "/cdogs", 1);
+    // 에셋 경로를 조합할 때마다 FAT 디렉터리를 읽지 않도록 작업 디렉터리를 한 번 구한다.
+    if (f_getcwd(app_directory, sizeof app_directory) == FR_OK) {
+        if (strcmp(app_directory, "/") == 0 && f_chdir("/cdogs") == FR_OK)
+            strcpy(app_directory, "/cdogs");
+        setenv("XDG_CONFIG_HOME", app_directory, 1);
+    }
     SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
     SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
