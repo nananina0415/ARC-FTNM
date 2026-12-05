@@ -23,7 +23,7 @@
 
 이름은 스틱으로 자판을 이동해 A로 입력하고, B로 지우고, W로 기록한다. X를 누르면 이 판의 기록을 취소한다. 자판의 `ABC` 또는 `한글`로 언어를 전환한다. Windows에서는 이름을 직접 타이핑할 수도 있고, 방향키와 Tab으로 화면 자판을 사용할 수 있다. Backspace는 삭제, Enter는 기록, Esc는 취소다.
 
-기록 파일 `TETRIS0.DAT`와 `TETRIS1.DAT`는 NNIX에서는 SD 루트에, Windows에서는 실행 디렉터리에 저장한다. 이름이 없는 기존 점수는 이름 칸에 `-`로 표시한다.
+기록 파일 `TETRIS0.DAT`와 `TETRIS1.DAT`는 NNIX에서는 게임 폴더에, Windows에서는 실행 디렉터리에 저장한다. 이름이 없는 기존 점수는 이름 칸에 `-`로 표시한다.
 
 ## Windows
 
@@ -42,4 +42,4 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DCMAKE_C_FLAGS=
 cmake --build build --target tetris
 ```
 
-`build/apps/tetris/tetris.app`와 `tetris.NOTICE`를 SD 루트에 복사하고 NNIX 메뉴에서 `tetris`를 실행한다.
+`build/apps/tetris/tetris.app`와 `tetris.NOTICE`를 SD 카드의 `/tetris.app/`에 복사하고 NNIX 메뉴에서 `tetris`를 실행한다.

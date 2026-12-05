@@ -8,7 +8,7 @@ enum {
     ROW_SIZE = WORD_SIZE + RECORD_NAME_MAX * 2,
     HASH_OFFSET = HEADER_SIZE + RECORD_COUNT * ROW_SIZE
 };
-static const char *const paths[] = {"/TETRIS0.DAT", "/TETRIS1.DAT"};
+static const char *const paths[] = {"TETRIS0.DAT", "TETRIS1.DAT"};
 static const uint32_t LEGACY_MAGIC = UINT32_C(0x46424c31);
 static const uint32_t MAGIC = UINT32_C(0x46424c32);
 
