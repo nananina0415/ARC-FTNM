@@ -10,6 +10,21 @@ ARC-FTNM은 MMIX를 구현하지만, 스펙을 온전히 따르지는 않습니�
 
 따라서 MMIXware에서 동작하는 앱이 ARC-FTNM에서 동작하지 않을 수 있습니다.
 
+## 사양
+
+| 항목 | 사양 |
+|---|---|
+| 보드 | PA100T-EDU (Xilinx Artix-7 XC7A100T) |
+| CPU | MMIX 싱글 코어, 100 MHz, 한 클록에 명령 하나를 내는 순차 실행 7단 파이프라인(IF·ID·RF·PRE·EX·POST·WB) |
+| 분기 예측 | 정적 예측(PB* 계열과 JMP는 분기한다고 본다) |
+| 연산기 | 정수 연산만(부동소수점 없음), 정수 나눗셈기는 T-Head openc906의 `aq_iu_div` |
+| 캐시 | L1 명령어 16 KB, L1 데이터 16 KB. 둘 다 직접 사상, 32바이트 라인 512개. 데이터 캐시는 write-through·no-write-allocate |
+| 메모리 | DDR3 1 GB (400 MHz, AXI 256비트), 부트 ROM 64 KB |
+| 화면 | HDMI 640×480 60 Hz, RGB 24비트. 320×200 8비트 팔레트 화면을 늘이는 프레임 변환기와 둠용 렌더 가속기 |
+| 소리 | HDMI 오디오. OPL3 FM 음악과 효과음(11025 Hz, 16비트 스테레오)을 섞는다 |
+| 입력 | USB HID 조이스틱(low-speed) |
+| 저장 | SD 카드(SPI) |
+
 ## 빌드 가이드라인
 
 ### MMIX 소프트웨어 (nnix-os / apps)
