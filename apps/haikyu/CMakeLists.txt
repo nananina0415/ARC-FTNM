@@ -54,6 +54,13 @@ if(HAIKYU_WINDOWS)
     endforeach()
     target_link_libraries(haikyu PRIVATE SDL3::SDL3-static)
     set(APP_FILE haikyu)
+elseif(NNIX_PI)
+    # 라즈베리 파이 네이티브(nnix-on-pi): 같은 nnix 백엔드를 파이의 musl과 nnix-on-pi 런타임으로 빌드한다.
+    # MMIX 시작 코드·nnix libc·링크 스크립트·실행 파일 변환은 쓰지 않는다
+    target_link_libraries(haikyu_engine PRIVATE nnix_pi)
+    target_sources(haikyu PRIVATE port/nnix_backend.c)
+    set_target_properties(haikyu PROPERTIES SUFFIX .app)
+    target_link_libraries(haikyu PRIVATE nnix_pi)
 else()
     if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
         enable_language(ASM)
@@ -79,6 +86,10 @@ else()
         DEPENDS haikyu "${ARC_DIR}/tools/mkexe.py"
         VERBATIM
     )
+endif()
+if(NNIX_PI)
+    # 에셋 묶음은 대상과 무관하다(PCM은 big-endian으로 담고 assets.c가 바꿔 읽는다). 파이에는 MMIX 빌드가 만든 haikyu.pak을 같이 둔다
+    return()
 endif()
 find_program(HAIKYU_FFMPEG NAMES ffmpeg)
 if(NOT HAIKYU_FFMPEG)
