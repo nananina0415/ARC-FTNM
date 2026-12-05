@@ -10,14 +10,15 @@
 
 unsigned int numscores = SCORE_DISPLAY_LIMIT;
 bool allscore = TRUE;
-static const char score_path[] = "/rogue54.scr";
+static const char score_path[] = "rogue54.scr";
+static char home_directory[] = "./";
 extern time_t nnix_calendar_time(int year, int month, int day, int hour, int minute, int second);
 
 bool rogue_user_data_path(char *path, size_t size)
 {
-    if (size < sizeof "/")
+    if (size < sizeof home_directory)
         return false;
-    memcpy(path, "/", sizeof "/");
+    memcpy(path, home_directory, sizeof home_directory);
     return true;
 }
 
@@ -133,5 +134,5 @@ int md_getuid(void) { return 0; }
 int md_shellescape(void) { return -1; }
 int md_chmod(char *path, int mode) { (void)path; (void)mode; return 0; }
 bool md_lock_file(FILE *file) { return file != NULL; }
-char *md_gethomedir(void) { static char root[] = "/"; return root; }
+char *md_gethomedir(void) { return home_directory; }
 void flush_type(void) { pixel_flush_keys(); }
