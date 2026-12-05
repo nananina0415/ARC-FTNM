@@ -13,7 +13,11 @@ def main():
     args = parser.parse_args()
 
     source_dir = Path(__file__).resolve().parent
-    build_dir = source_dir / "build-windows"
+    repo_dir = source_dir.parent.parent.parent
+    if (repo_dir / "nnix-os/CMakeLists.txt").is_file():
+        build_dir = repo_dir / "build" / "puredoom-windows"
+    else:
+        build_dir = source_dir / "build-windows"
     executable = build_dir / "examples" / "SDL" / "pd_sdl_example.exe"
     wad = source_dir / "doom1.wad"
 
