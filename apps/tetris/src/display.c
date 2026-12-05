@@ -1,4 +1,5 @@
 #include "app.h"
+#include "bgm.h"
 #include "platform.h"
 #include "unifont.h"
 #include <string.h>
@@ -19,7 +20,7 @@ enum {
     RANKING_H = SECTION_BOTTOM - RANKING_Y,
     TIME_Y = 393, QUEUE_TOP = 53, QUEUE_PITCH = 55, QUEUE_BOTTOM = TIME_Y - 10,
     FOOTER_Y = 460,
-    FONT_W = 8, FONT_H = 16, GHOST_CELL = BLOCK_TYPE_COUNT,
+    FONT_W = 8, FONT_H = 16, MENU_ITEM_H = 28, GHOST_CELL = BLOCK_TYPE_COUNT,
     FIRST_ARROW = 0x2190, LAST_ARROW = 0x2193
 };
 
@@ -138,8 +139,8 @@ static uint16_t *decimal(uint16_t *text, uint32_t value)
 
 static void menu_item(int x, int y, int width, const uint16_t *text, bool chosen)
 {
-    fill(x, y, width, 32, chosen ? ACCENT : INSET);
-    centered(x, y + 8, width, text, 1, chosen ? SLOT : TEXT);
+    fill(x, y, width, MENU_ITEM_H, chosen ? ACCENT : INSET);
+    centered(x, y + (MENU_ITEM_H - FONT_H) / 2, width, text, 1, chosen ? SLOT : TEXT);
 }
 
 static void block_tile(int x, int y, int size, uint8_t tile)
@@ -354,7 +355,8 @@ static void title(const App *app)
 {
     enum {
         BOX_X = 112, BOX_W = FRAME_WIDTH - 2 * BOX_X, BOX_Y = 83,
-        ROW_H = 25, BOX_H = RANK_HEADER_H + RECORD_COUNT * ROW_H + 6
+        ROW_H = 24, BOX_H = RANK_HEADER_H + RECORD_COUNT * ROW_H + 6,
+        MENU_PITCH = MENU_ITEM_H + 4
     };
     fill(0, 0, FRAME_WIDTH, FRAME_HEIGHT, BG);
     centered(0, 23, FRAME_WIDTH, u"테트리스", 3, TEXT);
@@ -371,12 +373,37 @@ static void title(const App *app)
                   BOX_W - 24, ROW_H, i, entry->score, entry->name, false);
     }
 
-    static const uint16_t *const labels[] = {u"게임 시작", u"종료"};
+    static const uint16_t *const labels[TITLE_COUNT] = {
+        [TITLE_PLAY] = u"게임 시작", [TITLE_SETTINGS] = u"설정", [TITLE_EXIT] = u"종료"
+    };
     for (int i = 0; i < TITLE_COUNT; ++i) {
-        menu_item(194, BOX_Y + BOX_H + 9 + i * 37, 252, labels[i], app->selection == i);
+        menu_item(194, BOX_Y + BOX_H + 9 + i * MENU_PITCH, 252, labels[i], app->selection == i);
     }
     if (app->save_error) centered(466, 422, 150, u"기록 저장 실패", 1, WARNING);
     centered(0, FOOTER_Y, FRAME_WIDTH, u"\u2191\u2193" u" 선택  A 확인", 1, MUTED);
+}
+
+static void draw_settings(void)
+{
+    enum {
+        PANEL_W = 352, PANEL_X = (FRAME_WIDTH - PANEL_W) / 2, PANEL_Y = 145, PANEL_H = 176,
+        BAR_W = 240, BAR_X = (FRAME_WIDTH - BAR_W) / 2, BAR_Y = 258, BAR_H = 8
+    };
+    const int volume = bgm_volume();
+    const int bar_width = BAR_W * volume / BGM_MAX_VOLUME;
+    uint16_t label[12];
+    uint16_t *suffix = decimal(label, volume);
+    *suffix++ = '%';
+    *suffix = 0;
+    fill(0, 0, FRAME_WIDTH, FRAME_HEIGHT, BG);
+    centered(0, 76, FRAME_WIDTH, u"설정", 3, TEXT);
+    fill(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, PANEL);
+    centered(PANEL_X, 169, PANEL_W, u"음악 볼륨", 1, TEXT);
+    centered(PANEL_X, 205, PANEL_W, label, 2, ACCENT);
+    fill(BAR_X, BAR_Y, BAR_W, BAR_H, SLOT);
+    if (bar_width > 0) fill(BAR_X, BAR_Y, bar_width, BAR_H, ACCENT);
+    centered(PANEL_X, 286, PANEL_W, u"\u2190\u2192" u" 음량 조절", 1, MUTED);
+    centered(0, FOOTER_Y, FRAME_WIDTH, u"A / B 돌아가기", 1, MUTED);
 }
 
 static void draw_name_entry(const NameEntry *entry)
@@ -418,9 +445,12 @@ static void overlay(const App *app)
     fill(X + W - BORDER, Y + BORDER, BORDER, H - 2 * BORDER, ACCENT);
     if (app->screen == PAUSED) {
         centered(X, Y + 18, W, u"일시정지", 2, TEXT);
-        static const uint16_t *const labels[] = {u"계속하기", u"새 게임", u"타이틀로"};
+        static const uint16_t *const labels[PAUSE_COUNT] = {
+            [PAUSE_RESUME] = u"계속하기", [PAUSE_RESTART] = u"새 게임",
+            [PAUSE_SETTINGS] = u"설정", [PAUSE_TITLE] = u"타이틀로"
+        };
         for (int i = 0; i < PAUSE_COUNT; ++i) {
-            menu_item(X + 54, Y + 70 + i * 42, W - 108, labels[i], i == app->selection);
+            menu_item(X + 54, Y + 56 + i * (MENU_ITEM_H + 10), W - 108, labels[i], i == app->selection);
         }
         centered(X, Y + H - 45, W, u"A 확인  B / P 계속하기", 1, MUTED);
     } else {
@@ -441,6 +471,8 @@ void display(const App *app, uint64_t elapsed_seconds, unsigned queue_offset_per
     index ^= 1;
     if (app->screen == TITLE) {
         title(app);
+    } else if (app->screen == SETTINGS) {
+        draw_settings();
     } else if (app->screen == ENTER_NAME) {
         draw_name_entry(&app->name_entry);
     } else {

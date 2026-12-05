@@ -2,6 +2,7 @@
 
 #include "device/hdmi.h"
 #include "sys.h"
+#include "bgm_opl_bank.h"
 
 _Static_assert(FRAME_WIDTH == HDMI_WIDTH && FRAME_HEIGHT == HDMI_HEIGHT, "HDMI framebuffer size");
 _Static_assert(FRAME_ALIGN % HDMI_FRAME_ALIGN == 0, "HDMI framebuffer alignment");
@@ -48,6 +49,20 @@ void platform_present(const uint8_t* pixels)
     while (hdmi_frame_pending()) {}
     frame_failed = sys_video_present(1, pixels) != 0;
     while (hdmi_frame_pending()) {}
+}
+
+bool platform_midi_open(void)
+{
+    return sys_midi_patches(bgm_opl_bank, sizeof bgm_opl_bank) == 0;
+}
+
+void platform_midi_send(uint32_t message)
+{
+    sys_midi_write(message);
+}
+
+void platform_midi_close(void)
+{
 }
 
 bool platform_read_record(const char* path, void* data, size_t size)

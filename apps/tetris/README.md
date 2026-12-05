@@ -43,3 +43,14 @@ cmake --build build --target tetris
 ```
 
 `build/apps/tetris/tetris.app`와 `tetris.NOTICE`를 SD 카드의 `/tetris.app/`에 복사하고 NNIX 메뉴에서 `tetris`를 실행한다.
+
+## 음악
+
+`res/bgm.mid`를 반복 재생하고 화면이 바뀌면 곡의 처음부터 시작한다. 기본값은 마지막 음이 끝난 직후 다음 반복을 시작하며, CMake 옵션 `-DTETRIS_BGM_LOOP_AFTER_LAST_NOTE=OFF`를 지정하면 MIDI 트랙 끝까지 재생한 뒤 반복한다.
+
+타이틀 또는 일시정지 메뉴의 설정에서 좌우 입력으로 음악 볼륨을 0~100% 범위에서 조절한다. 0%는 음소거이며, 실행 중에는 화면을 바꾸거나 새 게임을 시작해도 설정한 음량을 유지한다.
+
+사용된 midi 파일 출처
+테토리스 https://onlinesequencer.net/4435806
+레반폴카 https://onlinesequencer.net/5112124
+테트리스 https://bitmidi.com/tetris-tetris-main-theme-mid

@@ -10,6 +10,7 @@ endif()
 get_filename_component(ARC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(NNIX_DIR "${ARC_DIR}/nnix-os")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+option(TETRIS_BGM_LOOP_AFTER_LAST_NOTE "Repeat Tetris BGM at the last note release" ON)
 
 set(DISPLAY_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/display.c")
 set(FONT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/unifont.h")
@@ -21,11 +22,22 @@ add_custom_command(
     VERBATIM
 )
 
-add_executable(tetris src/main.c src/game.c src/block.c src/map.c src/records.c src/name_entry.c
-    "${DISPLAY_SOURCE}" "${FONT_HEADER}")
+set(BGM_PACKER "${CMAKE_CURRENT_SOURCE_DIR}/tools/pack_bgm.py")
+set(BGM_MIDI "${CMAKE_CURRENT_SOURCE_DIR}/res/bgm.mid")
+set(BGM_HEADER "${CMAKE_CURRENT_BINARY_DIR}/bgm_events.h")
+add_custom_command(
+    OUTPUT "${BGM_HEADER}"
+    COMMAND Python3::Interpreter "${BGM_PACKER}" "${BGM_MIDI}" "${BGM_HEADER}"
+    DEPENDS "${BGM_PACKER}" "${BGM_MIDI}"
+    VERBATIM
+)
+
+add_executable(tetris src/main.c src/game.c src/block.c src/map.c src/records.c src/name_entry.c src/bgm.c
+    "${DISPLAY_SOURCE}" "${FONT_HEADER}" "${BGM_HEADER}")
 set_target_properties(tetris PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
 target_include_directories(tetris PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(tetris PRIVATE -Wall -Wextra)
+target_compile_definitions(tetris PRIVATE TETRIS_BGM_LOOP_AFTER_LAST_NOTE=$<BOOL:${TETRIS_BGM_LOOP_AFTER_LAST_NOTE}>)
 
 if(TETRIS_DESKTOP)
     set(SDL_DIR "${ARC_DIR}/apps/doom/PureDOOM/thirdparty/SDL")
@@ -35,11 +47,19 @@ if(TETRIS_DESKTOP)
     set(SDL_TESTS OFF CACHE BOOL "")
     add_subdirectory("${SDL_DIR}" SDL EXCLUDE_FROM_ALL)
     target_sources(tetris PRIVATE src/platform_windows.c)
-    target_link_libraries(tetris PRIVATE SDL3::SDL3-static)
+    target_link_libraries(tetris PRIVATE SDL3::SDL3-static winmm)
     configure_file("${SDL_DIR}/LICENSE.txt" "SDL-LICENSE.txt" COPYONLY)
 else()
     set(LIBC_DIR "${NNIX_DIR}/libc")
-    target_sources(tetris PRIVATE src/platform_nnix.c
+    set(FREEDOOM_DIR "${ARC_DIR}/apps/doom/freedoom-0.13.0")
+    set(OPL_BANK_HEADER "${CMAKE_CURRENT_BINARY_DIR}/bgm_opl_bank.h")
+    add_custom_command(
+        OUTPUT "${OPL_BANK_HEADER}"
+        COMMAND Python3::Interpreter "${BGM_PACKER}" --opl-bank "${FREEDOOM_DIR}/freedoom1.wad" "${OPL_BANK_HEADER}"
+        DEPENDS "${BGM_PACKER}" "${FREEDOOM_DIR}/freedoom1.wad"
+        VERBATIM
+    )
+    target_sources(tetris PRIVATE src/platform_nnix.c "${OPL_BANK_HEADER}"
         "${LIBC_DIR}/crt0.s" "${LIBC_DIR}/crtn.s" "${LIBC_DIR}/args.c"
         "${LIBC_DIR}/stdlib.c" "${LIBC_DIR}/string.c")
     set_target_properties(tetris PROPERTIES SUFFIX .elf)
@@ -64,6 +84,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/notice-map.json" "${NOTICE}"
     DEPENDS "${ARC_DIR}/tools/gen_license_notice.py" notice-map.json
         "${ARC_DIR}/apps/doom/PureDOOM/licenses/Unifont-OFL.txt"
+        "${ARC_DIR}/apps/doom/freedoom-0.13.0/COPYING.txt"
     VERBATIM
 )
 add_custom_target(tetris_notice DEPENDS "${NOTICE}")

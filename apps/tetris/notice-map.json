@@ -13,6 +13,13 @@
       "copyright": "Copyright (C) ChaN, all rights reserved.",
       "license": "BSD-1",
       "source": "http://elm-chan.org/fsw/ff/"
+    },
+    {
+      "name": "Freedoom 0.13.0 GENMIDI 악기 데이터",
+      "copyright": "Copyright © 2001-2024 Contributors to the Freedoom project.",
+      "license": "BSD-3-Clause",
+      "license_file": "apps/doom/freedoom-0.13.0/COPYING.txt",
+      "source": "https://freedoom.github.io/"
     }
   ]
 }

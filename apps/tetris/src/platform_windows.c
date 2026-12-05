@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <windows.h>
+#include <mmsystem.h>
 
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -18,12 +19,29 @@ static SDL_Renderer* renderer;
 static SDL_Texture* texture;
 static SDL_Joystick* panel;
 static SDL_Gamepad* gamepad;
+static HMIDIOUT midi_output;
 static bool frame_ready;
 static bool close_requested;
 static bool render_failed;
 static bool entering_name;
 static bool composing_name;
 static bool ime_enter;
+
+bool platform_midi_open(void)
+{
+    return midiOutOpen(&midi_output, MIDI_MAPPER, 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR;
+}
+
+void platform_midi_send(uint32_t message)
+{
+    midiOutShortMsg(midi_output, message);
+}
+
+void platform_midi_close(void)
+{
+    midiOutReset(midi_output);
+    midiOutClose(midi_output);
+}
 
 static void refresh_controller(void)
 {

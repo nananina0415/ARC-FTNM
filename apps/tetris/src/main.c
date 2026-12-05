@@ -1,10 +1,12 @@
 #include "app.h"
+#include "bgm.h"
 #include "platform.h"
 
 #include <string.h>
 
 enum {
     FRAME_MS = 16, MS_PER_SECOND = 1000, US_PER_MS = 1000, QUEUE_SLIDE_MS = 125,
+    BGM_VOLUME_STEP = 5,
     STICK_LEFT = BUTTON_X << 1, STICK_RIGHT = STICK_LEFT << 1,
     STICK_UP = STICK_RIGHT << 1, STICK_DOWN = STICK_UP << 1,
     FIRST_STICK_REPEAT_MS = 170, SIDE_REPEAT_MS = 65, MENU_REPEAT_MS = 90
@@ -190,9 +192,20 @@ static bool update(App *app, Input input, uint64_t now_ms)
     const bool confirm = (input.pressed & BUTTON_A) != 0;
     const bool back = (input.pressed & BUTTON_B) != 0;
     switch (app->screen) {
+    case SETTINGS:
+        if (confirm || back) {
+            app->screen = app->settings_return;
+            return true;
+        }
+        return input.horizontal && bgm_set_volume(bgm_volume() + input.horizontal * BGM_VOLUME_STEP);
     case TITLE:
         if (confirm && app->selection == TITLE_PLAY) {
             start_round(app, now_ms);
+            return true;
+        }
+        if (confirm && app->selection == TITLE_SETTINGS) {
+            app->settings_return = TITLE;
+            app->screen = SETTINGS;
             return true;
         }
         return move_menu(app, input.vertical, TITLE_COUNT);
@@ -205,6 +218,9 @@ static bool update(App *app, Input input, uint64_t now_ms)
             app->screen = PLAYING;
         } else if (confirm && app->selection == PAUSE_RESTART) {
             finish_round(app, PLAYING, now_ms);
+        } else if (confirm && app->selection == PAUSE_SETTINGS) {
+            app->settings_return = PAUSED;
+            app->screen = SETTINGS;
         } else if (confirm && app->selection == PAUSE_TITLE) {
             finish_round(app, TITLE, now_ms);
         } else {
@@ -231,13 +247,17 @@ void game_run(void)
     // 실행 메뉴에 사용한 버튼이 눌려 있는 동안 새 입력으로 처리하지 않는다.
     read_input(&controls, app.screen, frame_ms);
     controls.locked = controls.held;
+    uint64_t now_us = platform_clock_us();
+    bgm_start(now_us);
+    bgm_update(now_us);
     display(&app, 0, 0);
 
     bool redraw = false;
     uint64_t shown_seconds = 0;
     unsigned shown_queue_offset = 0;
     for (;;) {
-        uint64_t now_ms = platform_clock_us() / US_PER_MS;
+        now_us = platform_clock_us();
+        uint64_t now_ms = now_us / US_PER_MS;
         if (now_ms < frame_ms) now_ms = frame_ms;
         const Input input = read_input(&controls, app.screen, now_ms);
         if (input.close || (app.screen == TITLE &&
@@ -253,7 +273,10 @@ void game_run(void)
             if (previous_screen == ENTER_NAME || app.screen == ENTER_NAME) {
                 platform_name_entry(app.screen == ENTER_NAME);
             }
+            now_us = platform_clock_us();
+            bgm_restart(now_us);
         }
+        bgm_update(now_us);
         const uint64_t elapsed_seconds = elapsed_at(&app, now_ms) / MS_PER_SECOND;
         if (app.screen == PLAYING && elapsed_seconds != shown_seconds) redraw = true;
         const uint64_t slide_elapsed = now_ms - app.queue_shift_ms;
@@ -268,6 +291,7 @@ void game_run(void)
             redraw = false;
         }
     }
+    bgm_stop();
     if (app.screen == ENTER_NAME) platform_name_entry(false);
     records_save(&app.records);
 }
