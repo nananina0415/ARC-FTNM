@@ -39,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', nargs='?', type=pathlib.Path, default=OUT)
     parser.add_argument('--text-source', type=pathlib.Path)
+    parser.add_argument('--hangul', action='store_true', help='한글 이름 입력용 음절과 자모를 추가한다.')
     args = parser.parse_args()
 
     extra = []
@@ -46,8 +47,11 @@ def main():
         source = args.text_source.read_text(encoding='utf-8')
         literals = re.findall(r'\bu"([^"\\]*)"', source)
         extra = sorted({ord(ch) for text in literals for ch in text if ord(ch) >= 128})
-    glyphs = parse(BDF, set(extra))
-    missing_extra = [f'U+{cp:04X}' for cp in extra if cp not in glyphs]
+    syllables = range(0xAC00, 0xD7A4) if args.hangul else ()
+    if args.hangul:
+        extra = sorted((set(extra) | set(range(0x3131, 0x3164))) - set(syllables))
+    glyphs = parse(BDF, set(extra) | set(syllables))
+    missing_extra = [f'U+{cp:04X}' for cp in (*extra, *syllables) if cp not in glyphs]
     if missing_extra:
         parser.error(f'전각 글리프를 찾을 수 없음: {", ".join(missing_extra)}')
     missing = [cp for cp in range(32, 127) if cp not in glyphs]
@@ -77,8 +81,15 @@ def main():
             lines.append(f'    {{0x{cp:04X}, {{{row_str}}}}},')
         lines += ['};', '']
 
+    if syllables:
+        lines.append('static const uint16_t _font_hangul[][16] = {')
+        for cp in syllables:
+            row_str = ', '.join(f'0x{row:04X}' for row in glyphs[cp])
+            lines.append(f'    {{{row_str}}},')
+        lines += ['};', '']
+
     args.output.write_text('\n'.join(lines), encoding='utf-8')
-    print(f'Written {args.output} ({96 + len(extra)} glyphs)')
+    print(f'Written {args.output} ({96 + len(extra) + len(syllables)} glyphs)')
 
 if __name__ == '__main__':
     main()
