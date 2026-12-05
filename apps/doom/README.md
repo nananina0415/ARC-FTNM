@@ -37,9 +37,7 @@ apps/doom/
 
 ### FPGA 빌드 (nnix-os 경유 실행)
 
-루트 CMake로 nnix-os와 함께 통합 빌드된다. 빌드 결과를 SD 카드 루트 디렉토리에 `이름.app`으로 두거나,
-`.link.app`(아래 WAD 절)에서 실행파일로 지정하면 nnix-os 메뉴에서 실행할 수 있다.
-BIOS ROM이 루트 디렉토리에서 시작 클러스터로 파일 크기를 찾으므로 실행파일과 `.link.app`은 루트에 둔다.
+루트 CMake로 nnix-os와 함께 통합 빌드된다. 빌드 결과를 SD 카드의 `/doom/doom.engine`에 두고 각 게임의 `.link.app`에서 실행 파일로 지정한다. NNIX 메뉴에는 게임별 폴더 이름이 표시된다.
 FPGA 빌드는 커널 라이브러리(`nnix-os/kernel`)를 정적 링크해 파일·장치 함수를 직접 호출한다.
 
 ```sh
@@ -149,7 +147,7 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 |---|---|
 | `getenv` | `HOME` → `"."` 고정 (doomrc 미존재 시 I_Error 방지) |
 | `gettime` | 커널의 `sys_gettime()` → `timer_get()`이 FPGA 타이머(블록 34)의 부팅 이후 경과 시간을 돌려준다 |
-| `print` | 초기화 중 출력은 SD 카드 루트의 `doom.log`에 저장한다 |
+| `print` | 초기화 중 출력은 게임 폴더의 `doom.log`에 저장한다 |
 | 파일 I/O | `DOOM_IMPLEMENT_FILE_IO`: libc → 커널 `sys_f*()` → FatFs + SD 카드 SPI |
 | malloc | `DOOM_IMPLEMENT_MALLOC`: 커널 힙 할당기 (`kernel/mem.c`) |
 
@@ -219,15 +217,15 @@ cmake --build build/doom-desktop
 
 ### IWAD 선택
 
-SD 카드 루트에 `doom.engine`과 사용할 WAD, `.link.app` 런처를 둔다. 런처는 아래 내용을 한 줄로 담은 텍스트 파일이며, nnix-os 메뉴에서 해당 WAD를 선택할 수 있다.
+SD 카드의 `/doom/`에 `doom.engine`과 사용할 WAD를 둔다. 게임별 폴더에 다음 내용을 한 줄로 담은 런처를 둔다.
 
 | 런처 파일 | 내용 |
 |---|---|
-| `DOOM.link.app` | `doom.engine -iwad doom1.wad` |
-| `FREEDOOM.link.app` | `doom.engine -iwad freedoom1.wad` |
-| `FREEDOOM2.link.app` | `doom.engine -iwad freedoom2.wad` |
+| `/doom.app/doom.link.app` | `/doom/doom.engine -iwad /doom/doom1.wad` |
+| `/freedoom.app/freedoom.link.app` | `/doom/doom.engine -iwad /doom/freedoom1.wad` |
+| `/freedoom2.app/freedoom2.link.app` | `/doom/doom.engine -iwad /doom/freedoom2.wad` |
 
-현재 소스로 빌드한 FPGA 포트에서 이 런처로 실행하면 점수 파일도 SD 카드 루트에 저장된다. Freedoom Phase 2는 `doom-1.10-e788cdd7.points0`과 `doom-1.10-e788cdd7.points1`을 사용한다.
+세이브와 점수는 런처가 있는 폴더에 저장된다. 예를 들어 Freedoom Phase 2는 `/freedoom2.app/`에 세이브 슬롯과 `doom-1.10-e788cdd7.points0` 및 `doom-1.10-e788cdd7.points1`을 둔다.
 
 ### 지원 WAD
 
