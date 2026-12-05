@@ -18,7 +18,7 @@
 
 ## 분석 절차
 
-모든 명령은 원격 Vivado(2025.2)에서 `build/system/system_routed.dcp`를 연 뒤 실행한다. 비교할 이전 빌드의 체크포인트가 있으면 같은 명령을 두 쪽에 돌려 차이를 본다.
+모든 명령은 원격 Vivado(2025.2)에서 저장소의 `build/mmix-fpga/system/system_routed.dcp`를 연 뒤 실행한다. 비교할 이전 빌드의 체크포인트가 있으면 같은 명령을 두 쪽에 돌려 차이를 본다.
 
 1. 위반을 클럭 쌍별로 나눈다. `report_timing_summary`의 Intra/Inter Clock Table에서 어느 클럭 안, 어느 클럭 사이에서 위반이 나는지 본다.
 2. 클럭 사이 위반은 요구 시간(requirement)과 예외를 본다. `get_property REQUIREMENT`가 비정상적으로 작고(예: 0.159 ns) `report_exceptions -to <끝점>`이 "No valid timing exceptions found"이면 클럭 도메인 교차 제약이 없는 것이다.

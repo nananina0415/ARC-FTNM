@@ -2,19 +2,20 @@
 # 사용법: vivado -mode batch -source build.tcl -tclargs <보드명> [cpu|system]
 #
 # cpu    (기본): CPU 코어(Cpu, AXI 마스터)를 out-of-context로 합성해 사용량과 타이밍을 보고한다.
-#                입력 src/cpu/sources.f, 출력 build/synth/
+#                입력 src/cpu/sources.f, 출력 저장소의 build/mmix-fpga/synth/
 # system       : 보드 최상위(System)를 합성·배치·배선하고 비트스트림을 만든다.
-#                입력 src/system/sources.f·ip.txt·defines.txt, 보드 핀 제약, constraints/system.xdc, 출력 build/system/
-#                ip.txt의 Vivado IP는 build/ip/에 생성하고, 설정이 같으면 다시 만들지 않는다.
+#                입력 src/system/sources.f·ip.txt·defines.txt, 보드 핀 제약, constraints/system.xdc, 출력 저장소의 build/mmix-fpga/system/
+#                ip.txt의 Vivado IP는 build/mmix-fpga/ip/에 생성하고, 설정이 같으면 다시 만들지 않는다.
 
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
+set BUILD_DIR [file join [file dirname $SCRIPT_DIR] build mmix-fpga]
 
 if {[llength $argv] < 1 || [lindex $argv 0] eq ""} {
     error "보드명을 지정하세요. 예: -tclargs PA100T-EDU"
 }
 set BOARD [lindex $argv 0]
 set TARGET [expr {[llength $argv] > 1 ? [lindex $argv 1] : "cpu"}]
-# system: 부트 ROM 초기값 파일(build.sh가 nnix-os/build/rom/rom.bin에서 만든다)
+# system에서는 build.sh가 보드별 rom.bin을 변환한 초기값 파일을 쓴다.
 set ROM_MEM [expr {[llength $argv] > 2 ? [lindex $argv 2] : ""}]
 if {$TARGET ni {cpu system}} {
     error "대상은 cpu 또는 system 입니다: $TARGET"
@@ -54,7 +55,7 @@ proc read_sources {rtl_dir} {
     puts "Verilog 파일 $count 개를 읽었다"
 }
 
-# MIG IP를 보드 설정(prj)으로 build/ip/<이름>/에 생성한다.
+# MIG IP를 보드 설정(prj)으로 build/mmix-fpga/ip/<이름>/에 생성한다.
 # 스탬프(Vivado 버전, 부품, prj 내용)가 같고 생성물이 있으면 생성·합성을 건너뛰고 읽기만 한다.
 proc ensure_mig {name prj ip_root part} {
     set ip_dir "$ip_root/$name"
@@ -82,7 +83,7 @@ proc ensure_mig {name prj ip_root part} {
 
 if {$TARGET eq "cpu"} {
     set RTL_DIR "$SCRIPT_DIR/src/cpu"
-    set OUT_DIR "$SCRIPT_DIR/build/synth"
+    set OUT_DIR "$BUILD_DIR/synth"
     file mkdir $OUT_DIR
 
     # CPU 최상위 모듈과 클럭 포트 (crosscompiler가 만든 이름)
@@ -106,8 +107,8 @@ if {$TARGET eq "cpu"} {
     write_checkpoint -force           "$OUT_DIR/cpu_synth.dcp"
 } else {
     set RTL_DIR "$SCRIPT_DIR/src/system"
-    set OUT_DIR "$SCRIPT_DIR/build/system"
-    set IP_ROOT "$SCRIPT_DIR/build/ip"
+    set OUT_DIR "$BUILD_DIR/system"
+    set IP_ROOT "$BUILD_DIR/ip"
     file mkdir $OUT_DIR
 
     create_project -in_memory -part $PART

@@ -6,16 +6,17 @@
 #   build.sh PA100T-EDU system --rebuild-rom
 #
 # cpu   : crosscompiler로 CPU Verilog(src/cpu/)를 생성하고, Vivado로 out-of-context 합성해
-#         사용량·타이밍 보고서를 build/synth/에 낸다.
+#         사용량·타이밍 보고서를 저장소의 build/mmix-fpga/synth/에 낸다.
 # system: crosscompiler로 보드 최상위 System Verilog(src/system/)를 생성하고, Vivado로 MIG IP 생성
-#         (설정이 같으면 건너뜀)·합성·배치·배선·비트스트림을 build/system/에 낸다.
-#         부트 ROM 내용은 nnix-os/build/rom/rom.bin이다. 없을 때만 nnix-os/rom/build.sh로 만들고,
+#         (설정이 같으면 건너뜀)·합성·배치·배선·비트스트림을 저장소의 build/mmix-fpga/system/에 낸다.
+#         부트 ROM 내용은 build/rom/<보드>/rom.bin이다. 없을 때만 nnix-os/rom/build.sh로 만들고,
 #         --rebuild-rom이면 항상 다시 만든다(MMIX 툴체인 필요, nnix-os/rom/build.sh 참고).
 #         --debug이면 board.tcl의 DEBUG_FEATURES(디버그 빌드 전용 보드 기능)도 켠다.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BUILD_DIR="$REPO_DIR/build/mmix-fpga"
 
 TARGET="cpu"
 REBUILD_ROM=0
@@ -106,30 +107,31 @@ ROM_MEM=""
 if [ "$TARGET" = "system" ]; then
     echo "[build] 보드 기능: ${FEATURES_LINE:-없음}"
     python3 -m crosscompiler pseudo --top system::System --out src/system "${FEATURE_ARGS[@]}"
-    REPORT_DIR="$SCRIPT_DIR/build/system/"
+    REPORT_DIR="$BUILD_DIR/system/"
 
     # 부트 ROM: nnix-os 쪽 빌드 결과가 없거나 --rebuild-rom이면 만든다
-    ROM_BIN="$REPO_DIR/nnix-os/build/rom/rom.bin"
+    ROM_BIN="$REPO_DIR/build/rom/$BOARD/rom.bin"
     if [ "$REBUILD_ROM" = 1 ] || [ ! -f "$ROM_BIN" ]; then
         echo "[build] 부트 ROM ($BOARD)..."
-        bash "$REPO_DIR/nnix-os/rom/build.sh" "$BOARD"
+        bash "$REPO_DIR/nnix-os/rom/build.sh" "$BOARD" "$(dirname "$ROM_BIN")"
     else
         echo "[build] 부트 ROM: 기존 $ROM_BIN 사용 (--rebuild-rom으로 다시 만든다)"
     fi
     # BootRom<8192,64>(pseudo/boot/boot.pseudo)의 초기값
-    ROM_MEM="$SCRIPT_DIR/build/rom/boot_rom.mem"
+    ROM_MEM="$BUILD_DIR/rom/boot_rom.mem"
     python3 "$SCRIPT_DIR/tools/bin2mem.py" "$ROM_BIN" "$ROM_MEM" 8192
 else
     python3 -m crosscompiler pseudo --top cpu::Cpu --out src/cpu
-    REPORT_DIR="$SCRIPT_DIR/build/synth/"
+    REPORT_DIR="$BUILD_DIR/synth/"
 fi
 
 # 2. Vivado
 echo "[build] vivado..."
-mkdir -p "$SCRIPT_DIR/build"
+mkdir -p "$BUILD_DIR"
+cd "$BUILD_DIR"
 "$VIVADO" -mode batch \
-    -log     "$SCRIPT_DIR/build/vivado.log" \
-    -journal "$SCRIPT_DIR/build/vivado.jou" \
+    -log     "$BUILD_DIR/vivado.log" \
+    -journal "$BUILD_DIR/vivado.jou" \
     -source  "$SCRIPT_DIR/build.tcl" \
     -tclargs "$BOARD" "$TARGET" "$ROM_MEM"
 
