@@ -206,6 +206,7 @@ static const struct panel_key {
     [HAIKYU_PANEL_Y] = {"Tab", 9, 0},
     [HAIKYU_PANEL_Z] = {"KeyZ", 90, 0},
     [HAIKYU_PANEL_M] = {"Escape", 27, 0},
+    [HAIKYU_PANEL_P] = {"KeyP", 80, 0},
 };
 
 enum haikyu_panel_key haikyu_port_panel_key(const struct haikyu_event *event)

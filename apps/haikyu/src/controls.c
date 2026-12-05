@@ -11,7 +11,7 @@ const struct haikyu_controls haikyu_default_controls[HAIKYU_PLAYER_COUNT] = {
         .keys = {
             [CONTROL_UP] = HAIKYU_PANEL_UP, [CONTROL_LEFT] = HAIKYU_PANEL_LEFT,
             [CONTROL_RIGHT] = HAIKYU_PANEL_RIGHT, [CONTROL_DOWN] = HAIKYU_PANEL_DOWN,
-            [CONTROL_ATTACK] = HAIKYU_PANEL_W, [CONTROL_SPECIAL] = HAIKYU_PANEL_A,
+            [CONTROL_ATTACK] = HAIKYU_PANEL_A, [CONTROL_SPECIAL] = HAIKYU_PANEL_W,
         },
         .chords = DEFAULT_CHORDS,
         .double_taps = HAIKYU_ALL_DOUBLE_TAPS,
@@ -20,7 +20,7 @@ const struct haikyu_controls haikyu_default_controls[HAIKYU_PLAYER_COUNT] = {
         .keys = {
             [CONTROL_UP] = HAIKYU_PANEL_Y, [CONTROL_LEFT] = HAIKYU_PANEL_B,
             [CONTROL_RIGHT] = HAIKYU_PANEL_D, [CONTROL_DOWN] = HAIKYU_PANEL_C,
-            [CONTROL_ATTACK] = HAIKYU_PANEL_X, [CONTROL_SPECIAL] = HAIKYU_PANEL_Z,
+            [CONTROL_ATTACK] = HAIKYU_PANEL_Z, [CONTROL_SPECIAL] = HAIKYU_PANEL_X,
         },
         .chords = DEFAULT_CHORDS,
         .double_taps = HAIKYU_ALL_DOUBLE_TAPS,
@@ -34,7 +34,7 @@ const char *haikyu_panel_label(enum haikyu_panel_key key)
         [HAIKYU_PANEL_UP] = "↑", [HAIKYU_PANEL_DOWN] = "↓", [HAIKYU_PANEL_LEFT] = "←", [HAIKYU_PANEL_RIGHT] = "→",
         [HAIKYU_PANEL_A] = "A", [HAIKYU_PANEL_B] = "B", [HAIKYU_PANEL_C] = "C", [HAIKYU_PANEL_D] = "D",
         [HAIKYU_PANEL_W] = "W", [HAIKYU_PANEL_X] = "X", [HAIKYU_PANEL_Y] = "Y", [HAIKYU_PANEL_Z] = "Z",
-        [HAIKYU_PANEL_M] = "M",
+        [HAIKYU_PANEL_M] = "M", [HAIKYU_PANEL_P] = "P",
     };
     return labels[key];
 }

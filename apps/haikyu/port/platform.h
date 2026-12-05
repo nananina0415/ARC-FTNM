@@ -3,13 +3,17 @@
 
 #include "browser_api.h"
 
+enum { HAIKYU_FRAME_BUFFER_COUNT = 2 };
+
 bool haikyu_port_init(void);
 void haikyu_port_shutdown(void);
 void haikyu_port_run(void);
 void haikyu_port_stop(void);
+unsigned haikyu_port_draw_buffer_index(void);
 void haikyu_port_present(void);
 bool haikyu_port_capture_background(void);
 void haikyu_port_restore_background(void);
+void haikyu_port_restore_background_region(const haikyu_canvas_context *ctx, struct haikyu_rect region);
 void haikyu_port_release_background(void);
 void haikyu_port_audio_update(haikyu_milliseconds now);
 
@@ -17,7 +21,7 @@ enum haikyu_panel_key {
     HAIKYU_PANEL_NONE,
     HAIKYU_PANEL_LEFT, HAIKYU_PANEL_RIGHT, HAIKYU_PANEL_UP, HAIKYU_PANEL_DOWN,
     HAIKYU_PANEL_A, HAIKYU_PANEL_B, HAIKYU_PANEL_C, HAIKYU_PANEL_D,
-    HAIKYU_PANEL_W, HAIKYU_PANEL_X, HAIKYU_PANEL_Y, HAIKYU_PANEL_Z, HAIKYU_PANEL_M,
+    HAIKYU_PANEL_W, HAIKYU_PANEL_X, HAIKYU_PANEL_Y, HAIKYU_PANEL_Z, HAIKYU_PANEL_M, HAIKYU_PANEL_P,
     HAIKYU_PANEL_KEY_COUNT,
 };
 

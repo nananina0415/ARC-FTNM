@@ -67,7 +67,7 @@ union framebuffer {
     uint64_t words[HAIKYU_SCREEN_HEIGHT][ROW_WORDS];
 };
 
-static union framebuffer framebuffers[2] __attribute__((aligned(HAIKYU_BUFFER_ALIGN)));
+static union framebuffer framebuffers[HAIKYU_FRAME_BUFFER_COUNT] __attribute__((aligned(HAIKYU_BUFFER_ALIGN)));
 static union framebuffer *background;
 static unsigned draw_buffer;
 static haikyu_canvas game_canvas;
@@ -283,22 +283,49 @@ const haikyu_image_bitmap *haikyu_port_canvas_image(const haikyu_canvas *canvas)
     return canvas && !canvas->on_screen && canvas->surface.pixels ? &canvas->surface : NULL;
 }
 
+unsigned haikyu_port_draw_buffer_index(void)
+{
+    return draw_buffer;
+}
+
 void haikyu_port_present(void)
 {
     if (haikyu_backend_present(framebuffers[draw_buffer].pixels))
-        draw_buffer ^= 1;
+        draw_buffer = (draw_buffer + 1) % HAIKYU_FRAME_BUFFER_COUNT;
+}
+
+static void copy_background_rows(union framebuffer *destination, const union framebuffer *source,
+                                 int top, int bottom, size_t start, size_t end)
+{
+    size_t first_word = (start + sizeof(uint64_t) - 1) / sizeof(uint64_t);
+    size_t last_word = end / sizeof(uint64_t);
+    size_t head_end = first_word * sizeof(uint64_t);
+    if (head_end > end)
+        head_end = end;
+    size_t tail_start = last_word * sizeof(uint64_t);
+    if (tail_start < head_end)
+        tail_start = head_end;
+
+    /* 영역 밖의 픽셀을 보존하기 위해 8바이트 경계에 맞지 않는 양끝은 따로 복사한다. */
+    for (int y = top; y < bottom; ++y) {
+        uint8_t *dst = (uint8_t *)destination->words[y];
+        const uint8_t *src = (const uint8_t *)source->words[y];
+        if (start < head_end)
+            memcpy(dst + start, src + start, head_end - start);
+        for (size_t x = first_word; x < last_word; ++x)
+            destination->words[y][x] = source->words[y][x];
+        if (tail_start < end)
+            memcpy(dst + tail_start, src + tail_start, end - tail_start);
+        if ((y & 31) == 0)
+            haikyu_port_audio_update(haikyu_performance_now());
+    }
 }
 
 static void copy_background(union framebuffer *destination, const union framebuffer *source)
 {
-    /* 레터박스 바깥의 픽셀은 두 출력 버퍼에서 검은색으로 유지된다. */
+    /* 캔버스 위아래의 레터박스는 두 출력 버퍼에서 검은색으로 유지한다. */
     int bottom = game_canvas.top + game_canvas.surface.size.height;
-    for (int y = game_canvas.top; y < bottom; ++y) {
-        for (unsigned x = 0; x < ROW_WORDS; ++x)
-            destination->words[y][x] = source->words[y][x];
-        if ((y & 31) == 0)
-            haikyu_port_audio_update(haikyu_performance_now());
-    }
+    copy_background_rows(destination, source, game_canvas.top, bottom, 0, sizeof source->words[0]);
 }
 
 bool haikyu_port_capture_background(void)
@@ -626,6 +653,15 @@ static void span(haikyu_canvas_context *ctx, int y, int left, int right, const s
         return;
     }
     unsigned opacity = ctx->state.opacity;
+    const haikyu_canvas_gradient *gradient = paint->gradient;
+    /* 세로 그라데이션에서 변환된 y가 일정하면 줄 전체가 같은 색이다. */
+    if (!gradient || (!gradient->radial && !gradient->inverse.b && gradient->first.x == gradient->last.x)) {
+        struct color color = paint_color(paint, left, y);
+        unsigned alpha = (color.a * opacity + HALF) >> HAIKYU_FRACTION_BITS;
+        for (int x = left; x < right; ++x, pixel += channels)
+            blend(pixel, canvas->on_screen, color, alpha);
+        return;
+    }
     for (int x = left; x < right; ++x, pixel += channels) {
         struct color color = paint_color(paint, x, y);
         blend(pixel, canvas->on_screen, color, (color.a * opacity + HALF) >> HAIKYU_FRACTION_BITS);
@@ -721,6 +757,42 @@ static void corners(struct transform transform, struct haikyu_rect rect, struct 
     path[1] = (struct path_point){transform_point(transform, (struct haikyu_vec){r, y}), false, false};
     path[2] = (struct path_point){transform_point(transform, (struct haikyu_vec){r, b}), false, false};
     path[3] = (struct path_point){transform_point(transform, (struct haikyu_vec){x, b}), false, true};
+}
+
+struct pixel_bounds { int left, top, right, bottom; };
+
+static struct pixel_bounds clipped_rect(const haikyu_canvas_context *ctx, struct haikyu_rect rect)
+{
+    struct path_point path[4];
+    corners(ctx->state.transform, rect, path);
+    fixed left = path[0].point.x, right = left, top = path[0].point.y, bottom = top;
+    for (size_t i = 1; i < 4; ++i) {
+        struct haikyu_vec p = path[i].point;
+        if (p.x < left) left = p.x;
+        if (p.x > right) right = p.x;
+        if (p.y < top) top = p.y;
+        if (p.y > bottom) bottom = p.y;
+    }
+    struct haikyu_size size = ctx->canvas->surface.size;
+    return (struct pixel_bounds){
+        .left = clipped(pixel_start(left), size.width),
+        .top = clipped(pixel_start(top), size.height),
+        .right = clipped(pixel_start(right), size.width),
+        .bottom = clipped(pixel_start(bottom), size.height),
+    };
+}
+
+void haikyu_port_restore_background_region(const haikyu_canvas_context *ctx, struct haikyu_rect region)
+{
+    const haikyu_canvas *canvas = ctx->canvas;
+    if (!background || !canvas->on_screen || region.width <= 0 || region.height <= 0)
+        return;
+    struct pixel_bounds bounds = clipped_rect(ctx, region);
+    if (bounds.left >= bounds.right || bounds.top >= bounds.bottom)
+        return;
+    copy_background_rows(&framebuffers[draw_buffer], background,
+                         canvas->top + bounds.top, canvas->top + bounds.bottom,
+                         (canvas->left + bounds.left) * RGB, (canvas->left + bounds.right) * RGB);
 }
 
 void haikyu_canvas_rect(haikyu_canvas_context *ctx, struct haikyu_rect rect)
@@ -1094,19 +1166,9 @@ static void draw_bitmap(haikyu_canvas_context *ctx, const haikyu_image_bitmap *b
     if (source.width <= 0 || source.height <= 0 || target.width <= 0 || target.height <= 0 ||
         !invert(ctx->state.transform, &inverse))
         return;
-    struct path_point path[4];
-    corners(ctx->state.transform, target, path);
-    fixed left = path[0].point.x, right = left, top = path[0].point.y, bottom = top;
-    for (size_t i = 1; i < 4; ++i) {
-        struct haikyu_vec p = path[i].point;
-        if (p.x < left) left = p.x;
-        if (p.x > right) right = p.x;
-        if (p.y < top) top = p.y;
-        if (p.y > bottom) bottom = p.y;
-    }
+    struct pixel_bounds bounds = clipped_rect(ctx, target);
     haikyu_canvas *canvas = ctx->canvas;
-    int x0 = clipped(pixel_start(left), canvas->surface.size.width), x1 = clipped(pixel_start(right), canvas->surface.size.width);
-    int y0 = clipped(pixel_start(top), canvas->surface.size.height), y1 = clipped(pixel_start(bottom), canvas->surface.size.height);
+    int x0 = bounds.left, x1 = bounds.right, y0 = bounds.top, y1 = bounds.bottom;
     if (x0 >= x1 || y0 >= y1)
         return;
 

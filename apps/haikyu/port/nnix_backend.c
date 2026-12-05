@@ -28,7 +28,7 @@ unsigned haikyu_backend_panel_state(void)
         [HAIKYU_PANEL_C] = JOY_BTN_C, [HAIKYU_PANEL_D] = JOY_BTN_D,
         [HAIKYU_PANEL_W] = JOY_BTN_W, [HAIKYU_PANEL_X] = JOY_BTN_X,
         [HAIKYU_PANEL_Y] = JOY_BTN_Y, [HAIKYU_PANEL_Z] = JOY_BTN_Z,
-        [HAIKYU_PANEL_M] = JOY_BTN_M,
+        [HAIKYU_PANEL_M] = JOY_BTN_M, [HAIKYU_PANEL_P] = JOY_BTN_P,
     };
     joystick_t stick;
     if (sys_input_joystick(0, &stick) != 0)

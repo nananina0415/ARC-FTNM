@@ -130,7 +130,7 @@ unsigned haikyu_backend_panel_state(void)
         [HAIKYU_PANEL_C] = SDL_SCANCODE_C, [HAIKYU_PANEL_D] = SDL_SCANCODE_D,
         [HAIKYU_PANEL_W] = SDL_SCANCODE_W, [HAIKYU_PANEL_X] = SDL_SCANCODE_X,
         [HAIKYU_PANEL_Y] = SDL_SCANCODE_Y, [HAIKYU_PANEL_Z] = SDL_SCANCODE_Z,
-        [HAIKYU_PANEL_M] = SDL_SCANCODE_M,
+        [HAIKYU_PANEL_M] = SDL_SCANCODE_M, [HAIKYU_PANEL_P] = SDL_SCANCODE_P,
     };
     const bool *keys = SDL_GetKeyboardState(NULL);
     unsigned state = 0;
@@ -144,7 +144,7 @@ unsigned haikyu_backend_panel_state(void)
 
     static const enum haikyu_panel_key buttons[] = {
         HAIKYU_PANEL_A, HAIKYU_PANEL_B, HAIKYU_PANEL_C, HAIKYU_PANEL_D,
-        HAIKYU_PANEL_W, HAIKYU_PANEL_X, HAIKYU_PANEL_Y, HAIKYU_PANEL_Z, HAIKYU_PANEL_M,
+        HAIKYU_PANEL_W, HAIKYU_PANEL_X, HAIKYU_PANEL_Y, HAIKYU_PANEL_Z, HAIKYU_PANEL_M, HAIKYU_PANEL_P,
     };
     for (size_t i = 0; i < sizeof buttons / sizeof *buttons; ++i)
         if (SDL_GetJoystickButton(panel, (int)i))

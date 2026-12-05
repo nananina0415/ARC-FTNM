@@ -15,14 +15,14 @@ enum { CHARACTER_FRAMES = 24, SETTINGS_MUSIC = 0, SETTINGS_SOUND, SETTINGS_FIRST
 enum { TECHNIQUE_BINDING_DOUBLE_TAP = CONTROL_DOWN, TECHNIQUE_BINDING_COUNT };
 enum { VOLUME_MAX = 100, VOLUME_DEFAULT = VOLUME_MAX / 2, VOLUME_STEP = 5, VOLUME_DIGITS = 3, VOLUME_SAVE_MS = 500,
        VOLUME_REPEAT_DELAY_MS = 300, VOLUME_REPEAT_MS = 85,
-       V1_BINDING_OFFSET = 1 + SETTINGS_FIRST_BINDING,
-       BINDING_OFFSET = 1 + VOLUME_DIGITS * SETTINGS_FIRST_BINDING,
-       LEGACY_BINDINGS = 4, V3_PLAYER_LENGTH = CONTROL_COUNT + 1,
-       SETTINGS_FILE_LENGTH = BINDING_OFFSET + HAIKYU_PLAYER_COUNT * (V3_PLAYER_LENGTH + TECHNIQUE_COUNT) };
+       VOLUME_FILE_VERSION = '6', VOLUME_FILE_LENGTH = 1 + VOLUME_DIGITS * SETTINGS_FIRST_BINDING };
 enum { ALL_PLAYERS_READY = (1u << HAIKYU_PLAYER_COUNT) - 1,
        CARD_WIDTH = 120, CARD_HEIGHT = 220, CARD_GAP = 20, CARDS_Y = 130,
        CARDS_WIDTH = HAIKYU_CHARACTER_COUNT * CARD_WIDTH + (HAIKYU_CHARACTER_COUNT - 1) * CARD_GAP,
-       CARDS_X = (HAIKYU_VIEW_WIDTH - CARDS_WIDTH) / 2 };
+       CARDS_X = (HAIKYU_VIEW_WIDTH - CARDS_WIDTH) / 2, CARD_MARKER_GAP = 11 };
+enum { OUTLINE_WIDTH = 2 };
+enum { TITLE_ITEM_WIDTH = 320, TITLE_ITEM_HEIGHT = 40, TITLE_ITEM_LEFT = (HAIKYU_VIEW_WIDTH - TITLE_ITEM_WIDTH) / 2,
+       TITLE_ITEM_TOP_OFFSET = 10 };
 static const int title_item_y[TITLE_ITEMS] = {[TITLE_SOLO] = 304, [TITLE_VERSUS] = 340};
 
 static const char *const image_urls[FIRST_CHARACTER] = {
@@ -35,6 +35,16 @@ static const char settings_key[] = "config_v1";
 struct settings {
     int volume[SETTINGS_FIRST_BINDING];
     struct haikyu_controls controls[HAIKYU_PLAYER_COUNT];
+};
+
+enum card_marker {
+    CARD_LEFT = 1u << 0, CARD_RIGHT = 1u << 1,
+    CARD_LEFT_READY = 1u << 2, CARD_RIGHT_READY = 1u << 3
+};
+
+struct selection_buffer {
+    unsigned markers[HAIKYU_CHARACTER_COUNT];
+    bool valid, ready;
 };
 
 static struct settings default_settings(void)
@@ -59,12 +69,14 @@ struct app {
     enum app_screen screen;
     unsigned image_count, sound_count;
     unsigned pressed_keys, held_keys, game_keys, title_row, pause_row, settings_row;
+    unsigned title_buffer_row[HAIKYU_FRAME_BUFFER_COUNT];
+    struct selection_buffer selection_buffers[HAIKYU_FRAME_BUFFER_COUNT];
     unsigned selection_ready;
     enum haikyu_player settings_player;
     unsigned binding_pad;
     unsigned character[HAIKYU_PLAYER_COUNT];
-    haikyu_milliseconds volume_repeat_at, settings_save_at;
-    bool dirty, court_cached, local_match, paused, settings_open, binding, save_failed;
+    haikyu_milliseconds volume_repeat_at, volume_save_at;
+    bool dirty, background_cached, local_match, paused, settings_open, binding, volume_save_failed;
 };
 
 static unsigned wrap(int value, unsigned count)
@@ -84,55 +96,30 @@ static void apply_settings(struct app *app)
     haikyu_effector_set_sound_volume(&app->effector, volume_gain(app->settings.volume[SETTINGS_SOUND]));
 }
 
-static bool read_settings(struct settings *settings, const char *value)
+static bool read_saved_volume(int volumes[SETTINGS_FIRST_BINDING], const char *value)
 {
     if (!value)
         return false;
     char version = value[0];
-    bool legacy_sound = version == '1';
-    bool legacy_keys = legacy_sound || version == '2';
-    unsigned binding_offset = legacy_sound ? V1_BINDING_OFFSET : BINDING_OFFSET;
-    unsigned length = legacy_keys ? binding_offset + LEGACY_BINDINGS :
-                      version == '3' ? BINDING_OFFSET + HAIKYU_PLAYER_COUNT * V3_PLAYER_LENGTH : SETTINGS_FILE_LENGTH;
-    if ((!legacy_keys && version != '3' && version != '4') || strlen(value) != length)
+    if (version < '1' || version > VOLUME_FILE_VERSION)
+        return false;
+    bool volume_toggle = version == '1';
+    unsigned digits = volume_toggle ? 1 : VOLUME_DIGITS;
+    size_t length = strlen(value);
+    /* 1~5 형식에서는 버전과 음량이 조작 필드 앞에 놓인다. */
+    if (length < 1 + digits * SETTINGS_FIRST_BINDING || (version == VOLUME_FILE_VERSION && length != VOLUME_FILE_LENGTH))
         return false;
     const char *field = value + 1;
     for (unsigned row = SETTINGS_MUSIC; row < SETTINGS_FIRST_BINDING; ++row) {
         int volume = 0;
-        for (unsigned digit = 0; digit < (legacy_sound ? 1 : VOLUME_DIGITS); ++digit) {
+        for (unsigned digit = 0; digit < digits; ++digit) {
             if (*field < '0' || *field > '9')
                 return false;
             volume = volume * 10 + (*field++ - '0');
         }
-        if (volume > (legacy_sound ? 1 : VOLUME_MAX))
+        if (volume > (volume_toggle ? 1 : VOLUME_MAX))
             return false;
-        settings->volume[row] = legacy_sound ? volume * VOLUME_DEFAULT : volume;
-    }
-    if (legacy_keys)
-        return true;
-    for (unsigned side = 0; side < HAIKYU_PLAYER_COUNT; ++side) {
-        unsigned used = 0;
-        for (unsigned action = 0; action < CONTROL_COUNT; ++action) {
-            unsigned pad = (unsigned)(*field++ - '0');
-            if (pad >= CONTROL_COUNT || (used & (1u << pad)))
-                return false;
-            settings->controls[side].keys[action] = haikyu_default_controls[side].keys[pad];
-            used |= 1u << pad;
-        }
-        unsigned taps = (unsigned)(*field++ - '0');
-        if (taps > HAIKYU_ALL_DOUBLE_TAPS)
-            return false;
-        settings->controls[side].double_taps = taps;
-        if (version == '4') {
-            unsigned used_chords = 0;
-            for (unsigned technique = 0; technique < TECHNIQUE_COUNT; ++technique) {
-                unsigned chord = (unsigned)(*field++ - '0');
-                if (chord >= CONTROL_DOWN || (used_chords & (1u << chord)))
-                    return false;
-                settings->controls[side].chords[technique] = chord;
-                used_chords |= 1u << chord;
-            }
-        }
+        volumes[row] = volume_toggle ? volume * VOLUME_DEFAULT : volume;
     }
     return true;
 }
@@ -141,14 +128,14 @@ static struct settings load_settings(void)
 {
     struct settings settings = default_settings();
     char *value = haikyu_local_storage_get_item(settings_key);
-    bool valid = read_settings(&settings, value);
+    bool valid = read_saved_volume(settings.volume, value);
     haikyu_local_storage_free_item(value);
     return valid ? settings : default_settings();
 }
 
-static void save_settings(struct app *app)
+static void save_volume_settings(struct app *app)
 {
-    char value[SETTINGS_FILE_LENGTH + 1] = {'4'};
+    char value[VOLUME_FILE_LENGTH + 1] = {VOLUME_FILE_VERSION};
     char *field = value + 1;
     for (unsigned row = SETTINGS_MUSIC; row < SETTINGS_FIRST_BINDING; ++row) {
         int volume = app->settings.volume[row];
@@ -158,20 +145,8 @@ static void save_settings(struct app *app)
         }
         field += VOLUME_DIGITS;
     }
-    for (unsigned side = 0; side < HAIKYU_PLAYER_COUNT; ++side) {
-        const struct haikyu_controls *controls = &app->settings.controls[side];
-        for (unsigned action = 0; action < CONTROL_COUNT; ++action)
-            for (unsigned pad = 0; pad < CONTROL_COUNT; ++pad)
-                if (controls->keys[action] == haikyu_default_controls[side].keys[pad]) {
-                    *field++ = '0' + pad;
-                    break;
-                }
-        *field++ = '0' + controls->double_taps;
-        for (unsigned technique = 0; technique < TECHNIQUE_COUNT; ++technique)
-            *field++ = '0' + controls->chords[technique];
-    }
-    app->settings_save_at = 0;
-    app->save_failed = !haikyu_local_storage_set_item(settings_key, value);
+    app->volume_save_at = 0;
+    app->volume_save_failed = !haikyu_local_storage_set_item(settings_key, value);
     app->dirty = true;
 }
 
@@ -194,10 +169,21 @@ static void match_sound(struct haikyu_game *game, const char *id)
 
 static void set_screen(struct app *app, enum app_screen screen)
 {
+    /* 경기 결과 화면은 마지막 경기의 코트를 그대로 배경으로 쓴다. */
+    if (app->screen != MATCH_SCREEN || screen != RESULT_SCREEN)
+        app->background_cached = false;
     app->screen = screen;
     app->dirty = true;
     if (screen == TITLE_SCREEN || screen == MATCH_SCREEN)
         haikyu_effector_play_music(&app->effector, music_urls[screen == MATCH_SCREEN]);
+}
+
+static void app_resize(struct haikyu_event *event, void *data)
+{
+    (void)event;
+    struct app *app = data;
+    app->background_cached = false;
+    app->dirty = true;
 }
 
 static void load_next(struct app *app);
@@ -289,9 +275,10 @@ static void rebind(struct app *app, unsigned pad)
             break;
         }
     keys[action] = key;
+    if (app->screen == SELECT_SCREEN)
+        app->background_cached = false;
     app->binding = false;
     app->dirty = true;
-    save_settings(app);
     play_sound(app, HAIKYU_SFX_SELECT);
 }
 
@@ -318,7 +305,7 @@ static void rebind_technique(struct app *app)
         controls->double_taps &= ~(1u << technique);
     }
     app->binding = false;
-    save_settings(app);
+    app->dirty = true;
     play_sound(app, HAIKYU_SFX_SELECT);
 }
 
@@ -394,8 +381,8 @@ static void start_match(struct app *app)
 
 static void toggle_settings(struct app *app)
 {
-    if (app->settings_open && app->settings_save_at)
-        save_settings(app);
+    if (app->settings_open && app->volume_save_at)
+        save_volume_settings(app);
     app->settings_open = !app->settings_open;
     app->binding = false;
     app->settings_row = 0;
@@ -434,7 +421,7 @@ static void adjust_volume(struct app *app, unsigned pressed)
     apply_settings(app);
     if (app->settings_row == SETTINGS_SOUND)
         play_sound(app, HAIKYU_SFX_CURSOR);
-    app->settings_save_at = now + (haikyu_milliseconds)VOLUME_SAVE_MS * HAIKYU_NUMBER_ONE;
+    app->volume_save_at = now + (haikyu_milliseconds)VOLUME_SAVE_MS * HAIKYU_NUMBER_ONE;
     app->dirty = true;
 }
 
@@ -485,7 +472,8 @@ static void settings_tick(struct app *app, bool confirm, bool back, int vertical
         return;
     if (app->settings_row == SETTINGS_RESET) {
         memcpy(app->settings.controls, haikyu_default_controls, sizeof app->settings.controls);
-        save_settings(app);
+        if (app->screen == SELECT_SCREEN)
+            app->background_cached = false;
     } else if (app->settings_row >= SETTINGS_FIRST_TECHNIQUE) {
         unsigned technique = app->settings_row - SETTINGS_FIRST_TECHNIQUE;
         const struct haikyu_controls *controls = &app->settings.controls[app->settings_player];
@@ -537,49 +525,68 @@ static void pause_tick(struct app *app, bool confirm, bool back, int vertical)
     }
 }
 
-static void select_tick(struct app *app, bool confirm, bool back, unsigned pressed)
+static enum haikyu_panel_key selection_cancel_key(const struct app *app, unsigned side)
 {
-    if (back) {
-        set_screen(app, TITLE_SCREEN);
-        return;
-    }
-    if (confirm && app->selection_ready == ALL_PLAYERS_READY) {
-        play_sound(app, HAIKYU_SFX_SELECT);
-        start_match(app);
-        return;
-    }
+    return app->local_match ? app->settings.controls[side].keys[CONTROL_SPECIAL] : HAIKYU_PANEL_B;
+}
+
+static void select_tick(struct app *app, unsigned pressed)
+{
+    bool was_ready = app->selection_ready == ALL_PLAYERS_READY;
+    bool start_pressed = false;
     unsigned human_players = app->local_match ? HAIKYU_PLAYER_COUNT : 1;
     for (unsigned side = 0; side < human_players; ++side) {
         const enum haikyu_panel_key *keys = app->settings.controls[side].keys;
         unsigned ready = 1u << side;
         bool pick = pressed & (1u << keys[CONTROL_ATTACK]);
-        if (side == HAIKYU_PLAYER_LEFT && confirm && !(app->selection_ready & ready))
-            pick = true;
+        if (pressed & (1u << selection_cancel_key(app, side))) {
+            if (app->selection_ready & ready) {
+                app->selection_ready &= ~ready;
+                play_sound(app, HAIKYU_SFX_CURSOR);
+                app->dirty = true;
+            }
+            continue;
+        }
+        if (app->selection_ready & ready) {
+            start_pressed |= pick;
+            continue;
+        }
         if (pick) {
-            app->selection_ready ^= ready;
-            play_sound(app, app->selection_ready & ready ? HAIKYU_SFX_SELECT : HAIKYU_SFX_CURSOR);
+            app->selection_ready |= ready;
+            play_sound(app, HAIKYU_SFX_SELECT);
             app->dirty = true;
+            continue;
         }
         int direction = !!(pressed & (1u << keys[CONTROL_RIGHT])) - !!(pressed & (1u << keys[CONTROL_LEFT]));
-        if (!(app->selection_ready & ready) && direction) {
+        if (direction) {
             app->character[side] = wrap((int)app->character[side] + direction, HAIKYU_CHARACTER_COUNT);
             play_sound(app, HAIKYU_SFX_CURSOR);
             app->dirty = true;
         }
+    }
+    if (was_ready && app->selection_ready == ALL_PLAYERS_READY && start_pressed) {
+        play_sound(app, HAIKYU_SFX_SELECT);
+        start_match(app);
     }
 }
 
 static void app_tick(void *data)
 {
     struct app *app = data;
-    if (app->settings_save_at && haikyu_performance_now() >= app->settings_save_at)
-        save_settings(app);
+    if (app->volume_save_at && haikyu_performance_now() >= app->volume_save_at)
+        save_volume_settings(app);
     unsigned pressed = app->pressed_keys;
     app->pressed_keys = 0;
     bool confirm = pressed & (1u << HAIKYU_PANEL_A);
     bool back = pressed & (1u << HAIKYU_PANEL_B);
     bool menu = pressed & (1u << HAIKYU_PANEL_M);
     int vertical = !!(pressed & (1u << HAIKYU_PANEL_DOWN)) - !!(pressed & (1u << HAIKYU_PANEL_UP));
+    if (app->screen == SELECT_SCREEN && (pressed & (1u << HAIKYU_PANEL_P))) {
+        if (app->settings_open)
+            toggle_settings(app);
+        set_screen(app, TITLE_SCREEN);
+        return;
+    }
     if (app->settings_open) {
         settings_tick(app, confirm, back || menu, vertical, pressed);
         return;
@@ -614,7 +621,7 @@ static void app_tick(void *data)
         }
         break;
     case SELECT_SCREEN:
-        select_tick(app, confirm, back, pressed);
+        select_tick(app, pressed);
         break;
     case MATCH_SCREEN:
         if (app->paused) {
@@ -680,34 +687,69 @@ static void footer(haikyu_canvas_context *ctx, const char *value)
 static void outline(haikyu_canvas_context *ctx, const char *stroke, int x, int y, int width, int height, int radius)
 {
     haikyu_canvas_set_stroke_style(ctx, (struct haikyu_paint){.kind = HAIKYU_PAINT_COLOR, .value.color = stroke});
-    haikyu_canvas_set_line_width(ctx, HAIKYU_PX(2));
+    haikyu_canvas_set_line_width(ctx, HAIKYU_PX(OUTLINE_WIDTH));
     haikyu_canvas_begin_path(ctx);
     haikyu_canvas_round_rect(ctx, rect(x, y, width, height), HAIKYU_PX(radius));
     haikyu_canvas_stroke(ctx);
 }
 
-static void draw_title(const struct app *app, haikyu_canvas_context *ctx)
+static void draw_title_background(const struct app *app, haikyu_canvas_context *ctx)
 {
+    haikyu_renderer_clear(&app->renderer);
     if (app->assets[TITLE_IMAGE].image)
         haikyu_canvas_draw_image_scaled(ctx, (struct haikyu_image_source){
             .kind = HAIKYU_IMAGE_BITMAP, .value.bitmap = app->assets[TITLE_IMAGE].image,
         }, rect(0, 0, HAIKYU_VIEW_WIDTH, HAIKYU_VIEW_HEIGHT));
+}
+
+static void draw_loading(const struct app *app, haikyu_canvas_context *ctx)
+{
+    draw_title_background(app, ctx);
     if (app->screen == LOADING) {
         char progress[48];
         sprintf(progress, "에셋 불러오는 중  %u / %u", app->image_count + app->sound_count,
                 IMAGE_COUNT + HAIKYU_SOUND_COUNT);
         box(ctx, "#141a2cdb", 240, 319, 320, 42);
         label(ctx, progress, light, "22px sans-serif", "center", 400, 340);
-    } else if (app->screen == LOAD_ERROR) {
+    } else {
         box(ctx, "#141a2cdb", 110, 315, 580, 42);
         label(ctx, "haikyu.pak에서 필요한 이미지를 읽을 수 없습니다.", light, "22px sans-serif", "center", 400, 336);
         footer(ctx, "B 나가기");
-    } else if (!app->settings_open) {
-        outline(ctx, "#00e8ff", HAIKYU_VIEW_WIDTH / 2 - 160, title_item_y[app->title_row] - 10, 320, 40, 6);
+    }
+}
+
+static void draw_title(struct app *app, haikyu_canvas_context *ctx)
+{
+    /* 출력 버퍼마다 마지막으로 그린 테두리가 다를 수 있다. */
+    unsigned *buffer_row = &app->title_buffer_row[haikyu_port_draw_buffer_index()];
+    if (!app->background_cached) {
+        draw_title_background(app, ctx);
+        app->background_cached = haikyu_port_capture_background();
+        for (unsigned i = 0; i < HAIKYU_FRAME_BUFFER_COUNT; ++i)
+            app->title_buffer_row[i] = TITLE_ITEMS;
+    } else if (app->settings_open || *buffer_row == TITLE_ITEMS) {
+        haikyu_port_restore_background();
+    } else if (*buffer_row == app->title_row) {
+        return;
+    } else {
+        /* 테두리는 둥근 사각형 경로 바깥까지 그려진다. */
+        haikyu_port_restore_background_region(ctx, rect(
+            TITLE_ITEM_LEFT - OUTLINE_WIDTH, title_item_y[*buffer_row] - TITLE_ITEM_TOP_OFFSET - OUTLINE_WIDTH,
+            TITLE_ITEM_WIDTH + 2 * OUTLINE_WIDTH, TITLE_ITEM_HEIGHT + 2 * OUTLINE_WIDTH));
+    }
+
+    if (app->settings_open) {
+        *buffer_row = TITLE_ITEMS;
+        return;
+    }
+    if (*buffer_row == TITLE_ITEMS) {
         box(ctx, "#00000073", HAIKYU_VIEW_WIDTH / 2 - 200, 374, 400, 22);
         label(ctx, "↑↓ 선택    A 확인    B 나가기    M 설정", light, "14px sans-serif", "center",
               HAIKYU_VIEW_WIDTH / 2, 385);
     }
+    outline(ctx, "#00e8ff", TITLE_ITEM_LEFT, title_item_y[app->title_row] - TITLE_ITEM_TOP_OFFSET,
+            TITLE_ITEM_WIDTH, TITLE_ITEM_HEIGHT, 6);
+    *buffer_row = app->title_row;
 }
 
 static void draw_selection_stats(haikyu_canvas_context *ctx, const struct haikyu_character *character, int x, int y)
@@ -739,7 +781,12 @@ static void draw_selection_stats(haikyu_canvas_context *ctx, const struct haikyu
     }
 }
 
-static void draw_selection(const struct app *app, haikyu_canvas_context *ctx)
+static int selection_card_x(unsigned character)
+{
+    return CARDS_X + (int)character * (CARD_WIDTH + CARD_GAP);
+}
+
+static void draw_selection_background(const struct app *app, haikyu_canvas_context *ctx)
 {
     enum { FLOOR_Y = HAIKYU_VIEW_HEIGHT * 68 / 100 };
     int center = HAIKYU_VIEW_WIDTH / 2;
@@ -763,39 +810,18 @@ static void draw_selection(const struct app *app, haikyu_canvas_context *ctx)
     box(ctx, "#ff780033", HAIKYU_VIEW_WIDTH - 14, 0, 14, FLOOR_Y);
     label(ctx, "캐릭터 선택", accent, "28px sans-serif", "center", center, 36);
     char hints[128];
-    const enum haikyu_panel_key *left = app->settings.controls[HAIKYU_PLAYER_LEFT].keys;
-    const enum haikyu_panel_key *right = app->settings.controls[HAIKYU_PLAYER_RIGHT].keys;
-    if (app->local_match) {
-        sprintf(hints, "1P %s/%s 이동 · %s 확정    2P %s/%s 이동 · %s 확정",
-                haikyu_panel_label(left[CONTROL_LEFT]), haikyu_panel_label(left[CONTROL_RIGHT]),
-                haikyu_panel_label(left[CONTROL_ATTACK]),
-                haikyu_panel_label(right[CONTROL_LEFT]), haikyu_panel_label(right[CONTROL_RIGHT]),
-                haikyu_panel_label(right[CONTROL_ATTACK]));
-    } else {
-        sprintf(hints, "1P %s/%s 이동 · %s 확정", haikyu_panel_label(left[CONTROL_LEFT]),
-                haikyu_panel_label(left[CONTROL_RIGHT]), haikyu_panel_label(left[CONTROL_ATTACK]));
+    unsigned human_players = app->local_match ? HAIKYU_PLAYER_COUNT : 1;
+    for (unsigned side = 0; side < human_players; ++side) {
+        const enum haikyu_panel_key *keys = app->settings.controls[side].keys;
+        sprintf(hints, "%uP %s/%s 이동 · %s 확정 · %s 취소", side + 1,
+                haikyu_panel_label(keys[CONTROL_LEFT]), haikyu_panel_label(keys[CONTROL_RIGHT]),
+                haikyu_panel_label(keys[CONTROL_ATTACK]), haikyu_panel_label(selection_cancel_key(app, side)));
+        label(ctx, hints, muted, "14px sans-serif", "center", center, 65 + (int)side * 20);
     }
-    label(ctx, hints, muted, "14px sans-serif", "center", center, 65);
     for (unsigned i = 0; i < HAIKYU_CHARACTER_COUNT; ++i) {
         const struct haikyu_sprite_frame *frame = app->frames[i];
-        int x = CARDS_X + (int)i * (CARD_WIDTH + CARD_GAP);
-        bool is_left = i == app->character[HAIKYU_PLAYER_LEFT];
-        bool is_right = app->local_match && i == app->character[HAIKYU_PLAYER_RIGHT];
-        bool left_ready = app->selection_ready & (1u << HAIKYU_PLAYER_LEFT);
-        bool right_ready = app->selection_ready & (1u << HAIKYU_PLAYER_RIGHT);
-        const char *left_color = left_ready ? "#44aaff" : "#88ccff";
-        const char *right_color = right_ready ? "#ff8800" : "#ffbb44";
+        int x = selection_card_x(i);
         box(ctx, "#0f1e40", x, CARDS_Y, CARD_WIDTH, CARD_HEIGHT);
-        if (is_left) {
-            outline(ctx, left_color, x, CARDS_Y, CARD_WIDTH, CARD_HEIGHT, 8);
-            label(ctx, left_ready ? "1P ✓" : "1P", left_color, "14px sans-serif", "center", x + CARD_WIDTH / 2, CARDS_Y - 11);
-        }
-        if (is_right) {
-            int inset = is_left ? 3 : 0;
-            outline(ctx, right_color, x + inset, CARDS_Y + inset, CARD_WIDTH - 2 * inset, CARD_HEIGHT - 2 * inset, 6);
-            label(ctx, right_ready ? "2P ✓" : "2P", right_color, "14px sans-serif", "center",
-                  x + CARD_WIDTH / 2, CARDS_Y + CARD_HEIGHT + 11);
-        }
         haikyu_canvas_draw_image_region(ctx, (struct haikyu_image_source){
             .kind = HAIKYU_IMAGE_BITMAP, .value.bitmap = frame->image,
         }, frame->source, rect(x + 4, CARDS_Y + 8, CARD_WIDTH - 8, CARD_WIDTH - 8));
@@ -807,8 +833,83 @@ static void draw_selection(const struct app *app, haikyu_canvas_context *ctx)
         sprintf(hints, "AI 상대  %s (랜덤)", haikyu_characters[app->character[HAIKYU_PLAYER_RIGHT]].name);
         label(ctx, hints, light, "14px sans-serif", "center", center, 390);
     }
-    footer(ctx, app->selection_ready == ALL_PLAYERS_READY ? "A 시작    B 뒤로    M 설정" :
-           "A 확인    B 뒤로    M 설정");
+}
+
+static unsigned selection_markers(const struct app *app, unsigned character)
+{
+    unsigned markers = 0;
+    if (character == app->character[HAIKYU_PLAYER_LEFT]) {
+        markers |= CARD_LEFT;
+        if (app->selection_ready & (1u << HAIKYU_PLAYER_LEFT))
+            markers |= CARD_LEFT_READY;
+    }
+    if (app->local_match && character == app->character[HAIKYU_PLAYER_RIGHT]) {
+        markers |= CARD_RIGHT;
+        if (app->selection_ready & (1u << HAIKYU_PLAYER_RIGHT))
+            markers |= CARD_RIGHT_READY;
+    }
+    return markers;
+}
+
+static void draw_card_markers(haikyu_canvas_context *ctx, int x, unsigned markers)
+{
+    if (markers & CARD_LEFT) {
+        bool ready = markers & CARD_LEFT_READY;
+        const char *color = ready ? "#44aaff" : "#88ccff";
+        outline(ctx, color, x, CARDS_Y, CARD_WIDTH, CARD_HEIGHT, 8);
+        label(ctx, ready ? "1P ✓" : "1P", color, "14px sans-serif", "center", x + CARD_WIDTH / 2, CARDS_Y - CARD_MARKER_GAP);
+    }
+    if (markers & CARD_RIGHT) {
+        bool ready = markers & CARD_RIGHT_READY;
+        const char *color = ready ? "#ff8800" : "#ffbb44";
+        int inset = markers & CARD_LEFT ? 3 : 0;
+        outline(ctx, color, x + inset, CARDS_Y + inset, CARD_WIDTH - 2 * inset, CARD_HEIGHT - 2 * inset, 6);
+        label(ctx, ready ? "2P ✓" : "2P", color, "14px sans-serif", "center",
+              x + CARD_WIDTH / 2, CARDS_Y + CARD_HEIGHT + CARD_MARKER_GAP);
+    }
+}
+
+static void draw_selection(struct app *app, haikyu_canvas_context *ctx)
+{
+    struct selection_buffer *buffer = &app->selection_buffers[haikyu_port_draw_buffer_index()];
+    if (!app->background_cached) {
+        draw_selection_background(app, ctx);
+        app->background_cached = haikyu_port_capture_background();
+        for (unsigned i = 0; i < HAIKYU_FRAME_BUFFER_COUNT; ++i)
+            app->selection_buffers[i].valid = false;
+    } else if (!buffer->valid) {
+        haikyu_port_restore_background();
+    }
+
+    for (unsigned i = 0; i < HAIKYU_CHARACTER_COUNT; ++i) {
+        unsigned markers = selection_markers(app, i);
+        if (buffer->valid && buffer->markers[i] == markers)
+            continue;
+        int x = selection_card_x(i);
+        if (buffer->valid && buffer->markers[i]) {
+            /* 카드 바깥의 테두리와 위아래 플레이어 표시까지 복원한다. */
+            enum { MARKER_MARGIN = 2 * CARD_MARKER_GAP };
+            haikyu_port_restore_background_region(ctx, rect(x - OUTLINE_WIDTH, CARDS_Y - MARKER_MARGIN,
+                CARD_WIDTH + 2 * OUTLINE_WIDTH, CARD_HEIGHT + 2 * MARKER_MARGIN));
+        }
+        draw_card_markers(ctx, x, markers);
+        buffer->markers[i] = markers;
+    }
+    bool ready = app->selection_ready == ALL_PLAYERS_READY;
+    if (!buffer->valid || buffer->ready != ready) {
+        if (ready) {
+            char hints[80];
+            const enum haikyu_panel_key left = app->settings.controls[HAIKYU_PLAYER_LEFT].keys[CONTROL_ATTACK];
+            const enum haikyu_panel_key right = app->settings.controls[HAIKYU_PLAYER_RIGHT].keys[CONTROL_ATTACK];
+            sprintf(hints, "%s%s%s 시작    M 설정    P 타이틀", haikyu_panel_label(left),
+                    app->local_match ? "/" : "", app->local_match ? haikyu_panel_label(right) : "");
+            footer(ctx, hints);
+        } else {
+            footer(ctx, "M 설정    P 타이틀");
+        }
+    }
+    buffer->ready = ready;
+    buffer->valid = !app->settings_open;
 }
 
 static void format_technique_binding(char *text, const struct haikyu_controls *controls,
@@ -906,10 +1007,10 @@ static void draw_score_row(haikyu_canvas_context *ctx, const unsigned values[HAI
 static void draw_match(struct app *app, haikyu_canvas_context *ctx)
 {
     const struct haikyu_match *match = &app->match;
-    if (!app->court_cached) {
+    if (!app->background_cached) {
         haikyu_renderer_clear(&app->renderer);
         haikyu_renderer_draw_layer(&app->renderer, &match->game.scene, HAIKYU_LAYER_BACKGROUND);
-        app->court_cached = haikyu_port_capture_background();
+        app->background_cached = haikyu_port_capture_background();
     } else {
         haikyu_port_restore_background();
     }
@@ -1027,8 +1128,8 @@ static void draw_settings(const struct app *app, haikyu_canvas_context *ctx)
     }
     label(ctx, "1P", "#88ccff", "15px sans-serif", "center", column[HAIKYU_PLAYER_LEFT], 111);
     label(ctx, "2P", "#ffbb44", "15px sans-serif", "center", column[HAIKYU_PLAYER_RIGHT], 111);
-    if (app->save_failed)
-        label(ctx, "설정을 저장하지 못했습니다.", "#ffb59f", "13px sans-serif", "left", 15, 410);
+    if (app->volume_save_failed)
+        label(ctx, "음량을 저장하지 못했습니다.", "#ffb59f", "13px sans-serif", "left", 15, 410);
     const char *hint = app->binding ? "←→ 입력 선택    A 적용    B / M 취소" :
                        app->settings_row < SETTINGS_FIRST_BINDING ? "↑↓ 선택    ←→ 음량    B / M 닫기" :
                        app->settings_row >= SETTINGS_FIRST_TECHNIQUE && app->settings_row < SETTINGS_RESET ?
@@ -1049,10 +1150,10 @@ static void app_draw(void *data)
         draw_selection(app, ctx);
     else if (app->screen == MATCH_SCREEN || app->screen == RESULT_SCREEN)
         draw_match(app, ctx);
-    else {
-        haikyu_renderer_clear(&app->renderer);
+    else if (app->screen == TITLE_SCREEN)
         draw_title(app, ctx);
-    }
+    else
+        draw_loading(app, ctx);
     if (app->settings_open)
         draw_settings(app, ctx);
     haikyu_port_present();
@@ -1075,16 +1176,18 @@ int main(void)
     haikyu_add_event_listener(HAIKYU_WINDOW, HAIKYU_KEYDOWN, key_event, &app, false);
     haikyu_add_event_listener(HAIKYU_WINDOW, HAIKYU_KEYUP, key_event, &app, false);
     haikyu_add_event_listener(HAIKYU_WINDOW, HAIKYU_POINTERDOWN, pointer_event, &app, false);
+    haikyu_add_event_listener(HAIKYU_WINDOW, HAIKYU_RESIZE, app_resize, &app, false);
     haikyu_frame_start(&app.driver, app_tick, app_draw, &app);
     load_next(&app);
     haikyu_port_run();
 
-    if (app.settings_save_at)
-        save_settings(&app);
+    if (app.volume_save_at)
+        save_volume_settings(&app);
     haikyu_frame_stop(&app.driver);
     haikyu_remove_event_listener(HAIKYU_WINDOW, HAIKYU_KEYDOWN, key_event, &app);
     haikyu_remove_event_listener(HAIKYU_WINDOW, HAIKYU_KEYUP, key_event, &app);
     haikyu_remove_event_listener(HAIKYU_WINDOW, HAIKYU_POINTERDOWN, pointer_event, &app);
+    haikyu_remove_event_listener(HAIKYU_WINDOW, HAIKYU_RESIZE, app_resize, &app);
     haikyu_renderer_destroy(&app.renderer);
     haikyu_port_release_background();
     haikyu_effector_destroy(&app.effector);
