@@ -36,18 +36,18 @@ void platform_present(const uint8_t* pixels)
     sys_video_present(1, pixels);
 }
 
-bool platform_read_record(const char* root_path, void* data, size_t size)
+bool platform_read_record(const char* path, void* data, size_t size)
 {
-    const long file = sys_fopen(0, root_path);
+    const long file = sys_fopen(0, path);
     if (file < 0) return false;
     const long bytes = sys_fread((int)file, data, size);
     sys_fclose((int)file);
     return bytes == (long)size;
 }
 
-bool platform_write_record(const char* root_path, const void* data, size_t size)
+bool platform_write_record(const char* path, const void* data, size_t size)
 {
-    const long file = sys_fopen(1, root_path);
+    const long file = sys_fopen(1, path);
     if (file < 0) return false;
     const long bytes = sys_fwrite((int)file, data, size);
     const long closed = sys_fclose((int)file);

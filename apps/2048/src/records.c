@@ -3,7 +3,7 @@
 #include "platform.h"
 
 static const uint64_t RECORD_MAGIC = UINT64_C(0x3230343852454331);
-static const char* const paths[] = {"/2048-v1.r0", "/2048-v1.r1"};
+static const char* const paths[] = {"2048-v1.r0", "2048-v1.r1"};
 
 // 기록은 SD와 PC에서 같은 파일을 읽을 수 있도록 빅엔디언 64비트 값으로 저장한다.
 enum {

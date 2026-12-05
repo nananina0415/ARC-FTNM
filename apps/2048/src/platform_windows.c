@@ -158,18 +158,18 @@ void platform_present(const uint8_t* pixels)
     present_texture();
 }
 
-bool platform_read_record(const char* root_path, void* data, size_t size)
+bool platform_read_record(const char* path, void* data, size_t size)
 {
-    FILE* file = fopen(root_path + 1, "rb");
+    FILE* file = fopen(path, "rb");
     if (!file) return false;
     const size_t bytes = fread(data, 1, size, file);
     fclose(file);
     return bytes == size;
 }
 
-bool platform_write_record(const char* root_path, const void* data, size_t size)
+bool platform_write_record(const char* path, const void* data, size_t size)
 {
-    FILE* file = fopen(root_path + 1, "wb");
+    FILE* file = fopen(path, "wb");
     if (!file) return false;
     const size_t bytes = fwrite(data, 1, size, file);
     const int closed = fclose(file);
