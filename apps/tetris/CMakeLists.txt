@@ -50,7 +50,6 @@ if(TETRIS_DESKTOP)
     target_link_libraries(tetris PRIVATE SDL3::SDL3-static winmm)
     configure_file("${SDL_DIR}/LICENSE.txt" "SDL-LICENSE.txt" COPYONLY)
 else()
-    set(LIBC_DIR "${NNIX_DIR}/libc")
     set(FREEDOOM_DIR "${ARC_DIR}/apps/doom/freedoom-0.13.0")
     set(OPL_BANK_HEADER "${CMAKE_CURRENT_BINARY_DIR}/bgm_opl_bank.h")
     add_custom_command(
@@ -59,7 +58,17 @@ else()
         DEPENDS "${BGM_PACKER}" "${FREEDOOM_DIR}/freedoom1.wad"
         VERBATIM
     )
-    target_sources(tetris PRIVATE src/platform_nnix.c "${OPL_BANK_HEADER}"
+    target_sources(tetris PRIVATE src/platform_nnix.c "${OPL_BANK_HEADER}")
+endif()
+
+if(NNIX_PI)
+    # 라즈베리 파이 네이티브(nnix-on-pi): 같은 nnix 플랫폼 코드를 파이의 musl과 nnix-on-pi 런타임으로 빌드한다.
+    # MMIX 시작 코드·nnix libc·링크 스크립트·실행 파일 변환은 쓰지 않는다
+    set_target_properties(tetris PROPERTIES SUFFIX .app)
+    target_link_libraries(tetris PRIVATE nnix_pi)
+elseif(NOT TETRIS_DESKTOP)
+    set(LIBC_DIR "${NNIX_DIR}/libc")
+    target_sources(tetris PRIVATE
         "${LIBC_DIR}/crt0.s" "${LIBC_DIR}/crtn.s" "${LIBC_DIR}/args.c"
         "${LIBC_DIR}/stdlib.c" "${LIBC_DIR}/string.c")
     set_target_properties(tetris PROPERTIES SUFFIX .elf)
