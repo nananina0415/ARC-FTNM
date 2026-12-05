@@ -15,7 +15,7 @@ enum { SETTINGS_PATH_BYTES = 64, SETTINGS_VALUE_BYTES = 1024 };
 
 static bool settings_path(char path[SETTINGS_PATH_BYTES], const char *key)
 {
-    const char prefix[] = HAIKYU_FILE_ROOT "haikyu-";
+    const char prefix[] = "haikyu-";
     const char extension[] = ".cfg";
     size_t length = strlen(key);
     if (!length || length + sizeof prefix + sizeof extension > SETTINGS_PATH_BYTES)

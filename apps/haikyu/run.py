@@ -27,7 +27,7 @@ def main():
     if args.runner:
         return subprocess.run([args.runner, executable]).returncode
 
-    print(f"SD 카드 루트에 다음 두 파일을 복사하고 NNIX 메뉴에서 {executable.stem}를 선택하세요.")
+    print(f"SD 카드의 /{executable.name}/에 다음 두 파일을 복사하고 NNIX 메뉴에서 {executable.stem}를 선택하세요.")
     print(executable)
     print(executable.with_name(PACK_NAME))
     return 0

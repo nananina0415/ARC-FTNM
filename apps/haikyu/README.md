@@ -35,7 +35,7 @@ python apps/haikyu/run.py --target mmix
 python apps/haikyu/run.py --target mmix --runner ./nnix-runner
 ```
 
-빌드 스크립트는 워크스페이스의 `build/haikyu-mmix/`에 `haikyu.app`과 `haikyu.pak`을 생성한다. 두 파일을 SD 카드 루트에 두고 NNIX 메뉴에서 `haikyu`를 선택한다. 실행 도구를 지정하면 `.app`의 절대 경로를 전달하며, 실행 환경은 같은 출력 디렉터리의 `.pak`도 SD 루트에 제공해야 한다. 첫 빌드에서 `--toolchain <파일>`로 별도 CMake 툴체인을 지정할 수 있다. 다른 툴체인으로 바꿀 때는 `--build-dir <디렉터리>`로 새 출력 경로를 지정한다.
+빌드 스크립트는 워크스페이스의 `build/haikyu-mmix/`에 `haikyu.app`과 `haikyu.pak`을 생성한다. 두 파일을 SD 카드의 `/haikyu.app/`에 두고 NNIX 메뉴에서 `haikyu`를 선택한다. 실행 도구를 지정하면 `.app`의 절대 경로를 전달하며, 실행 환경은 `.pak`을 앱의 작업 디렉터리에 제공해야 한다. 첫 빌드에서 `--toolchain <파일>`로 별도 CMake 툴체인을 지정할 수 있다. 다른 툴체인으로 바꿀 때는 `--build-dir <디렉터리>`로 새 출력 경로를 지정한다.
 
 ## 할 일
 

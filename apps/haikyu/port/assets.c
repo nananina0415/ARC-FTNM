@@ -5,7 +5,7 @@
 
 enum { PATH_BYTES = 96, PACK_HEADER_BYTES = 8, RECORD_BYTES = PATH_BYTES + 16 };
 enum { PACK_IMAGE = 1, PACK_AUDIO = 2 };
-static const char pack_path[] = HAIKYU_FILE_ROOT "haikyu.pak";
+static const char pack_path[] = "haikyu.pak";
 
 struct pack_record {
     uint32_t kind, offset, length;
