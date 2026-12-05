@@ -12,8 +12,8 @@ def main():
                         help="쉼표로 나눈 언어 목록 또는 all")
     args = parser.parse_args()
     doom_dir = Path(__file__).resolve().parent
-    workspace = doom_dir.parents[2]
-    build_dir = workspace / "build" / "doom-desktop"
+    repo_dir = doom_dir.parents[1]
+    build_dir = repo_dir / "build" / "doom-desktop"
     executable = build_dir / "PureDOOM" / "examples" / "SDL" / "pd_sdl_example.exe"
     wad = doom_dir / "PureDOOM" / "doom1.wad"
 
@@ -30,7 +30,7 @@ def main():
         ["cmake", "--build", build_dir, "--target", "pd_sdl_example"],
         check=True,
     )
-    return subprocess.run([executable, "-iwad", wad], cwd=workspace).returncode
+    return subprocess.run([executable, "-iwad", wad], cwd=repo_dir.parent).returncode
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# 낙하 블록
+# 테트리스
 
 10×24 보드에서 일곱 종류의 블록을 쌓아 빈칸 없는 줄을 없앤다. 제거한 줄 10개마다 레벨이 오르고 낙하가 빨라진다. 다음 블록과 착지 위치를 확인할 수 있고, 현재 블록은 고정하기 전까지 한 번 보관하거나 교환할 수 있다.
 
@@ -33,7 +33,7 @@ ARC-FTNM 루트에서 실행한다. CMake, Ninja, MinGW-w64 GCC와 저장소의 
 python apps/tetris/run.py
 ```
 
-`--build-only`를 붙이면 워크스페이스의 `build/tetris-desktop/tetris.exe`를 빌드한다.
+`--build-only`를 붙이면 ARC-FTNM 저장소의 `build/tetris-desktop/tetris.exe`를 빌드한다.
 
 ## NNIX
 

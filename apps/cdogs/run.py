@@ -15,7 +15,7 @@ from zipfile import ZipFile
 
 APP_DIR = Path(__file__).resolve().parent
 SOURCE_DIR = APP_DIR / "cdogs-sdl-kr"
-BUILD_ROOT = APP_DIR.parents[2] / "build"
+BUILD_ROOT = APP_DIR.parents[1] / "build"
 BUILD_DIR = BUILD_ROOT / "cdogs-windows"
 DEPENDENCY_DIR = BUILD_ROOT / "cdogs-windows-deps"
 MINGW_PLATFORM = "x86_64-w64-mingw32"

@@ -12,7 +12,7 @@ from port.prepare_source import prepare_source
 
 APP_DIR = Path(__file__).resolve().parent
 ARC_DIR = APP_DIR.parents[1]
-BUILD_ROOT = ARC_DIR.parent / "build"
+BUILD_ROOT = ARC_DIR / "build"
 DESKTOP_ROOT = BUILD_ROOT / "rogue-port"
 HOST_TARGET = {"win32": "windows", "linux": "linux", "darwin": "macos"}.get(sys.platform)
 TARGETS = ("windows", "linux", "macos", "mmix")

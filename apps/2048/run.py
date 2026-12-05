@@ -19,8 +19,7 @@ def main():
         parser.error("CMake, Ninja, MinGW-w64 GCC를 PATH에서 찾을 수 있어야 합니다.")
 
     app_dir = Path(__file__).resolve().parent
-    workspace = app_dir.parents[2]
-    build_dir = workspace / "build" / "2048-desktop"
+    build_dir = app_dir.parents[1] / "build" / "2048-desktop"
     subprocess.run(
         [
             cmake, "-S", app_dir, "-B", build_dir, "-G", "Ninja",

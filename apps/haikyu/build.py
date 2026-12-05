@@ -10,7 +10,7 @@ import sys
 
 APP_DIR = Path(__file__).resolve().parent
 ARC_DIR = APP_DIR.parents[1]
-BUILD_ROOT = ARC_DIR.parent / "build"
+BUILD_ROOT = ARC_DIR / "build"
 BUILD_DIRS = {"mmix": BUILD_ROOT / "haikyu-mmix", "windows": BUILD_ROOT / "haikyu-desktop"}
 DEFAULT_TOOLCHAIN = ARC_DIR / "toolchain/mmix.cmake"
 PACK_NAME = "haikyu.pak"

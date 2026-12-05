@@ -10,7 +10,7 @@ CMake, Ninja, MinGW-w64 GCC를 PATH에 둔 상태에서 ARC-FTNM 루트에서 �
 python apps/catjump/run.py
 ```
 
-`--build-only`를 붙이면 워크스페이스의 `build/catjump-desktop/catjump.exe`를 빌드합니다. 키보드에서는 Enter 또는 Space가 A, Esc가 B, 위아래 방향키가 스틱, P가 일시정지입니다. 아케이드 패널 `0079:0006`과 SDL이 인식한 게임패드도 사용할 수 있습니다.
+`--build-only`를 붙이면 ARC-FTNM 저장소의 `build/catjump-desktop/catjump.exe`를 빌드합니다. 키보드에서는 Enter 또는 Space가 A, Esc가 B, 위아래 방향키가 스틱, P가 일시정지입니다. 아케이드 패널 `0079:0006`과 SDL이 인식한 게임패드도 사용할 수 있습니다.
 
 ## 조작법
 

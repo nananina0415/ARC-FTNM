@@ -54,9 +54,9 @@ cmake --build build
 50 프레임 렌더 후 `frame.ppm`을 출력하고 종료한다.
 
 ```sh
-cmake -B apps/doom/build-sim -S apps/doom -DMMIX_SIM=ON
-cmake --build apps/doom/build-sim
-./apps/doom/build-sim/doom
+cmake -B build/doom-sim -S apps/doom -DMMIX_SIM=ON
+cmake --build build/doom-sim
+./build/doom-sim/doom
 ```
 
 ### 데스크톱 SDL 예제
