@@ -9,6 +9,7 @@
 //     base_note_offset(s16, 반음)
 //   오퍼레이터 6바이트: 0x20 값, 0x60 값, 0x80 값, 0xE0 값, KSL(0x40의 상위 2비트), 출력 레벨(0x40 하위 6비트)
 //   악기 0~127은 GM 프로그램, 128~174는 퍼커션(MIDI 채널 10의 노트 35~81)이다.
+//   채널 10의 GS 확장 노트(27~34, 82~87)는 비슷한 GM 퍼커션으로 바꿔 연주한다(percussion_key).
 
 #include "midi.h"
 #include "device/opl.h"
@@ -51,6 +52,7 @@ typedef struct {
 typedef struct {
     int active;
     unsigned age;
+    unsigned released;     // 꺼진 순서(release_counter). 빈 음성 중 가장 오래전에 꺼진 것을 고른다
     int channel, key;      // MIDI 채널과 받은 노트 번호(note off 비교용)
     int velocity;
     int note;              // 실제로 연주하는 노트(고정 음높이·오프셋 적용)
@@ -64,6 +66,7 @@ static int patches_ready;
 static channel_t channels[CHANNELS];
 static voice_t voices[VOICES];
 static unsigned age_counter;
+static unsigned release_counter;
 
 // 채널 c(0~8)의 모듈레이터 오퍼레이터 번호. 캐리어는 +3이다.
 static const uint8_t modulator_slot[9] = { 0, 1, 2, 8, 9, 10, 16, 17, 18 };
@@ -160,15 +163,23 @@ static void key_off(int v) {
     unsigned bank = voice_bank(v), c = voice_channel(v);
     opl_write(bank | (0xB0 + c), voice->block_fnum >> 8);
     voice->active = 0;
+    voice->released = release_counter++;
 }
 
-// 빈 음성, 없으면 가장 오래된 음성을 끄고 쓴다
+// 빈 음성 중 가장 오래전에 꺼진 것, 빈 음성이 없으면 가장 오래 울린 음성을 끄고 쓴다.
+// 방금 끈 음성을 같은 순간에 다시 켜면 OPL3가 key-off를 보지 못해 엔벨로프가 다시 시작하지 않으므로
+// (note off와 다음 note on이 같은 시각인 곡), 다른 빈 음성이 있으면 그것을 먼저 쓴다.
 static int allocate_voice(void) {
-    int oldest = 0;
+    int oldest = 0, free_voice = -1;
     for (int v = 0; v < VOICES; v++) {
-        if (!voices[v].active) return v;
-        if (voices[v].age < voices[oldest].age) oldest = v;
+        if (!voices[v].active) {
+            if (free_voice < 0 || voices[v].released - voices[free_voice].released > (~0u >> 1))
+                free_voice = v;
+        } else if (voices[v].age < voices[oldest].age) {
+            oldest = v;
+        }
     }
+    if (free_voice >= 0) return free_voice;
     key_off(oldest);
     return oldest;
 }
@@ -178,11 +189,38 @@ static void note_off(int channel, int key) {
         if (voices[v].active && voices[v].channel == channel && voices[v].key == key) key_off(v);
 }
 
+// GENMIDI에 없는 드럼 건반(GS 확장 27~34, 82~87)을 소리 종류가 비슷한 GM 드럼(35~81)으로 바꾼다. 0이면 소리 내지 않는다
+static int percussion_key(int key) {
+    static const uint8_t low[8] = {
+        76,  // 27 High Q → Hi Wood Block
+        39,  // 28 Slap → Hand Clap
+        69,  // 29 Scratch Push → Cabasa
+        69,  // 30 Scratch Pull → Cabasa
+        75,  // 31 Sticks → Claves
+        75,  // 32 Square Click → Claves
+        76,  // 33 Metronome Click → Hi Wood Block
+        81,  // 34 Metronome Bell → Open Triangle
+    };
+    static const uint8_t high[6] = {
+        69,  // 82 Shaker → Cabasa
+        54,  // 83 Jingle Bell → Tambourine
+        81,  // 84 Belltree → Open Triangle
+        75,  // 85 Castanets → Claves
+        41,  // 86 Mute Surdo → Low Floor Tom
+        43,  // 87 Open Surdo → High Floor Tom
+    };
+    if (key >= PERCUSSION_FIRST && key <= PERCUSSION_LAST) return key;
+    if (key >= 27 && key < PERCUSSION_FIRST) return low[key - 27];
+    if (key > PERCUSSION_LAST && key <= 87) return high[key - PERCUSSION_LAST - 1];
+    return 0;
+}
+
 static void note_on(int channel, int key, int velocity) {
     int index;
     if (channel == PERCUSSION_CHANNEL) {
-        if (key < PERCUSSION_FIRST || key > PERCUSSION_LAST) return;
-        index = 128 + key - PERCUSSION_FIRST;
+        int drum = percussion_key(key);
+        if (!drum) return;
+        index = 128 + drum - PERCUSSION_FIRST;
     } else {
         index = channels[channel].program;
     }
@@ -255,6 +293,7 @@ static void reset_synth(void) {
     opl_write(0x0BD, 0x00);  // 리듬 모드 끔, 트레몰로·비브라토 깊이 기본
     for (int v = 0; v < VOICES; v++) {
         voices[v].active = 0;
+        voices[v].released = 0;
         voices[v].block_fnum = 0;
         opl_write(voice_bank(v) | (0xB0 + voice_channel(v)), 0x00);
     }
@@ -266,6 +305,8 @@ static void reset_synth(void) {
         channels[c].bend = 8192;
     }
     age_counter = 0;
+    // 꺼진 순서는 1부터 센다. 한 번도 쓰지 않은 음성(0)이 먼저 골라진다
+    release_counter = 1;
 }
 
 static void read_operator(operator_t* op, const uint8_t* b) {
