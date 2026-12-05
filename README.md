@@ -52,6 +52,8 @@ make -j"$(nproc)" all-gcc && make install-gcc
 
 #### 빌드
 
+앱과 NNIX의 빌드 결과는 저장소 최상위의 `build/`에 모인다. 통합 MMIX 빌드는 `build/apps/`와 `build/nnix-os/`에, 데스크톱 앱은 `build/<앱>-desktop/` 등 앱별 경로에, 라즈베리 파이 빌드는 `build/nnix-on-pi/`에 둔다.
+
 ```sh
 # 저장소 최상위에서. nnix-os(build/nnix-os/nnix.os), BIOS ROM(build/nnix-os/rom/rom.bin), 앱(build/apps/doom/doom)을 만든다.
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake
@@ -84,9 +86,9 @@ git submodule update --init \
 mmix-fpga/build.sh [보드명] [cpu|system] [--rebuild-rom]
 ```
 
-- `cpu`(기본값): CPU Verilog(`mmix-fpga/src/cpu/`)를 만들고 out-of-context 합성한다. 사용량·타이밍 보고서는 `mmix-fpga/build/synth/`에 나온다.
-- `system`: 보드 최상위 System(CPU·MIG·SD·HDMI·OPL3·믹서·부트 ROM)의 Verilog(`mmix-fpga/src/system/`)를 만들고 MIG IP 생성, 합성, 배치, 배선, 비트스트림까지 진행한다. 결과는 `mmix-fpga/build/system/system.bit`와 보고서다.
-- 부트 ROM 내용은 `nnix-os/build/rom/rom.bin`이다. 없을 때만 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`이면 항상 다시 만든다.
+- `cpu`(기본값): CPU Verilog(`mmix-fpga/src/cpu/`)를 만들고 out-of-context 합성한다. 사용량·타이밍 보고서는 `build/mmix-fpga/synth/`에 나온다.
+- `system`: 보드 최상위 System(CPU·MIG·SD·HDMI·OPL3·믹서·부트 ROM)의 Verilog(`mmix-fpga/src/system/`)를 만들고 MIG IP 생성, 합성, 배치, 배선, 비트스트림까지 진행한다. 결과는 `build/mmix-fpga/system/system.bit`와 보고서다.
+- `system`은 `build/rom/<보드>/rom.bin`을 사용한다. 없을 때 `nnix-os/rom/build.sh`로 만들고, `--rebuild-rom`을 지정하면 다시 빌드한다.
 
 보드 업로드 단계는 없다. CPU 설계와 검증 도구는 `mmix-fpga/README.md`, `mmix-fpga/AGENTS.md`, `mmix-fpga/test/cpu/README.md` 참고.
 
