@@ -11,7 +11,10 @@ import sys
 
 
 SOURCE_DIR = Path(__file__).resolve().parent
+ARC_DIR = SOURCE_DIR.parent.parent.parent
 BUILD_ROOT = SOURCE_DIR / "build"
+if (ARC_DIR / "nnix-os/CMakeLists.txt").is_file():
+    BUILD_ROOT = ARC_DIR / "build" / "modern-rogue-kr"
 HOST_TARGET = {"win32": "windows", "linux": "linux", "darwin": "macos"}.get(sys.platform)
 DEFAULT_PLAYER_NAME = "쿠러기"
 DEPENDENCY_PATHS = ("PDCURSES_PREFIX", "SDL3_SOURCE_DIR")
