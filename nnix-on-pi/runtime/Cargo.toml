@@ -1,0 +1,25 @@
+[package]
+name = "nnix-pi-runtime"
+version = "0.1.0"
+edition = "2024"
+
+# 앱·메뉴가 링크하는 정적 라이브러리 libnnix_pi.a(nnix-on-pi/README.md)
+[lib]
+name = "nnix_pi"
+crate-type = ["staticlib"]
+
+[dependencies]
+libc = "0.2"
+cpal = "0.18"
+opal_nrp = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+drm = "0.15"
+evdev = "0.13"
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+# C에서 부르는 함수라 패닉이 C 쪽으로 풀려 나가지 않게 한다
+panic = "abort"
