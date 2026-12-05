@@ -12,6 +12,7 @@
 #include "device/audio.h"
 #include "device/usb.h"
 #include "fatfs/ff.h"
+#include <string.h>
 
 // ── 초기화 ────────────────────────────────────────────────────────
 
@@ -93,25 +94,44 @@ long sys_file_job_wait(long job) {
 
 // ── 프로그램 ──────────────────────────────────────────────────────
 
-static long _execve(const char* path, long crash_count, long crash_cause) {
+static long exec_file(const char* path, uint32_t link_cluster, uint32_t directory_cluster,
+                      long crash_count, long crash_cause) {
     kernel_init_fs();
     FIL fil;
     if (f_open(&fil, path, FA_READ) != FR_OK) return -1;
-    long exe_cluster = (long)fil.obj.sclust;
+    uint32_t exe_cluster = fil.obj.sclust;
+    uint32_t size = f_size(&fil);
     f_close(&fil);
-    return proc_execve(exe_cluster, 0, crash_count, crash_cause);
+    if (size == 0) return -1;
+    const char* name = path[0] == '0' && path[1] == ':' ? path + 2 : path;
+    int absolute = *name == '/' || *name == '\\';
+    if (absolute) ++name;
+    int in_root = (absolute || !_fs.cdir) && !strchr(name, '/') && !strchr(name, '\\');
+    return proc_execve(exe_cluster, in_root ? 0 : size, link_cluster, directory_cluster, crash_count, crash_cause);
 }
 
 long sys_execve(const char* path) {
-    return _execve(path, 0, CRASH_NONE);
+    return exec_file(path, 0, _fs.cdir, 0, CRASH_NONE);
 }
 
-// 링크파일은 클러스터 번호로만 전달되므로 루트 디렉토리에서 같은 클러스터의 파일을 찾는다.
+long kernel_exec_app(const char* path, uint32_t link_cluster, uint32_t directory_cluster) {
+    return exec_file(path, link_cluster, directory_cluster, 0, CRASH_NONE);
+}
+
+void kernel_set_app_dir(uint32_t directory_cluster) {
+    if (!directory_cluster) return;
+    kernel_init_fs();
+    // FAT32의 작업 디렉토리는 메뉴가 열어 확인한 디렉토리의 시작 클러스터로 넘긴다.
+    if (_fs.fs_type == FS_FAT32 && directory_cluster >= 2 && directory_cluster < _fs.n_fatent)
+        _fs.cdir = directory_cluster;
+}
+
+// 링크파일은 실행 항목이 있던 디렉토리에서 시작 클러스터로 찾는다.
 long sys_link_read(char* buf, long size, long cluster) {
     kernel_init_fs();
     DIR dir;
     FILINFO fi;
-    if (f_opendir(&dir, "/") != FR_OK) return -1;
+    if (f_opendir(&dir, "") != FR_OK) return -1;
     FIL fil;
     int found = 0;
     while (f_readdir(&dir, &fi) == FR_OK && fi.fname[0] != '\0') {
@@ -124,9 +144,9 @@ long sys_link_read(char* buf, long size, long cluster) {
     f_closedir(&dir);
     if (!found) return -1;
     UINT br = 0;
-    f_read(&fil, (void*)buf, (UINT)size, &br);
+    FRESULT result = f_read(&fil, (void*)buf, (UINT)size, &br);
     f_close(&fil);
-    return (long)br;
+    return result == FR_OK ? (long)br : -1;
 }
 
 // 시스템 제어 레지스터 (DEV_SYS, mmix-fpga/pseudo/boot/boot.pseudo SysControl)
@@ -168,7 +188,7 @@ __attribute__((noreturn)) static void _power_off(void) {
 // 앱이 끝나면 OS를 다시 올린다. nnix.os를 찾지 못하면 폴트로 멈춘다.
 void sys_exit(int status) {
     (void)status;
-    _execve("nnix.os", 0, CRASH_NONE);
+    exec_file("/nnix.os", 0, 0, 0, CRASH_NONE);
     _fault(KERNEL_FAULT_NO_OS);
 }
 
@@ -176,7 +196,7 @@ extern long _crash_count;  // crt0.s: 로더가 넘긴 연속 크래시 횟수
 
 void kernel_crash(long cause) {
     if (_crash_count >= 1) _power_off();
-    _execve("nnix.os", _crash_count + 1, cause);
+    exec_file("/nnix.os", 0, 0, _crash_count + 1, cause);
     _fault(KERNEL_FAULT_NO_OS);
 }
 

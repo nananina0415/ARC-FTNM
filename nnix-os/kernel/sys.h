@@ -32,7 +32,9 @@ long sys_file_job_wait(long job);
 
 // 프로그램. 성공하면 반환하지 않는다.
 long sys_execve(const char* path);
-long sys_link_read(char* buf, long size, long cluster);  // 링크파일 내용, 읽은 바이트 수
+long kernel_exec_app(const char* path, uint32_t link_cluster, uint32_t directory_cluster);
+void kernel_set_app_dir(uint32_t directory_cluster);
+long sys_link_read(char* buf, long size, long cluster);  // 작업 디렉토리의 링크파일, 읽은 바이트 수
 __attribute__((noreturn)) void sys_exit(int status);    // nnix.os를 다시 실행
 
 // 크래시 원인. kernel_crash가 다시 실행한 nnix.os에 넘기고, nnix가 메인 화면에 표시한다.

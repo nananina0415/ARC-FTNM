@@ -12,7 +12,9 @@
 	.section .text.rom,"ax"
 	.global	load_and_run
 
-! $0 실행파일 시작 클러스터, $1 링크파일 클러스터, $2 연속 크래시 횟수, $3 크래시 원인
+! $0 상위 32비트에 파일 크기, 하위 32비트에 실행파일 클러스터.
+! $1 상위 32비트에 게임 디렉토리 클러스터, 하위 32비트에 링크파일 클러스터.
+! $2 연속 크래시 횟수, $3 크래시 원인.
 ! 성공하면 돌아오지 않는다. 실패하면 $0 ← 오류 코드.
 load_and_run	IS	@
 	! 크래시 원인은 ROM 작업 영역(RAM_CRASH_CAUSE)에 두고 $3에는 돌아갈 곳을 둔다.
@@ -27,12 +29,17 @@ load_and_run	IS	@
 	SETL	$14,ROM_RAM_SIZE
 	ADDU	$14,$4,$14
 	SETL	$16,EXE_HEADER_SIZE
-	! 파일 크기: 링크파일과 같은 방식으로 루트 디렉토리에서 시작 클러스터가 같은 항목을 찾는다.
+	! 크기를 전달받지 않은 루트 실행은 FAT 디렉토리에서 파일 길이를 확인한다.
+	SRU	$5,$0,32
+	SLU	$0,$0,32
+	SRU	$0,$0,32
+	BNZ	$5,load_size_known
 	SET	$21,1
 	SET	$22,$0
 	PUSHJ	$20,fat_find
 	BZ	$20,load_no_exe
 	LDOU	$5,$4,RAM_FILE_SIZE
+load_size_known	IS	@
 	CMPU	$7,$5,$16
 	BN	$7,load_bad_image
 	! 클러스터 체인을 따라 섹터 단위로 읽는다. 첫 섹터는 헤더다.
@@ -179,7 +186,7 @@ load_done	IS	@
 	CMPU	$17,$17,$13
 	BNZ	$17,load_bad_image
 	! 로컬 $0~$4와 hole을 채우고, 진입 GO에 쓰는 전역 $255를 0으로 둔다.
-	!   $0 실행파일 클러스터, $1 링크파일 클러스터, $2 mem_size, $3 크래시 횟수, $4 크래시 원인, hole = 5
+	!   $0 실행파일 클러스터, $1 실행 위치, $2 mem_size, $3 크래시 횟수, $4 크래시 원인, hole = 5
 	!   $255는 컨텍스트 끝에서 특수 12개와 rG/rA 앞 칸 (끝 - 14 octa)
 	STOU	$0,$15,0
 	STOU	$1,$15,8

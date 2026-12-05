@@ -1,5 +1,5 @@
 	.global _start
-	.global _link_cluster
+	.global _launch_location
 	.global _mem_size
 	.global _stack_base
 	.global _crash_count
@@ -8,7 +8,7 @@
 	.section .text.crt0
 _start	IS @
 	! 로더 전달값 (UNSAVE로 설정)
-	!   $0 = 실행파일 클러스터, $1 = 링크파일 클러스터, $2 = RAM 크기(mem_size)
+	!   $0 = 실행파일 클러스터, $1 = 게임 디렉토리·링크파일 클러스터, $2 = RAM 크기(mem_size)
 	!   $3 = 연속 크래시 횟수, $4 = 크래시 원인
 	!   rS = 두 스택의 기준점. rS-1부터 아래로 프로그램 스택, rS부터 위로 레지스터 스택
 	! rS는 spill할 때마다 올라가므로 아무 함수도 부르기 전에 읽는다.
@@ -38,7 +38,7 @@ _bss_done	IS @
 	SET	$254,$12
 
 	! 로더 전달값을 C에서 참조할 수 있도록 저장. 커널 mem이 힙 범위 계산에 쓴다.
-	GETA	$0,_link_cluster
+	GETA	$0,_launch_location
 	STOU	$10,$0,0
 	GETA	$0,_mem_size
 	STOU	$11,$0,0
@@ -69,7 +69,7 @@ _bss_done	IS @
 
 	.section .bss
 	.align 8
-_link_cluster:
+_launch_location:
 	.8byte 0
 _mem_size:
 	.8byte 0

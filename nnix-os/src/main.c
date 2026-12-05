@@ -8,8 +8,8 @@
 
 /* ── 앱 목록 상수 ──────────────────────────────────────────────── */
 #define MAX_APPS      32
-#define MAX_ARGC      16
 #define LINK_CONTENT  256
+#define APP_PATH_SIZE (2 * FF_LFN_BUF + 3)
 
 /* ── 폰트·스케일 ─────────────────────────────────────────────── */
 #define FONT_W        8
@@ -47,9 +47,13 @@
 #define HINT_Y        (BOX_Y + BOX_H + BOX_GAP)
 
 /* ── 타입 ─────────────────────────────────────────────────────── */
+enum launcher_kind { LAUNCHER_NONE, LAUNCHER_APP, LAUNCHER_LINK };
+
 typedef struct {
-    char filename[FF_LFN_BUF];
-    int  is_link;
+    char name[FF_LFN_BUF + 1];
+    size_t title_length;
+    enum launcher_kind kind;
+    int is_directory;
 } app_entry_t;
 
 /* ── Unifont 8×16 (ASCII 32-127) ──────────────────────────────── */
@@ -63,57 +67,65 @@ static uint8_t*    fb;              // 지금 그리는 버퍼
 static int         back;            // 다음에 그릴 버퍼 번호
 static int         drawn_sel[2];
 static int         drawn_scroll[2];
+static const char* drawn_launch_error[2];
 static app_entry_t apps[MAX_APPS];
 static int         app_count;
 static int         sel;
 static int         scroll_top;
+static int         folder_apps_supported;
+static const char* launch_error;
 static char        link_buf[LINK_CONTENT];
-static char*       link_argv[MAX_ARGC];
 
 /* ── 문자열 유틸 ─────────────────────────────────────────────── */
-static const char* str_dot(const char* s)
+static int names_match(const char* a, const char* b, size_t length)
 {
-    while (*s && *s != '.') s++;
-    return s;   /* '.' 또는 '\0' 위치 */
-}
-
-static int str_icmp(const char* a, const char* b)
-{
-    while (*a && *b) {
-        char ca = *a, cb = *b;
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char ca = a[i], cb = b[i];
         if (ca >= 'a' && ca <= 'z') ca -= 32;
         if (cb >= 'a' && cb <= 'z') cb -= 32;
-        if (ca != cb) return ca - cb;
-        a++; b++;
+        if (ca != cb) return 0;
     }
-    return (unsigned char)*a - (unsigned char)*b;
+    return 1;
+}
+
+static enum launcher_kind launcher_kind(const char* name, size_t* title_length)
+{
+    static const char link_suffix[] = ".link.app";
+    static const char app_suffix[] = ".app";
+    size_t length = strlen(name);
+    size_t link_length = sizeof link_suffix - 1;
+    size_t app_length = sizeof app_suffix - 1;
+    if (length >= link_length && names_match(name + length - link_length, link_suffix, link_length)) {
+        *title_length = length - link_length;
+        return *title_length ? LAUNCHER_LINK : LAUNCHER_NONE;
+    }
+    if (length <= app_length || !names_match(name + length - app_length, app_suffix, app_length))
+        return LAUNCHER_NONE;
+    *title_length = length - app_length;
+    return LAUNCHER_APP;
 }
 
 /* ── 디렉터리 스캔 ────────────────────────────────────────────── */
-// 이름.link.app 또는 이름.app만 탐지. 이름에 점(.)이 들어가면 안 됨.
 static void scan_apps(void)
 {
-    DIR     dir;
-    FILINFO fi;
     app_count = 0;
-    if (f_opendir(&dir, "/") != FR_OK) return;
-    while (app_count < MAX_APPS) {
-        if (f_readdir(&dir, &fi) != FR_OK || fi.fname[0] == '\0') break;
-        if (fi.fattrib & AM_DIR) continue;
-        const char* dot = str_dot(fi.fname);
-        if (*dot == '\0') continue;
-        if (str_icmp(dot + 1, "link.app") == 0)
-            apps[app_count].is_link = 1;
-        else if (str_icmp(dot + 1, "app") == 0)
-            apps[app_count].is_link = 0;
-        else
-            continue;
-
-        strncpy(apps[app_count].filename, fi.fname, FF_LFN_BUF - 1);
-        apps[app_count].filename[FF_LFN_BUF - 1] = '\0';
-        app_count++;
+    DIR root;
+    FILINFO fi;
+    if (f_opendir(&root, "/") != FR_OK) return;
+    while (app_count < MAX_APPS && f_readdir(&root, &fi) == FR_OK && fi.fname[0]) {
+        if (fi.fattrib & (AM_HID | AM_SYS)) continue;
+        int is_directory = (fi.fattrib & AM_DIR) != 0;
+        if (is_directory && !folder_apps_supported) continue;
+        size_t title_length;
+        enum launcher_kind kind = launcher_kind(fi.fname, &title_length);
+        if (kind == LAUNCHER_NONE) continue;
+        app_entry_t* app = &apps[app_count++];
+        strcpy(app->name, fi.fname);
+        app->title_length = title_length;
+        app->kind = kind;
+        app->is_directory = is_directory;
     }
-    f_closedir(&dir);
+    f_closedir(&root);
 }
 
 /* ── 렌더링 ─────────────────────────────────────────────────── */
@@ -166,10 +178,10 @@ static void fb_puts_s(int x, int y, const char* s, int scale,
     while (*s) { fb_putchar_s(x, y, *s++, scale, r, g, b); x += FONT_W * scale; }
 }
 
-static void fb_puts_todot_s(int x, int y, const char* s, int scale,
-                              uint8_t r, uint8_t g, uint8_t b)
+static void fb_puts_prefix_s(int x, int y, const char* s, size_t length, int scale,
+                            uint8_t r, uint8_t g, uint8_t b)
 {
-    const char* end = str_dot(s);
+    const char* end = s + length;
     while (s < end) { fb_putchar_s(x, y, *s++, scale, r, g, b); x += FONT_W * scale; }
 }
 
@@ -224,11 +236,14 @@ static void draw_row(int slot)
     int i   = slot - td;
     int idx = scroll_top + i;
     if (i < 0 || i >= shown || idx >= app_count) return;
+    const app_entry_t* app = &apps[idx];
+    size_t max_length = (BOX_INNER_PX - 8) / CHAR_W;
+    size_t length = app->title_length < max_length ? app->title_length : max_length;
     if (idx == sel) {
         fb_fill_rect(BOX_INNER_X, ry, BOX_INNER_PX, CHAR_H, 0xFF, 0xFF, 0xFF);
-        fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename, ITEM_SCALE, 0x10, 0x10, 0x10);
+        fb_puts_prefix_s(BOX_INNER_X + 4, ry, app->name, length, ITEM_SCALE, 0x10, 0x10, 0x10);
     } else {
-        fb_puts_todot_s(BOX_INNER_X + 4, ry, apps[idx].filename, ITEM_SCALE, 0xC0, 0xC0, 0xC0);
+        fb_puts_prefix_s(BOX_INNER_X + 4, ry, app->name, length, ITEM_SCALE, 0xC0, 0xC0, 0xC0);
     }
 }
 
@@ -246,6 +261,14 @@ static void redraw_rows(unsigned dirty)
 }
 
 /* 버퍼 하나에 화면 전체를 그린다 */
+static void draw_launch_hint(void)
+{
+    if (launch_error)
+        fb_puts_center(HINT_Y, launch_error, ITEM_SCALE, 0xFF, 0xA0, 0x00);
+    else
+        fb_puts_center(HINT_Y, "Stick Up/Down: Move   A: Run", ITEM_SCALE, 0x60, 0x60, 0x60);
+}
+
 static void render_full(void)
 {
     /* 논리 화면 전체는 배경색, 레터박스는 검게 */
@@ -265,10 +288,12 @@ static void render_full(void)
     for (int s = 0; s < VISIBLE_ROWS; s++) draw_row(s);
 
     /* 힌트 */
-    fb_puts_center(HINT_Y, "Stick Up/Down: Move   A: Run",
-                   ITEM_SCALE, 0x60, 0x60, 0x60);
+    draw_launch_hint();
     fb_puts_center(HINT_Y + CHAR_H, "Hold P for 3s: Power off",
                    ITEM_SCALE, 0x60, 0x60, 0x60);
+    if (!folder_apps_supported)
+        fb_puts_center(HINT_Y + 2 * CHAR_H, "Folder apps require updated BIOS.",
+                       ITEM_SCALE, 0xFF, 0xA0, 0x00);
 }
 
 /* sel이 들어 있는 목록 칸 번호 */
@@ -282,6 +307,7 @@ static void render_init(void)
         render_full();
         drawn_sel[b]    = sel;
         drawn_scroll[b] = scroll_top;
+        drawn_launch_error[b] = launch_error;
     }
     hdmi_present(fbs[0], HDMI_WIDTH, HDMI_HEIGHT);
     back = 1;
@@ -299,6 +325,11 @@ static void render_menu(void)
         dirty = (1u << sel_slot(drawn_sel[back], scroll_top))
               | (1u << sel_slot(sel, scroll_top));
     redraw_rows(dirty);
+    if (drawn_launch_error[back] != launch_error) {
+        fb_fill_rect(0, HINT_Y, HDMI_WIDTH, CHAR_H, 0, 0, 0);
+        draw_launch_hint();
+        drawn_launch_error[back] = launch_error;
+    }
     drawn_sel[back]    = sel;
     drawn_scroll[back] = scroll_top;
     hdmi_present(fb, HDMI_WIDTH, HDMI_HEIGHT);
@@ -322,39 +353,83 @@ static void adjust_scroll(void)
 }
 
 /* ── .link.app 파싱 및 실행 ──────────────────────────────────── */
-static void exec_link(app_entry_t* e)
+static const char* exec_link(const char* launcher, size_t directory_length, uint32_t directory_cluster)
 {
-    /* 링크파일 클러스터 번호 취득 */
-    FIL  fil;
-    if (f_open(&fil, e->filename, FA_READ) != FR_OK) return;
-    long link_cluster = (long)fil.obj.sclust;
+    FIL fil;
+    if (f_open(&fil, launcher, FA_READ) != FR_OK) return "Cannot open link file.";
+    uint32_t link_cluster = fil.obj.sclust;
     /* 링크파일 첫 줄 = 실행파일 이름 */
-    UINT br;
-    f_read(&fil, link_buf, LINK_CONTENT - 1, &br);
+    UINT br = 0;
+    FRESULT result = f_read(&fil, link_buf, LINK_CONTENT - 1, &br);
     f_close(&fil);
+    if (result != FR_OK) return "Cannot read link file.";
     link_buf[br] = '\0';
     char* p = link_buf;
     while (*p == ' ' || *p == '\t') p++;
     char* exe = p;
     while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') p++;
     if (*p) *p = '\0';
-    if (exe[0] == '\0') return;
+    if (exe[0] == '\0') return "Link file has no executable.";
 
-    /* 실행파일 클러스터 번호 취득 */
-    if (f_open(&fil, exe, FA_READ) != FR_OK) return;
-    long exe_cluster = (long)fil.obj.sclust;
-    f_close(&fil);
-
-    proc_execve(exe_cluster, link_cluster, 0, CRASH_NONE);  // 메뉴에서 실행하면 크래시 횟수를 새로 센다
+    if (*exe == '/' || *exe == '\\' || (exe[0] == '0' && exe[1] == ':')) {
+        kernel_exec_app(exe, link_cluster, directory_cluster);
+    } else {
+        char path[APP_PATH_SIZE];
+        if (strlen(exe) >= sizeof path - directory_length) return "Executable path is too long.";
+        memcpy(path, launcher, directory_length);
+        strcpy(path + directory_length, exe);
+        kernel_exec_app(path, link_cluster, directory_cluster);
+    }
+    return "Cannot start linked app.";
 }
 
-static void exec_app(app_entry_t* e)
+static const char* exec_target(const char* path, enum launcher_kind kind, size_t directory_length,
+                               uint32_t directory_cluster)
 {
-    FIL fil;
-    if (f_open(&fil, e->filename, FA_READ) != FR_OK) return;
-    long exe_cluster = (long)fil.obj.sclust;
-    f_close(&fil);
-    proc_execve(exe_cluster, 0, 0, CRASH_NONE);
+    if (kind == LAUNCHER_LINK) return exec_link(path, directory_length, directory_cluster);
+    kernel_exec_app(path, 0, directory_cluster);
+    return "Cannot start app.";
+}
+
+static const char* exec_app(const app_entry_t* app)
+{
+    char path[APP_PATH_SIZE] = "/";
+    strcpy(path + 1, app->name);
+    if (!app->is_directory) return exec_target(path, app->kind, 1, 0);
+
+    DIR directory;
+    if (f_opendir(&directory, path) != FR_OK) return "Cannot open app folder.";
+    uint32_t directory_cluster = directory.obj.sclust;
+    size_t directory_length = strlen(path) + 1;
+    path[directory_length - 1] = '/';
+
+    FILINFO fi;
+    FRESULT result;
+    enum launcher_kind best_kind = LAUNCHER_NONE;
+    int best_rank = 4;
+    int ambiguous = 0;
+    while ((result = f_readdir(&directory, &fi)) == FR_OK && fi.fname[0]) {
+        if (fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) continue;
+        size_t title_length;
+        enum launcher_kind kind = launcher_kind(fi.fname, &title_length);
+        if (kind == LAUNCHER_NONE) continue;
+        // 이름을 우선하고, 이름 우선순위가 같으면 폴더 확장자와 같은 종류를 우선한다.
+        int same_name = title_length == app->title_length && names_match(fi.fname, app->name, title_length);
+        int rank = (same_name ? 0 : 2) + (kind != app->kind);
+        if (rank < best_rank) {
+            strcpy(path + directory_length, fi.fname);
+            best_kind = kind;
+            best_rank = rank;
+            ambiguous = 0;
+        } else if (rank == best_rank) {
+            ambiguous = 1;
+        }
+    }
+    f_closedir(&directory);
+    if (result != FR_OK) return "Cannot read app folder.";
+    if (best_kind == LAUNCHER_NONE) return "No executable in app folder.";
+    if (ambiguous) return "Multiple matching files in app folder.";
+    return exec_target(path, best_kind, directory_length, directory_cluster);
 }
 
 /* ── 진입점 ─────────────────────────────────────────────────── */
@@ -363,6 +438,7 @@ int main(void)
     // 커널이 마운트한 파일 시스템을 앱 목록 탐색에도 쓴다. 따로 마운트하면 커널 쪽 작업 영역이 바뀐다.
     kernel_init_fs();
     kernel_init_video();
+    folder_apps_supported = proc_folder_apps_supported();
     scan_apps();
 
     sel = 0;
@@ -385,16 +461,19 @@ int main(void)
         int ok   = (js.buttons & JOY_BTN_A) && !(prev.buttons & JOY_BTN_A);
         prev = js;
 
+        int redraw = 0;
         // 양 끝에서 더 가면 반대쪽 끝으로 돈다
         if ((up || down) && app_count > 1) {
             if (up)   sel = (sel > 0) ? sel - 1 : app_count - 1;
             if (down) sel = (sel < app_count - 1) ? sel + 1 : 0;
             adjust_scroll();
-            render_menu();
+            launch_error = 0;
+            redraw = 1;
         }
-        if (ok   && app_count > 0) {
-            if (apps[sel].is_link) exec_link(&apps[sel]);
-            else                   exec_app(&apps[sel]);
+        if (ok && app_count > 0) {
+            launch_error = exec_app(&apps[sel]);
+            redraw = 1;
         }
+        if (redraw) render_menu();
     }
 }
