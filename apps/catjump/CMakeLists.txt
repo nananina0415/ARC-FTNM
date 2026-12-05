@@ -57,6 +57,12 @@ if(CATJUMP_DESKTOP)
     target_sources(catjump PRIVATE src/platform_windows.c)
     target_link_libraries(catjump PRIVATE SDL3::SDL3-static)
     configure_file("${SDL_DIR}/LICENSE.txt" "SDL-LICENSE.txt" COPYONLY)
+elseif(NNIX_PI)
+    # 라즈베리 파이 네이티브(nnix-on-pi): 같은 nnix 플랫폼 코드를 파이의 musl과 nnix-on-pi 런타임으로 빌드한다.
+    # MMIX 시작 코드·nnix libc·링크 스크립트·실행 파일 변환은 쓰지 않는다
+    target_sources(catjump PRIVATE src/platform_nnix.c)
+    set_target_properties(catjump PROPERTIES SUFFIX .app)
+    target_link_libraries(catjump PRIVATE nnix_pi)
 else()
     set(LIBC_DIR ${NNIX_DIR}/libc)
     set(REGISTER_STARTUP ${LIBC_DIR}/crtn.s)
