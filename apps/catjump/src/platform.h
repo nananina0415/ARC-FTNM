@@ -6,10 +6,11 @@
 
 #include "game.h"
 
+// NNIX HDMI에 넘기는 프레임버퍼의 주소는 HDMI_FRAME_ALIGN 바이트에 맞춰야 한다.
+#define FRAME_ALIGN 32
+
 enum {
-    // FRAME_ALIGN: 프레임버퍼 주소 정렬(바이트). nnix HDMI는 HDMI_FRAME_ALIGN 정렬 버퍼만 받는다(platform_nnix.c에서 확인)
     FRAME_SCALE = 2, FRAME_WIDTH = FRAME_SCALE * VIEW_WIDTH, FRAME_HEIGHT = FRAME_SCALE * VIEW_HEIGHT, PIXEL_BYTES = 3,
-    FRAME_ALIGN = 32,
     PCM_RATE = 11025, PCM_CHANNELS = 2, PCM_BLOCK_FRAMES = 512, MICROSECONDS_PER_SECOND = 1000000
 };
 

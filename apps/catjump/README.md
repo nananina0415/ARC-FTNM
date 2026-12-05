@@ -43,4 +43,4 @@ Windows와 FPGA 빌드 모두 스프라이트를 실행 파일에 내장합니�
 
 ## FPGA 빌드와 실행
 
-FPGA용으로 구성한 루트 빌드에서 `cmake --build <빌드 디렉터리> --target catjump`를 실행하면 `apps/catjump/catjump.app`과 `apps/catjump/catjump.NOTICE`가 생성됩니다. 두 파일을 SD 카드 루트에 복사하고 nnix 메인 화면에서 `catjump`를 선택합니다.
+FPGA용으로 구성한 루트 빌드에서 `cmake --build <빌드 디렉터리> --target catjump`를 실행하면 `apps/catjump/catjump.app`과 `apps/catjump/catjump.NOTICE`가 생성됩니다. 두 파일을 SD 카드의 `/catjump.app/`에 복사하고 NNIX 메인 화면에서 `catjump`를 선택합니다.
