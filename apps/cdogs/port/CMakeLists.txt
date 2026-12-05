@@ -11,7 +11,7 @@ include("${NNIX_DIR}/kernel/kernel.cmake")
 add_library(cdogs_nnix STATIC nnix_backend.c nnix_input.c)
 target_include_directories(cdogs_nnix PUBLIC "${CMAKE_CURRENT_LIST_DIR}" PRIVATE
     "${NNIX_DIR}/libc"
-    "${CMAKE_CURRENT_LIST_DIR}/../cdogs-sdl-kr/src/cdogs"
+    "${CMAKE_CURRENT_LIST_DIR}/../cdogs-sdl-kr/src"
 )
 target_compile_options(cdogs_nnix PRIVATE -ffreestanding -fomit-frame-pointer -fno-jump-tables)
 target_link_libraries(cdogs_nnix PUBLIC nnix_kernel)

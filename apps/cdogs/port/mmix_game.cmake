@@ -1,4 +1,5 @@
 set(CDOGS_PORT_DIR "${CMAKE_CURRENT_LIST_DIR}")
+include("${CDOGS_PORT_DIR}/controls.cmake")
 get_filename_component(CDOGS_ARC_DIR "${CDOGS_PORT_DIR}/../../.." ABSOLUTE)
 set(CDOGS_NNIX_DIR "${CDOGS_ARC_DIR}/nnix-os")
 enable_language(ASM)

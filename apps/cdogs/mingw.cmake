@@ -14,6 +14,8 @@ function(cdogs_mingw_options)
 	)
 endfunction()
 
+include("${CMAKE_CURRENT_LIST_DIR}/port/controls.cmake")
+
 if(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
 	cmake_language(DEFER CALL cdogs_mingw_options)
 endif()

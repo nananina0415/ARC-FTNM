@@ -99,5 +99,6 @@ void SDL_Delay(Uint32 milliseconds)
     const Uint64 deadline = cdogs_nnix_time_us() + (Uint64)milliseconds * 1000;
     do {
         cdogs_sdl_pump_audio();
+        cdogs_nnix_pump_video();
     } while (cdogs_nnix_time_us() < deadline);
 }

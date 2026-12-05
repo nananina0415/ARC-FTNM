@@ -24,9 +24,10 @@ struct cdogs_nnix_input {
 
 /* 최종 합성된 0xAARRGGBB 픽셀을 받는다. pitch_pixels는 한 줄의 uint32_t 원소 수다.
  * 화면 비율을 유지해 HDMI 그림 영역 가운데에 표시한다. 반환하면 원본 프레임은 재사용할 수 있다.
- * OK는 제출 성공, BUSY는 이전 프레임 반영 대기, ERROR는 잘못된 인자 또는 장치 미지원이다. */
+ * BUSY인 프레임은 버퍼에 남겨 두고, 이후 cdogs_nnix_pump_video에서 제출한다. */
 enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width, unsigned height,
                                          size_t pitch_pixels);
+enum cdogs_nnix_result cdogs_nnix_pump_video(void);
 
 /* 처음에는 *input을 0으로 초기화한다. 버튼은 JOY_BTN_* 비트이며 축은 16비트 범위로 환산한다.
  * 짧게 눌렀다 놓은 P 버튼은 pressed에 한 번만 포함한다.

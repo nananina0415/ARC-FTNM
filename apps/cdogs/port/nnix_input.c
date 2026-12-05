@@ -1,17 +1,13 @@
 #include "nnix_backend.h"
-#include "platform_input.h"
+#include "panel_buttons.h"
 
 static const struct {
     uint32_t button;
     int command;
-    const char *name;
 } panel_buttons[] = {
-    {JOY_BTN_A, CMD_BUTTON1, "A"},
-    {JOY_BTN_B, CMD_BUTTON2, "B"},
-    {JOY_BTN_C, CMD_GRENADE, "C"},
-    {JOY_BTN_D, CMD_STRAFE, "D"},
-    {JOY_BTN_P, CMD_ESC, "P"},
-    {JOY_BTN_M, CMD_MAP, "M"},
+#define BUTTON(name, command) {JOY_BTN_##name, command},
+    CDOGS_PANEL_BUTTONS(BUTTON)
+#undef BUTTON
 };
 
 static bool poll_panel(int *cmd)
@@ -34,17 +30,9 @@ static bool poll_panel(int *cmd)
     return true;
 }
 
-static const char *panel_button_name(int cmd)
-{
-    for (size_t i = 0; i < sizeof panel_buttons / sizeof *panel_buttons; ++i)
-        if (cmd == panel_buttons[i].command)
-            return panel_buttons[i].name;
-    return "?";
-}
-
 const PlatformInput cdogsPlatformInput = {
     .name = "NNIX",
     .allowSpectating = false,
     .poll = poll_panel,
-    .buttonName = panel_button_name,
+    .buttonName = CdogsPanelButtonName,
 };

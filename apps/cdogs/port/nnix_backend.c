@@ -10,6 +10,21 @@ enum { RGB_CHANNELS = 3 };
 enum { MICROSECONDS_PER_SECOND = 1000000 };
 static uint64_t next_block_us;
 
+enum { VIDEO_BUFFER_COUNT = 3 };
+static uint8_t frames[VIDEO_BUFFER_COUNT][HDMI_HEIGHT][HDMI_WIDTH][RGB_CHANNELS]
+    __attribute__((section(".bss.cdogs_video"), aligned(HDMI_FRAME_ALIGN)));
+static unsigned video_slot;
+static bool video_queued;
+typedef struct {
+    unsigned width, height;
+    unsigned draw_width, draw_height;
+    int left, top;
+    unsigned source_columns[HDMI_WIDTH];
+    unsigned source_rows[HDMI_HEIGHT];
+    bool clear[VIDEO_BUFFER_COUNT];
+} VideoScale;
+static VideoScale video_scale;
+
 uint64_t cdogs_nnix_time_us(void)
 {
     int seconds, microseconds;
@@ -22,19 +37,23 @@ bool cdogs_nnix_pcm_ready(void)
     return cdogs_nnix_time_us() >= next_block_us;
 }
 
-enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width, unsigned height,
-                                         size_t pitch_pixels)
+enum cdogs_nnix_result cdogs_nnix_pump_video(void)
 {
-    static uint8_t frames[2][HDMI_HEIGHT][HDMI_WIDTH][RGB_CHANNELS]
-        __attribute__((section(".bss.cdogs_video"), aligned(HDMI_FRAME_ALIGN)));
-    static unsigned slot;
-
-    if (!pixels || !width || !height || pitch_pixels < width ||
-        pitch_pixels > SIZE_MAX / sizeof(*pixels) / height)
-        return CDOGS_NNIX_ERROR;
+    if (!video_queued)
+        return CDOGS_NNIX_OK;
     if (hdmi_frame_pending())
         return CDOGS_NNIX_BUSY;
 
+    enum { HDMI_DEVICE = 1 };
+    video_queued = false;
+    if (sys_video_present(HDMI_DEVICE, frames[video_slot]) != 0)
+        return CDOGS_NNIX_ERROR;
+    video_slot = (video_slot + 1) % VIDEO_BUFFER_COUNT;
+    return CDOGS_NNIX_OK;
+}
+
+static void configure_video(unsigned width, unsigned height)
+{
     int logical_width = HDMI_WIDTH;
     int logical_height = HDMI_HEIGHT;
     if ((uint64_t)width * HDMI_HEIGHT > (uint64_t)height * HDMI_WIDTH)
@@ -47,30 +66,47 @@ enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width
     int left, right, top, bottom;
     letterbox_cols((HDMI_WIDTH - logical_width) / 2, logical_width, LETTERBOX_MERGE, &left, &right);
     letterbox_rows((HDMI_HEIGHT - logical_height) / 2, logical_height, LETTERBOX_MERGE, &top, &bottom);
-    unsigned draw_width = right - left;
-    unsigned draw_height = bottom - top;
-    unsigned source_columns[HDMI_WIDTH];
-    for (unsigned x = 0; x < draw_width; ++x)
-        source_columns[x] = (uint64_t)x * width / draw_width;
+    video_scale.width = width;
+    video_scale.height = height;
+    video_scale.draw_width = right - left;
+    video_scale.draw_height = bottom - top;
+    video_scale.left = left;
+    video_scale.top = top;
+    for (unsigned x = 0; x < video_scale.draw_width; ++x)
+        video_scale.source_columns[x] = (uint64_t)x * width / video_scale.draw_width;
+    for (unsigned y = 0; y < video_scale.draw_height; ++y)
+        video_scale.source_rows[y] = (uint64_t)y * height / video_scale.draw_height;
+    for (unsigned i = 0; i < VIDEO_BUFFER_COUNT; ++i)
+        video_scale.clear[i] = true;
+}
 
-    memset(frames[slot], 0, sizeof(frames[slot]));
-    for (unsigned y = 0; y < draw_height; ++y) {
-        size_t source_y = (uint64_t)y * height / draw_height;
-        const uint32_t *source = pixels + source_y * pitch_pixels;
-        uint8_t (*target)[RGB_CHANNELS] = frames[slot][top + y] + left;
-        for (unsigned x = 0; x < draw_width; ++x) {
-            uint32_t pixel = source[source_columns[x]];
+enum cdogs_nnix_result cdogs_nnix_present(const uint32_t *pixels, unsigned width, unsigned height,
+                                         size_t pitch_pixels)
+{
+    if (!pixels || !width || !height || pitch_pixels < width ||
+        pitch_pixels > SIZE_MAX / sizeof(*pixels) / height)
+        return CDOGS_NNIX_ERROR;
+    if (width != video_scale.width || height != video_scale.height)
+        configure_video(width, height);
+
+    // 표시 중인 버퍼와 전송 대기 버퍼를 제외한 곳에 최신 프레임을 보관한다.
+    if (video_scale.clear[video_slot]) {
+        memset(frames[video_slot], 0, sizeof frames[video_slot]);
+        video_scale.clear[video_slot] = false;
+    }
+    for (unsigned y = 0; y < video_scale.draw_height; ++y) {
+        const uint32_t *source = pixels + video_scale.source_rows[y] * pitch_pixels;
+        uint8_t (*target)[RGB_CHANNELS] = frames[video_slot][video_scale.top + y] + video_scale.left;
+        for (unsigned x = 0; x < video_scale.draw_width; ++x) {
+            uint32_t pixel = source[video_scale.source_columns[x]];
             target[x][0] = (uint8_t)(pixel >> 16);
             target[x][1] = (uint8_t)(pixel >> 8);
             target[x][2] = (uint8_t)pixel;
         }
     }
 
-    enum { HDMI_DEVICE = 1 };
-    if (sys_video_present(HDMI_DEVICE, frames[slot]) != 0)
-        return CDOGS_NNIX_ERROR;
-    slot ^= 1;
-    return CDOGS_NNIX_OK;
+    video_queued = true;
+    return cdogs_nnix_pump_video();
 }
 
 bool cdogs_nnix_poll_input(struct cdogs_nnix_input *input)

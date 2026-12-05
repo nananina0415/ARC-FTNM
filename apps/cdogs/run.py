@@ -98,6 +98,7 @@ def build(compiler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-only", action="store_true", help="게임을 실행하지 않고 빌드만 한다")
+    parser.add_argument("--profile", action="store_true", help="화면 전환과 느린 프레임을 로그에 기록한다")
     args = parser.parse_args()
 
     if sys.platform != "win32":
@@ -120,7 +121,12 @@ def main():
         f"{ARC_968_MAPPING}\n{user_mapping}" if user_mapping else ARC_968_MAPPING
     )
     env["CDOGS_STRAFE_CONTROLLER_GUID"] = ARC_968_GUID
-    return subprocess.run([EXE_PATH], cwd=EXE_PATH.parent, env=env).returncode
+    command = [EXE_PATH]
+    if args.profile:
+        log = BUILD_DIR / "frame-profile.log"
+        print(f"프레임 로그: {log}", flush=True)
+        command.extend(("--log=MAIN,DEBUG", f"--logfile={log}"))
+    return subprocess.run(command, cwd=EXE_PATH.parent, env=env).returncode
 
 
 if __name__ == "__main__":

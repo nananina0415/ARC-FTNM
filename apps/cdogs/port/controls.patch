@@ -1,0 +1,390 @@
+--- a/menu.c
++++ b/menu.c
+@@ -46,6 +46,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "menu.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_catalog.h>
+@@ -448,7 +449,14 @@
+ void MenuDraw(const MenuSystem *ms)
+ {
+ 	BlitClearBuf(ms->graphics);
+-	ShowControls();
++	if (ms->current && ms->current->type == MENU_TYPE_OPTIONS)
++	{
++		PortControlsSet(PORT_CONTROLS_OPTIONS);
++	}
++	else
++	{
++		ShowControls();
++	}
+ 	MenuDisplay(ms);
+ 	BlitUpdateFromBuf(ms->graphics, ms->graphics->screen);
+ }
+@@ -497,50 +505,7 @@
+ 
+ void ShowControls(void)
+ {
+-#ifdef __GCWZERO__
+-	FontOpts opts = FontOptsNew();
+-	opts.HAlign = ALIGN_CENTER;
+-	opts.VAlign = ALIGN_END;
+-	opts.Area = gGraphicsDevice.cachedConfig.Res;
+-	opts.Pad.y = 10;
+-	FontStrOpt(
+-		TextUI(TXT_MENU_USE_JOYSTICK_OR_D_PAD_START_SELECT), svec2i_zero(), opts);
+-#else
+-	// Draw button icons instead of text
+-	const int keyW = 13;
+-	int w = FontStrW(TextUI(TXT_MENU_OR)) + keyW * 5 + 2;
+-	if (gEventHandlers.joysticks.size > 0)
+-	{
+-		w += 24 + FontStrW(TextUI(TXT_MENU_1_OR));
+-	}
+-	struct vec2i pos = svec2i(
+-		(gGraphicsDevice.cachedConfig.Res.x - w) / 2,
+-		gGraphicsDevice.cachedConfig.Res.y - 14);
+-	pos = FontStr(TextUI(TXT_MENU_USE), pos);
+-	// Draw controller buttons if a controller is connected
+-	if (gEventHandlers.joysticks.size > 0)
+-	{
+-		const Pic *controller = PicManagerGetPic(&gPicManager, TXT_MENU_CONTROLLER);
+-		PicRender(
+-			controller, gGraphicsDevice.gameWindow.renderer,
+-			svec2i(pos.x, pos.y - 5), colorWhite, 0, svec2_one(),
+-			SDL_FLIP_NONE, Rect2iZero());
+-		pos.x += controller->size.x + 2;
+-		pos = FontStr(TextUI(TXT_MENU_1_OR), pos);
+-	}
+-	pos = DrawKeyboardMenuButtons(pos);
+-	pos.x += 4;
+-	// Wider bg for enter/backspace
+-	const NamedSprites *bg =
+-		PicManagerGetSprites(&gPicManager, "key_back_wide");
+-	pos = DrawOneButton(
+-		bg, ENTER_CHAR, colorWhite,
+-		KeyIsDown(&gEventHandlers.keyboard, SDL_SCANCODE_RETURN), pos);
+-	pos.x += 2;
+-	pos = DrawOneButton(
+-		bg, BACKSPACE_CHAR, colorWhite,
+-		KeyIsDown(&gEventHandlers.keyboard, SDL_SCANCODE_BACKSPACE), pos);
+-#endif
++	PortControlsSet(PORT_CONTROLS_MENU);
+ }
+ 
+ struct vec2i DisplayMenuItem(
+--- a/game_loop.c
++++ b/game_loop.c
+@@ -26,6 +26,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "game_loop.h"
+ 
+ #include <SDL_timer.h>
+@@ -265,6 +266,7 @@
+ 	// Draw
+ 	if (draw)
+ 	{
++		PortControlsSet(PORT_CONTROLS_NONE);
+ 		WindowContextPreRender(&gGraphicsDevice.gameWindow);
+ 		if (gGraphicsDevice.cachedConfig.SecondWindow)
+ 		{
+@@ -283,6 +285,7 @@
+ 		{
+ 			ctx->data->DrawFunc(ctx->data);
+ 		}
++		PortControlsDraw();
+ 		WindowContextPostRender(&gGraphicsDevice.gameWindow);
+ 		if (gGraphicsDevice.cachedConfig.SecondWindow)
+ 		{
+--- a/prep.c
++++ b/prep.c
+@@ -46,6 +46,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "prep.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_catalog.h>
+@@ -570,7 +571,23 @@
+ 		}
+ 		if (p->inputDevice != INPUT_DEVICE_UNSET)
+ 		{
+-			MenuDisplay(&pData->menus[idx].ms);
++			const MenuSystem *ms = &pData->menus[idx].ms;
++			const bool editingName = ms->current && ms->current->type == MENU_TYPE_CUSTOM &&
++				strcmp(ms->current->name, TXT_PLAYER_SELECT_MENUS_NAME) == 0;
++			PortControlsScreen screen = PORT_CONTROLS_MENU;
++			if (editingName)
++			{
++				screen = PORT_CONTROLS_NAME;
++			}
++			else if (ms->current == ms->root)
++			{
++				screen = PORT_CONTROLS_CHARACTER;
++			}
++			if (IsPlayerHuman(p))
++			{
++				PortControlsSet(screen);
++			}
++			MenuDisplay(ms);
+ 		}
+ 		else
+ 		{
+--- a/prep_equip.c
++++ b/prep_equip.c
+@@ -25,6 +25,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "prep_equip.h"
+ 
+ #include <cdogs/net_client.h>
+@@ -279,7 +280,25 @@
+ 	BlitClearBuf(&gGraphicsDevice);
+ 	for (int i = 0; i < GetNumPlayers(PLAYER_ANY, false, true); i++)
+ 	{
+-		EquipMenuDraw(&pData->menus[i]);
++		const EquipMenu *menu = &pData->menus[i];
++		PortControlsScreen screen = PORT_CONTROLS_EQUIP_SLOT;
++		if (menu->equipping)
++		{
++			screen = PORT_CONTROLS_EQUIP;
++		}
++		else if (menu->slot == menu->endSlot)
++		{
++			screen = PORT_CONTROLS_EQUIP_START;
++		}
++		else if (menu->slot < MAX_WEAPONS)
++		{
++			screen = PORT_CONTROLS_EQUIP_REMOVE;
++		}
++		if (IsPlayerHuman(PlayerDataGetByUID(menu->PlayerUID)))
++		{
++			PortControlsSet(screen);
++		}
++		EquipMenuDraw(menu);
+ 	}
+ 	BlitUpdateFromBuf(&gGraphicsDevice, gGraphicsDevice.screen);
+ }
+--- a/briefing_screens.c
++++ b/briefing_screens.c
+@@ -23,6 +23,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "briefing_screens.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_box.h>
+@@ -171,6 +172,7 @@
+ static void CampaignIntroDraw(GameLoopData *data)
+ {
+ 	const ScreenCampaignIntroData *sData = data->Data;
++	PortControlsSet(PORT_CONTROLS_CONTINUE);
+ 
+ 	BlitClearBuf(&gGraphicsDevice);
+ 	const int w = gGraphicsDevice.cachedConfig.Res.x;
+@@ -361,6 +363,8 @@
+ 	// Display password
+ 	FontStrOpt(mData->Password, svec2i_zero(), mData->PasswordOpts);
+   MissionBriefingDrawData(mData->bData);
++	PortControlsSet(TextRevealComplete(&mData->Reveal) ?
++		PORT_CONTROLS_CONTINUE : PORT_CONTROLS_SKIP_TEXT);
+   
+ 	BlitUpdateFromBuf(&gGraphicsDevice, gGraphicsDevice.screen);
+ }
+--- a/game.c
++++ b/game.c
+@@ -46,6 +46,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "game.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_catalog.h>
+@@ -686,6 +687,25 @@
+ 	{
+ 		AutomapDraw(&gGraphicsDevice, NULL, 0, rData->Camera.HUD.showExit);
+ 	}
++	if (!PauseMenuIsShown(&rData->pm))
++	{
++		const PlayerData *player = GetFirstPlayer(false, true, true);
++		const TActor *actor = player ? ActorGetByUID(player->ActorUID) : NULL;
++		PortControlsScreen screen = PORT_CONTROLS_GAME;
++		if (rData->isMap)
++		{
++			screen = PORT_CONTROLS_MAP;
++		}
++		else if (rData->Camera.spectateMode != SPECTATE_NONE)
++		{
++			screen = PORT_CONTROLS_SPECTATE;
++		}
++		else if (actor && actor->pickupMenu.pickup)
++		{
++			screen = PORT_CONTROLS_DIALOG;
++		}
++		PortControlsSet(screen);
++	}
+ 	BlitUpdateFromBuf(&gGraphicsDevice, gGraphicsDevice.hud);
+ 
+ 	if (gGraphicsDevice.cachedConfig.SecondWindow)
+--- a/cdogs/camera.c
++++ b/cdogs/camera.c
+@@ -472,25 +472,6 @@
+ 		svec2i((w - FontStrW(cameraNameBuf)) / 2, h - FontH() * 2),
+ 		colorYellow);
+ 
+-	// Show camera controls
+-	const PlayerData *p = GetFirstPlayer(false, true, true);
+-	// Use default keyboard controls
+-	input_device_e inputDevice = INPUT_DEVICE_KEYBOARD;
+-	int deviceIndex = 0;
+-	if (p != NULL)
+-	{
+-		inputDevice = p->inputDevice;
+-		deviceIndex = p->deviceIndex;
+-	}
+-	struct vec2i pos = svec2i(
+-		(w - FontStrW(TextUI(TXT_CAMERA_SPECTATOR_HINT_WIDTH))) / 2,
+-		h - FontH());
+-	pos = DrawButton(inputDevice, deviceIndex, CMD_BUTTON1, pos);
+-	pos = FontStrMask("/", pos, colorYellow);
+-	pos = DrawButton(inputDevice, deviceIndex, CMD_BUTTON2, pos);
+-	pos = FontStrMask(TextUI(TXT_CAMERA_FOLLOW_PLAYER), pos, colorYellow);
+-	pos = DrawDirectionButtons(inputDevice, deviceIndex, pos);
+-	FontStrMask(TextUI(TXT_CAMERA_FREE_LOOK), pos, colorYellow);
+ }
+ 
+ bool CameraIsSingleScreen(void)
+--- a/pause_menu.c
++++ b/pause_menu.c
+@@ -25,6 +25,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "pause_menu.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_box.h>
+@@ -196,30 +197,31 @@
+ 
+ 	if (pm->controllerUnplugged)
+ 	{
+-		char title[64];
+-		snprintf(title, sizeof title, "%s%s%s", ARROW_LEFT,
+-			TextUI(TXT_PAUSE_MENU_PAUSED), ARROW_RIGHT);
++		const char *title = TextUI(TXT_PAUSE_MENU_PAUSED);
+ 		const char *reconnect = TextUI(TXT_PAUSE_MENU_PLEASE_RECONNECT_CONTROLLER);
+-		const struct vec2i textSize = svec2i(
+-			MAX(FontStrW(title), FontStrW(reconnect)), 3 * FontH());
+-		struct vec2i pos = svec2i_scale_divide(
+-			svec2i_subtract(pm->g->cachedConfig.Res, textSize),
+-			2);
+-		const int x = pos.x;
+-		FontStr(title, pos);
+-
+-		pos.y += FontH();
+-		pos = FontStr(TextUI(TXT_PAUSE_MENU_PRESS), pos);
+-		pos = DrawButton(INPUT_DEVICE_KEYBOARD, 0, CMD_ESC, pos);
+-		FontStr(TextUI(TXT_PAUSE_MENU_TO_QUIT), pos);
+-
+-		pos.x = x;
+-		pos.y += FontH();
+-		FontStr(reconnect, pos);
++		FontOpts opts = FontOptsNew();
++		opts.HAlign = ALIGN_CENTER;
++		opts.Area = pm->g->cachedConfig.Res;
++		const int y = pm->g->cachedConfig.Res.y / 2 - FontH();
++		FontStrOpt(title, svec2i(0, y), opts);
++		FontStrOpt(reconnect, svec2i(0, y + FontH()), opts);
++		PortControlsSet(PORT_CONTROLS_NONE);
+ 	}
+ 	else if (pm->pausingDevice != INPUT_DEVICE_UNSET)
+ 	{
+ 		MenuDraw(&pm->ms);
++		if (pm->ms.current == pm->ms.root)
++		{
++			PortControlsSet(PORT_CONTROLS_PAUSE);
++		}
++		else if (pm->ms.current && pm->ms.current->type == MENU_TYPE_CUSTOM)
++		{
++			PortControlsSet(PORT_CONTROLS_CONTINUE);
++		}
++		else if (pm->ms.current && pm->ms.current->type == MENU_TYPE_OPTIONS)
++		{
++			PortControlsSet(PORT_CONTROLS_OPTIONS);
++		}
+ 	}
+ }
+ 
+--- a/hiscores.c
++++ b/hiscores.c
+@@ -25,6 +25,7 @@
+ 	ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ 	POSSIBILITY OF SUCH DAMAGE.
+ */
++#include "controls.h"
+ #include "hiscores.h"
+ #include <cdogs/text.h>
+ #include <cdogs/text_catalog.h>
+@@ -331,6 +332,7 @@
+ 	HighScoresData *hData = data->Data;
+ 
+ 	HighScoresDraw(hData);
++	PortControlsSet(PORT_CONTROLS_CONTINUE);
+ }
+ static GameLoopResult HighScoreUpdate(GameLoopData *data, LoopRunner *l)
+ {
+--- a/ammo_menu.c
++++ b/ammo_menu.c
+@@ -164,8 +164,6 @@
+ 	MenuSystemInit(&menu->ms, handlers, graphics, pos, size);
+ 	menu->ms.align = MENU_ALIGN_LEFT;
+ 	menu->ms.root = menu->ms.current = CreateMenu(menu);
+-	MenuSystemAddCustomDisplay(
+-		&menu->ms, MenuDisplayPlayerControls, &menu->PlayerUID);
+ }
+ static void DrawMenu(
+ 	const menu_t *menu, GraphicsDevice *g, const struct vec2i pos,
+--- a/util_menu.c
++++ b/util_menu.c
+@@ -174,8 +174,6 @@
+ 	MenuSystemInit(&menu->ms, handlers, graphics, pos, size);
+ 	menu->ms.align = MENU_ALIGN_LEFT;
+ 	menu->ms.root = menu->ms.current = CreateMenu(menu);
+-	MenuSystemAddCustomDisplay(
+-		&menu->ms, MenuDisplayPlayerControls, &menu->PlayerUID);
+ }
+ static void DrawMenu(
+ 	const menu_t *menu, GraphicsDevice *g, const struct vec2i pos,
+--- a/weapon_menu.c
++++ b/weapon_menu.c
+@@ -223,8 +223,6 @@
+ 	MenuSystemInit(&menu->ms, handlers, graphics, pos, size);
+ 	menu->ms.align = MENU_ALIGN_LEFT;
+ 	menu->ms.root = menu->ms.current = CreateMenu(menu);
+-	MenuSystemAddCustomDisplay(
+-		&menu->ms, MenuDisplayPlayerControls, &menu->PlayerUID);
+ }
+ static void DrawMenu(
+ 	const menu_t *menu, GraphicsDevice *g, const struct vec2i pos,
+--- a/player_select_menus.c
++++ b/player_select_menus.c
+@@ -652,8 +652,6 @@
+ 	ms->root->u.normal.index = (int)ms->root->u.normal.subMenus.size - 1;
+ 	MenuAddExitType(ms, MENU_TYPE_RETURN);
+ 	MenuSystemAddCustomDisplay(ms, MenuDisplayPlayer, &data->display);
+-	MenuSystemAddCustomDisplay(
+-		ms, MenuDisplayPlayerControls, &data->display.PlayerUID);
+ 
+ 	// Detect when there have been new player templates created,
+ 	// to re-enable the load menu
