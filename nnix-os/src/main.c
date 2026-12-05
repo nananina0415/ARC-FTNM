@@ -28,8 +28,14 @@
 #define BOX_X         ((HDMI_WIDTH  - BOX_W) / 2)
 
 /* ── 타이틀 ─────────────────────────────────────────────────────── */
+/* 다른 대상 빌드는 -DTITLE_STR, -DTITLE_COLOR(R,G,B 순서의 0~255 세 값)로 바꾼다 */
+#ifndef TITLE_STR
 #define TITLE_STR     "NNIX on MMIX"
-#define TITLE_LEN     12                                     /* strlen(TITLE_STR) */
+#endif
+#ifndef TITLE_COLOR
+#define TITLE_COLOR   0xFF, 0xA0, 0x00
+#endif
+#define TITLE_LEN     ((int)sizeof TITLE_STR - 1)
 #define TITLE_CW      (FONT_W * TITLE_SCALE)
 #define TITLE_CH      (FONT_H * TITLE_SCALE)
 #define TITLE_PX_W    (TITLE_LEN * TITLE_CW)
@@ -277,7 +283,7 @@ static void render_full(void)
     render_crash();
 
     /* 타이틀 */
-    fb_puts_s(TITLE_X, TITLE_Y, TITLE_STR, TITLE_SCALE, 0xFF, 0xA0, 0x00);
+    fb_puts_s(TITLE_X, TITLE_Y, TITLE_STR, TITLE_SCALE, TITLE_COLOR);
 
     /* 박스 테두리 */
     fb_fill_rect(BOX_X,             BOX_Y,             BOX_W, 1,     0x60, 0x60, 0x60);
