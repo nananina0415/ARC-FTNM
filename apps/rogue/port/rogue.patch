@@ -4,7 +4,7 @@
   * @(#)main.c	4.22 (Berkeley) 02/05/99
   */
  
-+#ifndef ROGUE_NNIX
++#ifndef ROGUE_BUILTIN_JMP
  #include <locale.h>
  #include <setjmp.h>
 +#endif
@@ -15,7 +15,7 @@
  #include "game/ui/front_screen.h"
  
  enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_EXIT };
-+#ifdef ROGUE_NNIX
++#ifdef ROGUE_BUILTIN_JMP
 +static void *game_return[5];
 +static int jump_result;
 +#define setjmp(buffer) (__builtin_setjmp(buffer) ? jump_result : 0)

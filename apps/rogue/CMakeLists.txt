@@ -12,7 +12,9 @@ set(REGISTER_STARTUP "${LIBC_DIR}/crtn.s")
 if(NOT EXISTS "${REGISTER_STARTUP}")
     set(REGISTER_STARTUP "${ARC_DIR}/apps/2048/src/crtn.s")
 endif()
-include("${NNIX_DIR}/kernel/kernel.cmake")
+if(NOT NNIX_PI)
+    include("${NNIX_DIR}/kernel/kernel.cmake")
+endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 add_custom_target(rogue_map_check
@@ -60,18 +62,32 @@ endforeach()
 
 add_executable(rogue
     ${ROGUE_CORE} "${ROGUE_FONT}"
-    mmix/pixel_display.c mmix/platform.c mmix/terminal.c mmix/compat.c
+    mmix/pixel_display.c mmix/platform.c mmix/terminal.c
+)
+target_compile_definitions(rogue PRIVATE ROGUE_NNIX ALLSCORES ROGUE_COLOR=$<BOOL:${ROGUE_COLOR}>)
+target_include_directories(rogue PRIVATE "${ROGUE_SOURCE}/src" "${ROGUE_PORT}" "${CMAKE_CURRENT_BINARY_DIR}")
+
+if(NNIX_PI)
+    # 라즈베리 파이 네이티브(nnix-on-pi): 같은 nnix 플랫폼 코드를 파이의 musl과 nnix-on-pi 런타임으로 빌드한다.
+    # C 라이브러리는 musl이므로 mmix/compat 대신 pi/(curses.h와 compat.c의 달력 함수)를 쓴다
+    target_sources(rogue PRIVATE pi/compat.c)
+    target_include_directories(rogue PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pi")
+    set_target_properties(rogue PROPERTIES SUFFIX .app)
+    target_link_libraries(rogue PRIVATE nnix_pi)
+    return()
+endif()
+
+# nnix libc에는 setjmp가 없어 컴파일러 내장 함수로 게임 루프에서 빠져나온다(port/rogue.patch)
+target_compile_definitions(rogue PRIVATE ROGUE_BUILTIN_JMP)
+target_sources(rogue PRIVATE
+    mmix/compat.c
     ${LIBC_DIR}/crt0.s ${REGISTER_STARTUP} ${LIBC_DIR}/args.c
     ${LIBC_DIR}/stdlib.c ${LIBC_DIR}/string.c ${LIBC_DIR}/stdio.c ${LIBC_DIR}/_print.c
 )
-target_compile_definitions(rogue PRIVATE ROGUE_NNIX ALLSCORES ROGUE_COLOR=$<BOOL:${ROGUE_COLOR}>)
 set_target_properties(rogue PROPERTIES SUFFIX .elf LINK_DEPENDS "${NNIX_DIR}/link.ld")
 target_compile_options(rogue PRIVATE -ffreestanding -fomit-frame-pointer -fno-jump-tables)
 target_link_options(rogue PRIVATE -nostdlib -T "${NNIX_DIR}/link.ld")
-target_include_directories(rogue PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/mmix/compat" "${LIBC_DIR}"
-    "${ROGUE_SOURCE}/src" "${ROGUE_PORT}" "${CMAKE_CURRENT_BINARY_DIR}"
-)
+target_include_directories(rogue BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mmix/compat" "${LIBC_DIR}")
 target_link_libraries(rogue PRIVATE nnix_kernel gcc)
 
 set(APP_FILE "${CMAKE_CURRENT_BINARY_DIR}/rogue.app")
