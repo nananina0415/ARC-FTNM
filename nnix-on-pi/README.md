@@ -17,6 +17,8 @@
 - 앱은 SD의 두 번째 파티션(FAT32)에 둔다. PC에 SD를 꽂으면 드라이브로 보인다. 파이에서는 쓰기 가능하게 마운트한다.
 - 이 파티션이 nnix의 SD 루트다(메뉴가 처음 뜬 디렉터리, 앱에는 환경 변수 `NNIX_ROOT`로 넘긴다). 배치 규약은 nnix와 같다(최상위 `README.md`): 게임은 `/2048.app/2048.app`처럼 SD 루트 바로 아래 게임 폴더에 둔다.
 - 앱은 게임 폴더를 현재 디렉터리로 삼아 실행된다. `/`로 시작하는 경로는 SD 루트, 나머지는 게임 폴더 기준이다.
+- 타이세이는 빌드 폴더의 `taisei/sd/taisei.app/` 전체를 SD 루트에 둔다. `taisei.app` 실행 파일과 `data/` 리소스가 들어 있고 저장 데이터는 같은 폴더 아래 `save/`에 쓴다.
+- SD용 타이세이 실행 파일은 `aarch64-linux-gnu-strip`으로 심볼을 제거한다. 크래시 주소를 해석할 때는 같은 빌드의 `taisei/meson-<렌더러>/src/taisei`를 사용한다.
 
 ## 구성
 
@@ -30,3 +32,7 @@
 - 앱의 MMIX 전용 파일 자리에는 앱 빌드가 대상에 맞는 파일을 고른다.
 - 빌드는 원격 빌드 서버에서 zig(aarch64-linux-musl)와 cargo-zigbuild로 크로스 빌드한다. 소리 때문에 musl과 alsa-lib을 동적 링크한다(파이에 alsa-lib 필요).
 - `nnix-on-pi/build.sh`의 기본 출력은 저장소의 `build/nnix-on-pi/`다. SD에 복사할 NNIX와 앱은 그 안의 `cmake/out/`에 생성된다.
+- 타이세이 포크 소스가 있으면 `nnix-on-pi/build.sh`가 Meson 1.8 이상, Ninja, CMake, gettext와 Python의 Zstandard 지원(Python 3.13 이하에서는 `backports.zstd`)을 써서 `nnix` 렌더러로 빌드한다. `TAISEI_RENDERER=null`로 화면 출력 없이 크로스 빌드할 수 있다.
+- 타이세이 GLES 2.0 빌드는 `TAISEI_RENDERER=gles20`으로 선택한다. 크로스 빌드 sysroot에는 `alsa-lib-dev`, `mesa-dev`, `libdrm-dev`와 해당 런타임 라이브러리가 필요하다.
+- 파이에는 오디오용 `alsa-lib`와 GPU용 `mesa-gles mesa-egl mesa-gbm mesa-dri-gallium`을 설치한다. `mesa-dri-gallium`의 `vc4_dri.so`는 커널의 `vc4` DRM 장치를 사용한다.
+- Alpine에서 `ntpd`를 OpenRC의 `default` 런레벨에 등록해 부팅 시 시계를 맞춘다. 디스크 없이 부팅하는 구성에서는 `apk cache download`로 패키지를 보존하고 `lbu commit`으로 설정을 저장한다.

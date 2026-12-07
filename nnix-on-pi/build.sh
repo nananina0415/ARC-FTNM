@@ -45,3 +45,11 @@ if [ -d "$CDOGS/cdogs-sdl-kr/src" ]; then
     python3 "$CDOGS/build_pi.py" "$BUILD/cdogs" --runtime "$LIB" --sysroot "$SYSROOT" --tools "$BUILD/tools"
     file "$BUILD/cdogs/src/cdogs.app"
 fi
+
+# 타이세이는 자체 Meson 프로젝트이며 실행 파일과 리소스를 함께 배치한다.
+TAISEI=$REPO/apps/taisei
+if [ -f "$TAISEI/taisei-kr/meson.build" ]; then
+    python3 "$TAISEI/build_pi.py" "$BUILD/taisei" --runtime "$LIB" --sysroot "$SYSROOT" --tools "$BUILD/tools" \
+        --renderer "${TAISEI_RENDERER:-nnix}"
+    file "$BUILD/taisei/sd/taisei.app/taisei.app"
+fi
