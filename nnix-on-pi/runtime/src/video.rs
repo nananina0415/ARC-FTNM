@@ -48,6 +48,13 @@ pub fn shown() -> bool {
     SHOWN.load(std::sync::atomic::Ordering::Acquire)
 }
 
+/// 런타임 화면을 거치지 않고 직접 그리는 앱(SDL KMSDRM 등)이 첫 프레임을 냈음을 알린다
+pub fn mark_shown() {
+    if !SHOWN.swap(true, std::sync::atomic::Ordering::AcqRel) && crate::trace::on() {
+        crate::trace::log(format_args!("첫 화면(앱이 직접 표시)"));
+    }
+}
+
 fn display() -> &'static Display {
     DISPLAY.get_or_init(|| {
         Display {

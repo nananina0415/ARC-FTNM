@@ -109,6 +109,12 @@ pub extern "C" fn hdmi_present(buf: *const u8, width: c_int, height: c_int) -> c
     0
 }
 
+/// 런타임 화면 대신 DRM으로 직접 그리는 앱이 화면을 낸 뒤 부른다. 이때부터 입력을 앱에 넘긴다
+#[unsafe(no_mangle)]
+pub extern "C" fn nnix_pi_frame_shown() {
+    video::mark_shown();
+}
+
 /// dev: 0=기본, 1=HDMI, 2=LCD(파이에는 없다)
 #[unsafe(no_mangle)]
 pub extern "C" fn sys_video_present(dev: c_int, buf: *const c_void) -> c_long {
