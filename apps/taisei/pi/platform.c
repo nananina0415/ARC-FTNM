@@ -79,6 +79,23 @@ void __real_SDL_PumpEvents(void);
 void __wrap_SDL_PumpEvents(void);
 _Noreturn void __real_exit(int status);
 _Noreturn void __wrap_exit(int status);
+bool __real_SDL_GL_SwapWindow(SDL_Window *window);
+bool __wrap_SDL_GL_SwapWindow(SDL_Window *window);
+
+// NNIX on PI 런타임(nnix-on-pi/runtime/src/lib.rs). 런타임은 첫 화면이 나간 뒤부터 입력을 앱에 넘긴다
+void nnix_pi_frame_shown(void);
+
+// GPU(SDL KMSDRM) 빌드는 런타임 화면을 거치지 않으므로, 첫 화면 교체 뒤에 런타임에 알린다
+bool __wrap_SDL_GL_SwapWindow(SDL_Window *window)
+{
+    static bool shown;
+    bool ok = __real_SDL_GL_SwapWindow(window);
+    if (ok && !shown) {
+        shown = true;
+        nnix_pi_frame_shown();
+    }
+    return ok;
+}
 
 // 눌린 키 상태와 이벤트 큐를 함께 갱신하는 정적 SDL3의 입력 함수다.
 bool SDL_SendKeyboardKey(Uint64 timestamp, SDL_KeyboardID keyboard, int rawcode, SDL_Scancode key, bool down);
@@ -100,10 +117,14 @@ void __wrap_SDL_PumpEvents(void)
         {RIGHT, SDL_SCANCODE_RIGHT},
         {UP, SDL_SCANCODE_UP},
         {DOWN, SDL_SCANCODE_DOWN},
+        // A: 사격·메뉴 확인, W·X: 폭탄, B: 스페셜(파워 서지)·메뉴 취소·대화 넘기기, C·D: 저속 이동, P: 일시정지·뒤로
+        // 한 버튼이 여러 키를 함께 누를 수 있고, 여러 버튼을 한 키에 묶으면 그중 하나라도 눌려 있는 동안 키가 눌린다.
+        // 메뉴 취소는 게임이 스페셜 키(C)도 취소로 받는다(events.c). 대화 중에는 게임이 스페셜을 쓰지 않는다
         {JOY_BTN_A, SDL_SCANCODE_Z},
+        {JOY_BTN_W | JOY_BTN_X, SDL_SCANCODE_X},
         {JOY_BTN_B, SDL_SCANCODE_C},
-        {JOY_BTN_C, SDL_SCANCODE_X},
-        {JOY_BTN_D, SDL_SCANCODE_LSHIFT},
+        {JOY_BTN_B, SDL_SCANCODE_LCTRL},
+        {JOY_BTN_C | JOY_BTN_D, SDL_SCANCODE_LSHIFT},
         {JOY_BTN_P, SDL_SCANCODE_ESCAPE},
     };
     static uint32_t previous;
@@ -149,6 +170,9 @@ _Noreturn void __wrap_exit(int status)
     __real_exit(status);
 }
 
+// 게임 화면 맨 아래 왼쪽에 보이는 조작 안내. __wrap_SDL_PumpEvents의 버튼 배치와 맞춘다
+#define CONTROLS_HINT "A 사격  B 스페셜·취소·대화넘김  W·X 폭탄  C·D 저속  P 일시정지"
+
 int __wrap_main(int argc, char **argv)
 {
     static char name[] = "taisei";
@@ -167,7 +191,10 @@ int __wrap_main(int argc, char **argv)
         setenv(SDL_HINT_PREFERRED_LOCALES, "ko_KR,en_US", 1) != 0 ||
         setenv("TAISEI_RES_PATH", "data", 1) != 0 ||
         setenv("TAISEI_STORAGE_PATH", "save", 1) != 0 ||
-        setenv("TAISEI_CACHE_PATH", "save/cache", 1) != 0) {
+        setenv("TAISEI_CACHE_PATH", "save/cache", 1) != 0 ||
+        setenv("TAISEI_CONTROLS_HINT", CONTROLS_HINT, 1) != 0 ||
+        // 전체 화면을 설정의 해상도(vid_width×vid_height, 640×480)에 가장 가까운 HDMI 모드로 띄운다
+        setenv("TAISEI_FULLSCREEN_EXCLUSIVE", "1", 1) != 0) {
         perror("taisei");
         sys_exit(EXIT_FAILURE);
     }

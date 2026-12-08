@@ -1,7 +1,9 @@
 """타이세이(taisei-kr 포크) Windows판을 빌드하고 실행한다.
 
-MMIX판과 비교하는 용도로 OpenGL 렌더러를 쓰고 오디오는 끈다. 컴파일러와 Ninja는 MSYS2 UCRT64를 쓰고,
+MMIX판과 비교하는 용도로 OpenGL 렌더러를 쓰고, 소리는 SDL 오디오로 낸다(Opus 라이브러리는 Meson wrap으로 받는다). 컴파일러와 Ninja는 MSYS2 UCRT64를 쓰고,
 Meson은 빌드 폴더에 받는다. 결과는 저장소의 build/taisei-desktop/에 둔다.
+번역 파일(.mo)은 빌드 폴더의 po/에 만들어지고, 실행할 때 그 폴더를 게임의 언어 폴더로 연결한다.
+언어는 --lang으로 고르며 기본은 한국어다.
 """
 
 import argparse
@@ -22,10 +24,12 @@ MESON = "meson>=1.8,<2"
 SUBPROJECT_LINKS = ("basis_universal", "koishi", "openlibm")
 OPTIONS = (
     "-Dr_default=gl33", "-Dr_gl33=enabled", "-Dr_null=enabled", "-Dr_gles30=disabled", "-Dr_sdlgpu=disabled",
-    "-Da_default=null", "-Da_sdl=disabled", "-Da_null=enabled",
+    "-Da_default=sdl", "-Da_sdl=enabled", "-Da_null=enabled",
     "-Dshader_transpiler=disabled", "-Duse_libcrypto=disabled", "-Ddocs=disabled", "-Dpackage_data=disabled",
     "-Db_lto=false",
 )
+# --lang 값과 운영체제 선호 언어(SDL_PREFERRED_LOCALES)로 넘길 값. 게임 설정의 언어가 system일 때 이 값을 따른다
+LANGUAGES = {"ko": "ko_KR", "en": "en_US", "de": "de_DE", "fr_CA": "fr_CA", "zh_CN": "zh_CN"}
 
 
 def environment():
@@ -56,7 +60,8 @@ def prepare_sources():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-only", action="store_true", help="실행 파일만 빌드")
+    parser.add_argument("--build-only", action="store_true", help="실행 파일과 번역 파일만 빌드")
+    parser.add_argument("--lang", choices=LANGUAGES, default="ko", help="게임 언어 (기본: ko)")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Windows에서 실행하는 스크립트입니다.")
@@ -72,11 +77,13 @@ def main():
         meson(env, "configure", BUILD_DIR, *OPTIONS)
     else:
         meson(env, "setup", BUILD_DIR, SOURCE_DIR, *OPTIONS)
-    meson(env, "compile", "-C", BUILD_DIR, "taisei:executable")
+    meson(env, "compile", "-C", BUILD_DIR, "taisei:executable", "taisei-gmo")
     if args.build_only:
         return 0
 
     env["TAISEI_RES_PATH"] = str(SOURCE_DIR / "resources")
+    env["TAISEI_LOCALE_PATH"] = str(BUILD_DIR / "po")
+    env["SDL_PREFERRED_LOCALES"] = LANGUAGES[args.lang]
     return subprocess.run([BUILD_DIR / "src" / "taisei.exe"], env=env, cwd=REPO_DIR).returncode
 
 
