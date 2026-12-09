@@ -1,4 +1,4 @@
-# ARC-FTNM: A RISC Computer For The New Millennium
+# 👻 ARC-FTNM: A RISC Computer For The New Millennium
 
 > FPGA로 구현하는 MMIX 컴퓨터
 
@@ -317,5 +317,3 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   LGPL-3.0에 따라 소스 코드 접근 및 수정된 라이브러리로의 재합성이 가능해야 합니다.
   해당 라이브러리는 git 서브모듈(`mmix-fpga/third_party/gtaylormb_opl3_fpga/`)로 참조되며,
   원본 소스는 https://github.com/gtaylormb/opl3_fpga 에서 제공됩니다.
-
-
