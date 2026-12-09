@@ -194,7 +194,9 @@ int __wrap_main(int argc, char **argv)
         setenv("TAISEI_CACHE_PATH", "save/cache", 1) != 0 ||
         setenv("TAISEI_CONTROLS_HINT", CONTROLS_HINT, 1) != 0 ||
         // 전체 화면을 설정의 해상도(vid_width×vid_height, 640×480)에 가장 가까운 HDMI 모드로 띄운다
-        setenv("TAISEI_FULLSCREEN_EXCLUSIVE", "1", 1) != 0) {
+        setenv("TAISEI_FULLSCREEN_EXCLUSIVE", "1", 1) != 0 ||
+        // 5초마다 한 바퀴의 구간별 시간(대기·로직·그리기·화면 표시)을 save/log.txt에 남긴다
+        setenv("TAISEI_FRAME_STATS", "1", 0) != 0) {
         perror("taisei");
         sys_exit(EXIT_FAILURE);
     }
