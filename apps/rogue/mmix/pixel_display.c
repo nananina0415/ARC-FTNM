@@ -40,18 +40,22 @@ static void put_glyph(int x, int y, uint16_t glyph, int width, int scale, int in
         raster_tile(&pixels[0][0], GLYPH_SIZE, visual, invert, color);
     else
         raster_colored_glyph(&pixels[0][0], GLYPH_SIZE, glyph, width, invert, color);
+    // 논리 640×480 좌표로 가운데 두고 레터박스 안 영역으로 옮긴다(device/letterbox.h).
+    // 가로는 왼쪽 레터박스만큼 밀고 오른쪽 레터박스에서 멈춘다. 세로는 letterbox_y로 줄이며,
+    // 같은 화면 줄에 모이는 논리 줄은 겹쳐 그린다(nnix 메뉴와 같은 방식)
     int left = (HDMI_WIDTH - frame_width) / 2;
     int top = (HDMI_HEIGHT - frame_height) / 2;
     for (int row = 0; row < GLYPH_SIZE; ++row) {
         for (int col = 0; col < width; ++col) {
             uint32_t rgb_color = pixels[row][col];
             for (int dy = 0; dy < scale; ++dy) {
-                int screen_y = top + y + row * scale + dy;
-                if (screen_y < 0 || screen_y >= HDMI_HEIGHT)
+                int logical_y = top + y + row * scale + dy;
+                if (logical_y < 0 || logical_y >= HDMI_HEIGHT)
                     continue;
+                int screen_y = letterbox_y(logical_y);
                 for (int dx = 0; dx < scale; ++dx) {
-                    int screen_x = left + x + col * scale + dx;
-                    if (screen_x < 0 || screen_x >= HDMI_WIDTH)
+                    int screen_x = HDMI_LETTERBOX_LEFT + left + x + col * scale + dx;
+                    if (screen_x < HDMI_LETTERBOX_LEFT || screen_x >= HDMI_WIDTH - HDMI_LETTERBOX_RIGHT)
                         continue;
                     uint8_t *rgb = hdmi_buffers[draw_buffer][screen_y][screen_x];
                     rgb[0] = (uint8_t)(rgb_color >> 16);
