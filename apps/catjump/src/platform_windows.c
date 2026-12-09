@@ -158,6 +158,24 @@ void platform_play_audio(const int16_t* samples, size_t bytes)
     if (audio) SDL_PutAudioStreamData(audio, samples, (int)bytes);
 }
 
+bool platform_read_record(const char* path, void* data, size_t size)
+{
+    FILE* file = fopen(path, "rb");
+    if (!file) return false;
+    const size_t bytes = fread(data, 1, size, file);
+    fclose(file);
+    return bytes == size;
+}
+
+bool platform_write_record(const char* path, const void* data, size_t size)
+{
+    FILE* file = fopen(path, "wb");
+    if (!file) return false;
+    const size_t bytes = fwrite(data, 1, size, file);
+    const int closed = fclose(file);
+    return bytes == size && closed == 0;
+}
+
 int main(void)
 {
     SDL_SetMainReady();

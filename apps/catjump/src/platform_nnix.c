@@ -57,3 +57,21 @@ void platform_play_audio(const int16_t* samples, size_t bytes)
 {
     sys_audio_write(samples, bytes);
 }
+
+bool platform_read_record(const char* path, void* data, size_t size)
+{
+    const long file = sys_fopen(0, path);
+    if (file < 0) return false;
+    const long bytes = sys_fread((int)file, data, size);
+    sys_fclose((int)file);
+    return bytes == (long)size;
+}
+
+bool platform_write_record(const char* path, const void* data, size_t size)
+{
+    const long file = sys_fopen(1, path);
+    if (file < 0) return false;
+    const long bytes = sys_fwrite((int)file, data, size);
+    const long closed = sys_fclose((int)file);
+    return bytes == (long)size && closed == 0;
+}

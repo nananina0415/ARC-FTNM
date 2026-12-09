@@ -22,7 +22,7 @@ add_custom_command(
 )
 
 add_executable(catjump
-    src/main.c src/game.c src/assets.c src/audio.c ${DISPLAY_SOURCE} ${FONT_HEADER}
+    src/main.c src/game.c src/assets.c src/audio.c src/records.c ${DISPLAY_SOURCE} ${FONT_HEADER}
 )
 set_target_properties(catjump PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
 target_include_directories(catjump PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

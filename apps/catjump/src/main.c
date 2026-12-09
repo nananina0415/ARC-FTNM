@@ -2,6 +2,7 @@
 
 #include "audio.h"
 #include "platform.h"
+#include "records.h"
 
 enum {
     JUMP_BUTTONS = BUTTON_A | STICK_UP, DUCK_BUTTONS = BUTTON_B | STICK_DOWN,
@@ -14,11 +15,13 @@ void game_run(void)
     game_t game = {.runner_x = RUNNER_START_X, .runner_y = RUNNER_GROUND_Y};
     screen_t screen = TITLE;
     uint64_t previous_time = platform_clock_us(), title_since = previous_time;
-    uint64_t crashed_at = 0, frame_time = 0, high_score = 0;
+    uint64_t crashed_at = 0, frame_time = 0;
+    records_t records;
+    records_load(&records);
     uint32_t held = platform_poll();
     bool blink = false;
     bool redraw_pending = !platform_frame_ready();
-    if (!redraw_pending) draw_game(&game, screen, blink, high_score);
+    if (!redraw_pending) draw_game(&game, screen, blink, records.high_score);
     for (;;) {
         const uint32_t current = platform_poll();
         if (current & WINDOW_CLOSE) return;
@@ -74,7 +77,8 @@ void game_run(void)
                 if (sound == SOUND_CRASH) {
                     screen = FINISHED;
                     crashed_at = now;
-                    if (score(&game) > high_score) high_score = score(&game);
+                    // 저장에 실패해도 이번 실행 동안은 화면에 최고기록을 보인다
+                    records_update_high_score(&records, score(&game));
                     break;
                 }
             }
@@ -88,7 +92,7 @@ void game_run(void)
         audio_update(&game, screen, now);
         redraw_pending = redraw_pending || advanced || screen != previous || next_blink != blink;
         if (redraw_pending && platform_frame_ready()) {
-            draw_game(&game, screen, next_blink, high_score);
+            draw_game(&game, screen, next_blink, records.high_score);
             redraw_pending = false;
         }
         blink = next_blink;

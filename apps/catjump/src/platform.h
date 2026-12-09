@@ -30,5 +30,8 @@ bool platform_frame_ready(void);
 void platform_present(const uint8_t* pixels);
 unsigned platform_audio_period_us(void);
 void platform_play_audio(const int16_t* samples, size_t bytes);
+// 기록 파일(NNIX는 게임 폴더, Windows는 실행 디렉터리)을 size 바이트 그대로 읽고 쓴다
+bool platform_read_record(const char* path, void* data, size_t size);
+bool platform_write_record(const char* path, const void* data, size_t size);
 
 #endif
