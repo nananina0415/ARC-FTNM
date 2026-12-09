@@ -33,6 +33,7 @@ add_custom_command(
 )
 
 add_executable(tetris src/main.c src/game.c src/block.c src/map.c src/records.c src/name_entry.c src/bgm.c
+    src/controls.c src/sound_settings.c
     "${DISPLAY_SOURCE}" "${FONT_HEADER}" "${BGM_HEADER}")
 set_target_properties(tetris PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
 target_include_directories(tetris PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

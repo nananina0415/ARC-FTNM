@@ -9,7 +9,8 @@ enum { FRAME_WIDTH = 640, FRAME_HEIGHT = 480, PIXEL_BYTES = 3 };
 #define FRAME_ALIGN 32
 enum {
     BUTTON_A = 1u << 0, BUTTON_B = 1u << 1, BUTTON_C = 1u << 2, BUTTON_P = 1u << 3,
-    BUTTON_W = 1u << 4, BUTTON_X = 1u << 5, INPUT_TEXT_BYTES = 64
+    BUTTON_W = 1u << 4, BUTTON_X = 1u << 5, BUTTON_D = 1u << 6, BUTTON_Y = 1u << 7,
+    BUTTON_Z = 1u << 8, INPUT_TEXT_BYTES = 64
 };
 
 typedef struct {

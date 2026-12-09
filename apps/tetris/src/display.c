@@ -137,6 +137,30 @@ static uint16_t *decimal(uint16_t *text, uint32_t value)
     return text;
 }
 
+static uint16_t *append(uint16_t *out, const uint16_t *text)
+{
+    while (*text) *out++ = *text++;
+    *out = 0;
+    return out;
+}
+
+// 플레이 화면 아래 조작 안내. 동작마다 설정에서 고른 입력을 보인다
+static void controls_hint(const Controls *controls, uint16_t *out)
+{
+    static const uint16_t *const short_names[ACTION_COUNT] = {
+        [ACTION_ROTATE_CCW] = u"반시계", [ACTION_ROTATE_CW] = u"시계",
+        [ACTION_HOLD] = u"홀드", [ACTION_HARD_DROP] = u"낙하"
+    };
+    out = append(out, u"\u2190\u2192" u" 이동  " u"\u2193" u" 내리기");
+    for (int i = 0; i < ACTION_COUNT; ++i) {
+        out = append(out, u"  ");
+        out = append(out, controls_binding_name((Binding)controls->bindings[i]));
+        out = append(out, u" ");
+        out = append(out, short_names[i]);
+    }
+    append(out, u"  P 메뉴");
+}
+
 static void menu_item(int x, int y, int width, const uint16_t *text, bool chosen)
 {
     fill(x, y, width, MENU_ITEM_H, chosen ? ACCENT : INSET);
@@ -302,9 +326,9 @@ static void playfield(const App *app, FrameCache *frame, bool full,
         fill(0, 0, FRAME_WIDTH, FRAME_HEIGHT, BG);
         fill(BOARD_X - BOARD_FRAME, SECTION_TOP, MAP_W * CELL + 2 * BOARD_FRAME,
              SECTION_BOTTOM - SECTION_TOP, PANEL);
-        centered(0, FOOTER_Y, FRAME_WIDTH,
-                 u"\u2190\u2192" u" 이동  " u"\u2193" u" 내리기  "
-                 u"W 낙하  A/B 회전  X 홀드  P 메뉴", 1, MUTED);
+        uint16_t hint[96];
+        controls_hint(&app->controls, hint);
+        centered(0, FOOTER_Y, FRAME_WIDTH, hint, 1, MUTED);
     }
 
     uint8_t tiles[MAP_H][MAP_W];
@@ -383,27 +407,55 @@ static void title(const App *app)
     centered(0, FOOTER_Y, FRAME_WIDTH, u"\u2191\u2193" u" 선택  A 확인", 1, MUTED);
 }
 
-static void draw_settings(void)
+// 설정 화면: 음악 볼륨, 동작별 입력, 기본 배치, 돌아가기를 한 줄씩 보이고 고른 줄을 강조한다
+static void draw_settings(const App *app)
 {
     enum {
-        PANEL_W = 352, PANEL_X = (FRAME_WIDTH - PANEL_W) / 2, PANEL_Y = 145, PANEL_H = 176,
-        BAR_W = 240, BAR_X = (FRAME_WIDTH - BAR_W) / 2, BAR_Y = 258, BAR_H = 8
+        PANEL_W = 400, PANEL_X = (FRAME_WIDTH - PANEL_W) / 2, ROW_H = 34, ROWS_Y = 122, PAD = 10,
+        PANEL_Y = ROWS_Y - PAD, PANEL_H = SETTINGS_COUNT * ROW_H + 2 * PAD,
+        ROW_X = PANEL_X + PAD, ROW_W = PANEL_W - 2 * PAD, TEXT_INSET = 16,
+        BAR_W = 120, BAR_H = 6, BAR_X = ROW_X + ROW_W - TEXT_INSET - 6 * FONT_W - 12 - BAR_W
     };
-    const int volume = bgm_volume();
-    const int bar_width = BAR_W * volume / BGM_MAX_VOLUME;
-    uint16_t label[12];
-    uint16_t *suffix = decimal(label, volume);
-    *suffix++ = '%';
-    *suffix = 0;
     fill(0, 0, FRAME_WIDTH, FRAME_HEIGHT, BG);
-    centered(0, 76, FRAME_WIDTH, u"설정", 3, TEXT);
+    centered(0, 44, FRAME_WIDTH, u"설정", 3, TEXT);
     fill(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, PANEL);
-    centered(PANEL_X, 169, PANEL_W, u"음악 볼륨", 1, TEXT);
-    centered(PANEL_X, 205, PANEL_W, label, 2, ACCENT);
-    fill(BAR_X, BAR_Y, BAR_W, BAR_H, SLOT);
-    if (bar_width > 0) fill(BAR_X, BAR_Y, bar_width, BAR_H, ACCENT);
-    centered(PANEL_X, 286, PANEL_W, u"\u2190\u2192" u" 음량 조절", 1, MUTED);
-    centered(0, FOOTER_Y, FRAME_WIDTH, u"A / B 돌아가기", 1, MUTED);
+
+    for (int row = 0; row < SETTINGS_COUNT; ++row) {
+        const int y = ROWS_Y + row * ROW_H;
+        const int text_y = y + (ROW_H - FONT_H) / 2;
+        const bool chosen = row == app->settings_selection;
+        const uint32_t color = chosen ? SLOT : TEXT;
+        fill(ROW_X, y + 2, ROW_W, ROW_H - 4, chosen ? ACCENT : INSET);
+
+        const uint16_t *label;
+        uint16_t value[12] = {0};
+        if (row == SETTINGS_VOLUME) {
+            const int volume = bgm_volume();
+            uint16_t *suffix = decimal(value, (uint32_t)volume);
+            *suffix++ = '%';
+            *suffix = 0;
+            label = u"음악 볼륨";
+            const int bar_y = y + (ROW_H - BAR_H) / 2;
+            fill(BAR_X, bar_y, BAR_W, BAR_H, SLOT);
+            if (volume > 0) fill(BAR_X, bar_y, BAR_W * volume / BGM_MAX_VOLUME, BAR_H, chosen ? WHITE : ACCENT);
+        } else if (row < SETTINGS_DEFAULTS) {
+            const Action action = (Action)(row - SETTINGS_FIRST_ACTION);
+            label = controls_action_name(action);
+            append(value, chosen && app->settings_waiting ? u"입력 대기" :
+                   controls_binding_name((Binding)app->controls.bindings[action]));
+        } else {
+            centered(ROW_X, text_y, ROW_W, row == SETTINGS_DEFAULTS ? u"기본 배치로" : u"돌아가기", 1, color);
+            continue;
+        }
+        draw_text(ROW_X + TEXT_INSET, text_y, label, 1, color);
+        draw_text(ROW_X + ROW_W - TEXT_INSET - text_width(value, 1), text_y, value, 1, color);
+    }
+    if (app->settings_waiting) {
+        centered(0, FOOTER_Y, FRAME_WIDTH, u"할당할 입력을 누르세요: A B C D W X Y Z, \u2191", 1, ACCENT);
+    } else {
+        centered(0, FOOTER_Y, FRAME_WIDTH,
+                 u"\u2191\u2193" u" 선택  " u"\u2190\u2192" u" 볼륨  A 확인  B 돌아가기", 1, MUTED);
+    }
 }
 
 static void draw_name_entry(const NameEntry *entry)
@@ -472,7 +524,7 @@ void display(const App *app, uint64_t elapsed_seconds, unsigned queue_offset_per
     if (app->screen == TITLE) {
         title(app);
     } else if (app->screen == SETTINGS) {
-        draw_settings();
+        draw_settings(app);
     } else if (app->screen == ENTER_NAME) {
         draw_name_entry(&app->name_entry);
     } else {

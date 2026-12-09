@@ -42,9 +42,12 @@ controls_t platform_poll(void)
     if (joystick.buttons & JOY_BTN_A) controls.buttons |= BUTTON_A;
     if (joystick.buttons & JOY_BTN_B) controls.buttons |= BUTTON_B;
     if (joystick.buttons & JOY_BTN_C) controls.buttons |= BUTTON_C;
+    if (joystick.buttons & JOY_BTN_D) controls.buttons |= BUTTON_D;
     if (joystick.buttons & JOY_BTN_P) controls.buttons |= BUTTON_P;
     if (joystick.buttons & JOY_BTN_W) controls.buttons |= BUTTON_W;
     if (joystick.buttons & JOY_BTN_X) controls.buttons |= BUTTON_X;
+    if (joystick.buttons & JOY_BTN_Y) controls.buttons |= BUTTON_Y;
+    if (joystick.buttons & JOY_BTN_Z) controls.buttons |= BUTTON_Z;
     return controls;
 }
 

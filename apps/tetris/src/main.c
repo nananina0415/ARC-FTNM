@@ -7,9 +7,16 @@
 enum {
     FRAME_MS = 16, MS_PER_SECOND = 1000, US_PER_MS = 1000, QUEUE_SLIDE_MS = 125,
     BGM_VOLUME_STEP = 5,
-    STICK_LEFT = BUTTON_X << 1, STICK_RIGHT = STICK_LEFT << 1,
+    STICK_LEFT = BUTTON_Z << 1, STICK_RIGHT = STICK_LEFT << 1,
     STICK_UP = STICK_RIGHT << 1, STICK_DOWN = STICK_UP << 1,
     FIRST_STICK_REPEAT_MS = 170, SIDE_REPEAT_MS = 65, MENU_REPEAT_MS = 90
+};
+
+// 설정의 입력 번호(Binding)가 가리키는 입력 비트
+static const unsigned binding_bits[BIND_COUNT] = {
+    [BIND_A] = BUTTON_A, [BIND_B] = BUTTON_B, [BIND_C] = BUTTON_C, [BIND_D] = BUTTON_D,
+    [BIND_W] = BUTTON_W, [BIND_X] = BUTTON_X, [BIND_Y] = BUTTON_Y, [BIND_Z] = BUTTON_Z,
+    [BIND_STICK_UP] = STICK_UP
 };
 
 typedef struct {
@@ -24,8 +31,12 @@ static const RepeatTiming repeat_timing[] = {
     {STICK_DOWN, 45, 45},
     {BUTTON_A, 220, 110},
     {BUTTON_B, 220, 110},
+    {BUTTON_C, 220, 110},
+    {BUTTON_D, 220, 110},
     {BUTTON_W, 220, 150},
-    {BUTTON_X, 220, 110}
+    {BUTTON_X, 220, 110},
+    {BUTTON_Y, 220, 110},
+    {BUTTON_Z, 220, 110}
 };
 
 typedef struct {
@@ -142,13 +153,16 @@ static bool play(App *app, Input input, uint64_t now_ms)
     bool redraw = false;
     if (input.horizontal) redraw = game_move(game, input.horizontal, play_ms);
 
-    if (input.actions & BUTTON_A) redraw |= game_rotate(game, D270, play_ms);
-    else if (input.actions & BUTTON_B) redraw |= game_rotate(game, D90, play_ms);
+    // 동작마다 설정에서 고른 입력(app->controls)을 쓴다. 회전은 누르고 있으면 반복하고,
+    // 즉시 낙하와 홀드는 누를 때 한 번만 한다(스틱 위를 누르고 있어도 블록이 연달아 떨어지지 않는다)
+    const uint8_t *bindings = app->controls.bindings;
+    if (input.actions & binding_bits[bindings[ACTION_ROTATE_CCW]]) redraw |= game_rotate(game, D90, play_ms);
+    else if (input.actions & binding_bits[bindings[ACTION_ROTATE_CW]]) redraw |= game_rotate(game, D270, play_ms);
 
-    if (input.actions & BUTTON_W) {
+    if (input.pressed & binding_bits[bindings[ACTION_HARD_DROP]]) {
         game_drop(game, play_ms);
         redraw = true;
-    } else if ((input.actions & BUTTON_X) && game_hold(game, play_ms)) {
+    } else if ((input.pressed & binding_bits[bindings[ACTION_HOLD]]) && game_hold(game, play_ms)) {
         redraw = true;
     } else if (input.actions & STICK_DOWN) {
         redraw |= game_soft_drop(game, play_ms);
@@ -193,25 +207,69 @@ static bool edit_name(App *app, const Input *input, uint64_t now_ms)
     return redraw;
 }
 
+static void open_settings(App *app, Screen return_to)
+{
+    app->settings_return = return_to;
+    app->settings_selection = SETTINGS_VOLUME;
+    app->settings_waiting = false;
+    app->screen = SETTINGS;
+}
+
+// 설정 화면: 위아래로 줄을 고르고, 볼륨은 좌우로 바꾼다. 동작 줄에서 A를 누르면 입력 대기 상태가 되고,
+// 그다음 누른 큰 버튼(A B C D W X Y Z)이나 스틱 위를 그 동작에 할당한다. 대기 중에는 다른 입력을 무시한다.
+// 기본 배치·돌아가기 줄은 A로 실행하고, B는 대기 중이 아닐 때 언제나 돌아간다
+static bool settings(App *app, const Input *input)
+{
+    const int row = app->settings_selection;
+    if (app->settings_waiting) {
+        for (int binding = 0; binding < BIND_COUNT; ++binding) {
+            if (input->pressed & binding_bits[binding]) {
+                controls_assign(&app->controls, (Action)(row - SETTINGS_FIRST_ACTION), (Binding)binding);
+                app->settings_waiting = false;
+                return true;
+            }
+        }
+        return false;
+    }
+    const bool confirm = (input->pressed & BUTTON_A) != 0;
+    if (confirm && row >= SETTINGS_FIRST_ACTION && row < SETTINGS_DEFAULTS) {
+        app->settings_waiting = true;
+        return true;
+    }
+    if ((input->pressed & BUTTON_B) || (confirm && row == SETTINGS_BACK)) {
+        // 볼륨만 저장한다. 저장에 실패해도 이번 실행 동안은 바꾼 볼륨을 쓴다
+        sound_settings_save(&app->sound);
+        app->screen = app->settings_return;
+        return true;
+    }
+    if (confirm && row == SETTINGS_DEFAULTS) {
+        controls_default(&app->controls);
+        return true;
+    }
+    if (input->vertical) {
+        app->settings_selection = (row + input->vertical + SETTINGS_COUNT) % SETTINGS_COUNT;
+        return true;
+    }
+    if (input->horizontal && row == SETTINGS_VOLUME) {
+        return bgm_set_volume(bgm_volume() + input->horizontal * BGM_VOLUME_STEP);
+    }
+    return false;
+}
+
 static bool update(App *app, Input input, uint64_t now_ms)
 {
     const bool confirm = (input.pressed & BUTTON_A) != 0;
     const bool back = (input.pressed & BUTTON_B) != 0;
     switch (app->screen) {
     case SETTINGS:
-        if (confirm || back) {
-            app->screen = app->settings_return;
-            return true;
-        }
-        return input.horizontal && bgm_set_volume(bgm_volume() + input.horizontal * BGM_VOLUME_STEP);
+        return settings(app, &input);
     case TITLE:
         if (confirm && app->selection == TITLE_PLAY) {
             start_round(app, now_ms);
             return true;
         }
         if (confirm && app->selection == TITLE_SETTINGS) {
-            app->settings_return = TITLE;
-            app->screen = SETTINGS;
+            open_settings(app, TITLE);
             return true;
         }
         return move_menu(app, input.vertical, TITLE_COUNT);
@@ -225,8 +283,7 @@ static bool update(App *app, Input input, uint64_t now_ms)
         } else if (confirm && app->selection == PAUSE_RESTART) {
             finish_round(app, PLAYING, now_ms);
         } else if (confirm && app->selection == PAUSE_SETTINGS) {
-            app->settings_return = PAUSED;
-            app->screen = SETTINGS;
+            open_settings(app, PAUSED);
         } else if (confirm && app->selection == PAUSE_TITLE) {
             finish_round(app, TITLE, now_ms);
         } else {
@@ -249,6 +306,8 @@ void game_run(void)
     App app = {.screen = TITLE};
     InputState controls = {0};
     records_load(&app.records);
+    controls_default(&app.controls);
+    sound_settings_load(&app.sound);
     uint64_t frame_ms = platform_clock_us() / US_PER_MS;
     // 실행 메뉴에 사용한 버튼이 눌려 있는 동안 새 입력으로 처리하지 않는다.
     read_input(&controls, app.screen, frame_ms);

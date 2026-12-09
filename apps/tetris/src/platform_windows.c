@@ -10,8 +10,8 @@
 
 enum { PANEL_VENDOR = 0x0079, PANEL_PRODUCT = 0x0006, DEADZONE = 12000 };
 enum {
-    PANEL_BUTTON_A = 0, PANEL_BUTTON_B = 1, PANEL_BUTTON_C = 2,
-    PANEL_BUTTON_W = 4, PANEL_BUTTON_X = 5, PANEL_BUTTON_P = 9
+    PANEL_BUTTON_A = 0, PANEL_BUTTON_B = 1, PANEL_BUTTON_C = 2, PANEL_BUTTON_D = 3,
+    PANEL_BUTTON_W = 4, PANEL_BUTTON_X = 5, PANEL_BUTTON_Y = 6, PANEL_BUTTON_Z = 7, PANEL_BUTTON_P = 9
 };
 
 static SDL_Window* window;
@@ -88,8 +88,11 @@ static controls_t controller_input(void)
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_A)) input.buttons |= BUTTON_A;
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_B)) input.buttons |= BUTTON_B;
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_C)) input.buttons |= BUTTON_C;
+        if (SDL_GetJoystickButton(panel, PANEL_BUTTON_D)) input.buttons |= BUTTON_D;
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_W)) input.buttons |= BUTTON_W;
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_X)) input.buttons |= BUTTON_X;
+        if (SDL_GetJoystickButton(panel, PANEL_BUTTON_Y)) input.buttons |= BUTTON_Y;
+        if (SDL_GetJoystickButton(panel, PANEL_BUTTON_Z)) input.buttons |= BUTTON_Z;
         if (SDL_GetJoystickButton(panel, PANEL_BUTTON_P)) input.buttons |= BUTTON_P;
     } else if (gamepad) {
         const int dpad_x = SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) -
@@ -107,6 +110,7 @@ static controls_t controller_input(void)
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH)) input.buttons |= BUTTON_A;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST)) input.buttons |= BUTTON_B;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_WEST)) input.buttons |= BUTTON_C;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_NORTH)) input.buttons |= BUTTON_D;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) input.buttons |= BUTTON_W;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) input.buttons |= BUTTON_X;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_START)) input.buttons |= BUTTON_P;
@@ -202,8 +206,11 @@ controls_t platform_poll(void)
     } else {
         if (keys[SDL_SCANCODE_A]) input.buttons |= BUTTON_A;
         if (keys[SDL_SCANCODE_Z]) input.buttons |= BUTTON_B;
+        if (keys[SDL_SCANCODE_C]) input.buttons |= BUTTON_C;
+        if (keys[SDL_SCANCODE_D]) input.buttons |= BUTTON_D;
         if (keys[SDL_SCANCODE_W]) input.buttons |= BUTTON_W;
         if (keys[SDL_SCANCODE_X]) input.buttons |= BUTTON_X;
+        if (keys[SDL_SCANCODE_Y]) input.buttons |= BUTTON_Y;
     }
     if (keys[SDL_SCANCODE_P]) input.buttons |= BUTTON_P;
     return input;
