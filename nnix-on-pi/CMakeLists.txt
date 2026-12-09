@@ -28,10 +28,6 @@ target_include_directories(nnix_menu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/menu" 
 target_compile_definitions(nnix_menu PRIVATE "TITLE_STR=\"NNIX on PI\"" "TITLE_COLOR=0xB3,0x88,0xFF")
 target_link_libraries(nnix_menu PRIVATE nnix_pi)
 
-# 둠 언어: 한국어를 기본으로 영어를 함께 넣는다(설정 → 언어에서 바꾼다). 바꾸려면 NNIX_PI_DOOM_LANGUAGES를 지정한다
-set(NNIX_PI_DOOM_LANGUAGES "korean,english" CACHE STRING "파이 빌드 둠 언어 목록(첫 언어가 기본)")
-set(DOOM_LANGUAGES "${NNIX_PI_DOOM_LANGUAGES}" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all" FORCE)
-
 # 앱: 각 앱 CMakeLists의 NNIX_PI 갈래
 foreach(app 2048 catjump tetris rogue haikyu doom)
     add_subdirectory("${ARC_DIR}/apps/${app}" apps/${app})
