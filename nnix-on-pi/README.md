@@ -11,6 +11,9 @@
 - P를 3초 누르면 파이를 다시 켠다(FPGA에서는 같은 누름에 꺼진다). 메뉴나 앱이 입력을 읽는 동안 동작한다.
 - 메뉴와 앱은 자기 첫 화면이 나간 뒤부터 입력을 받는다. 그때 눌려 있던 버튼은 뗄 때까지 무시한다(앞 프로세스에서 누른 버튼이 새 누름으로 읽히지 않는다).
 - 자동 시작 스크립트가 `nnix.os`를 반복 실행해, 앱이 비정상 종료해도 메뉴로 돌아온다.
+- 화면은 640×480 HDMI 모드로 내고, 모니터는 FPGA 보드와 같은 Dell 1708FP다. 모니터 스펙은 `include/nnix_pi_monitor.h`가 정하며(`drivers/monitor-<이름>/spec.h` 포함), 파이 빌드의 C 소스에 모두 강제 포함된다. 메뉴와 앱은 FPGA에서 `-DMONITOR`를 줬을 때와 같은 레터박스(`nnix-os/kernel/device/letterbox.h`) 안에 그린다.
+  - 8비트 화면(`sys_video_indexed_*`)의 변환은 앱이 `nnix_pi_video_letterbox()`(`include/nnix_pi_video.h`)로 알린 레터박스 안에 늘인다(둠).
+  - 타이세이는 `pi/platform.c`가 `TAISEI_LETTERBOX`로 레터박스를 넘기고, 그 안을 4:3 화면으로 쓴다.
 
 ## SD 배치
 

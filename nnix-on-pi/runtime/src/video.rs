@@ -1,7 +1,7 @@
 //! 화면. 640×480 프레임을 DRM/KMS 덤 버퍼에 낸다(mmix-vm/src/host/kiosk.rs와 같은 방식: 연결된 첫 커넥터의 640×480 모드,
 //! 없으면 첫 모드에 정수 배율로 가운데). 장치는 NNIX_DRM(기본 /dev/dri/card0).
 //! 앱 스레드는 프레임을 넘기기만 하고 화면 스레드가 덤 버퍼로 옮긴다. 화면을 열지 못하면(모니터가 꺼짐 등) 2초 뒤 다시 연다.
-//! 8비트 화면(sys_video_indexed_*): 원본 창(320×200, 줄 간격 320) + 팔레트를 FPGA 프레임 변환기와 같은 규칙으로 640×480에 늘이고
+//! 8비트 화면(sys_video_indexed_*): 원본 창(320×200, 줄 간격 320) + 팔레트를 FPGA 프레임 변환기와 같은 규칙으로 640×480의 레터박스(nnix_pi_video_letterbox) 안에 늘이고
 //! (mmix-fpga/pseudo/frame/frame.pseudo, mmix-vm/src/machine/frame.rs), 글자 마스크가 1인 화소는 출력 버퍼(앱이 글자를 그린 RGB)를 쓴다.
 
 use drm::buffer::DrmFourcc;
@@ -134,6 +134,16 @@ unsafe impl Sync for Indexed {}
 
 static INDEXED: OnceLock<Indexed> = OnceLock::new();
 
+/// 8비트 화면 변환의 그림 범위 (왼쪽, 오른쪽, 위, 아래). 오른쪽·아래는 멈출 위치. 앱이 nnix_pi_video_letterbox로 정한다
+static LETTERBOX: Mutex<(u64, u64, u64, u64)> = Mutex::new((0, WIDTH as u64, 0, HEIGHT as u64));
+
+/// 가장자리 화소 수(왼쪽, 위, 오른쪽, 아래)로 그림 범위를 정한다. 범위가 비면 화면 전체를 쓴다
+pub fn set_letterbox(left: u32, top: u32, right: u32, bottom: u32) {
+    let (l, t, r, b) = (left as u64, top as u64, right as u64, bottom as u64);
+    let (w, h) = (WIDTH as u64, HEIGHT as u64);
+    *LETTERBOX.lock().unwrap() = if l + r < w && t + b < h { (l, w - r, t, h - b) } else { (0, w, 0, h) };
+}
+
 fn buffer(size: usize) -> *mut u8 {
     // 프로그램이 끝날 때까지 쓰는 버퍼라 놓지 않는다
     unsafe { alloc_zeroed(Layout::from_size_align(size, ALIGN).unwrap()) }
@@ -170,9 +180,9 @@ pub fn indexed_present(palette: &[u8]) {
     };
     let pal: Vec<u32> =
         palette.chunks_exact(3).map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect();
+    let (left, right, top, bottom) = *LETTERBOX.lock().unwrap();
     submit(|out| {
-        // 그림 범위는 화면 전체(파이에는 레터박스가 없다). 가로 2배, 세로는 acc += 200, acc ≥ 높이면 다음 원본 줄
-        let (left, right, top, bottom) = (0u64, WIDTH as u64, 0u64, HEIGHT as u64);
+        // 그림 범위(LETTERBOX) 안에 가로 2배, 세로는 acc += 200, acc ≥ 범위 높이면 다음 원본 줄
         let height = bottom - top;
         let (mut acc, mut base) = (0u64, 0u64);
         for (y, row) in out.chunks_exact_mut(WIDTH).enumerate() {

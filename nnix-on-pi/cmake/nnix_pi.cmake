@@ -14,7 +14,5 @@ set_target_properties(nnix_pi PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${NNIX_PI_DIR}/include;${NNIX_PI_ARC_DIR}/nnix-os/kernel"
     INTERFACE_LINK_LIBRARIES "-L${NNIX_PI_SYSROOT}/usr/lib;asound;unwind;pthread;dl;m"
 )
-include("${NNIX_PI_ARC_DIR}/drivers/monitor.cmake")
-if(MONITOR_SPEC)
-    target_compile_options(nnix_pi INTERFACE $<$<COMPILE_LANGUAGE:C>:-include ${MONITOR_SPEC}>)
-endif()
+# 모니터: 파이에 연결한 모니터 스펙(include/nnix_pi_monitor.h)을 모든 C 소스에 강제 포함한다
+target_compile_options(nnix_pi INTERFACE $<$<COMPILE_LANGUAGE:C>:-include ${NNIX_PI_DIR}/include/nnix_pi_monitor.h>)

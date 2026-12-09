@@ -140,6 +140,12 @@ pub extern "C" fn sys_video_indexed_target(rgb: *mut *mut c_void) -> c_long {
     0
 }
 
+/// 8비트 화면 변환이 검게 둘 가장자리(include/nnix_pi_video.h). 왼쪽·위는 시작 위치, 오른쪽·아래는 멈출 위치
+#[unsafe(no_mangle)]
+pub extern "C" fn nnix_pi_video_letterbox(left: c_uint, top: c_uint, right: c_uint, bottom: c_uint) {
+    video::set_letterbox(left, top, right, bottom);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn sys_video_indexed_present(palette: *const c_void) -> c_long {
     let p = unsafe { std::slice::from_raw_parts(palette as *const u8, 256 * 3) };
