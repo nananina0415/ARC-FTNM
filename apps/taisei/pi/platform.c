@@ -7,6 +7,9 @@
 #include <unistd.h>
 
 #include "sys.h"
+// 파이 모니터 스펙을 넣은 뒤 레터박스(LETTERBOX_*)를 읽는다
+#include "nnix_pi_monitor.h"
+#include "device/letterbox.h"
 
 // 크래시 보고: 잘못된 메모리 접근 등으로 죽으면 PC와 프레임 체인(반환 주소)을 표준 오류에 적는다.
 // 앱의 표준 오류는 NNIX 로그(/var/log/nnix.log)로 가고, 주소는 빌드 서버에서 nm으로 함수 이름을 찾는다.
@@ -172,7 +175,6 @@ _Noreturn void __wrap_exit(int status)
 
 // 게임 화면 맨 아래 왼쪽에 보이는 조작 안내. __wrap_SDL_PumpEvents의 버튼 배치와 맞춘다
 #define CONTROLS_HINT "A 사격  B 스페셜·취소·대화넘김  W·X 폭탄  C·D 저속  P 일시정지"
-
 int __wrap_main(int argc, char **argv)
 {
     static char name[] = "taisei";
@@ -182,6 +184,11 @@ int __wrap_main(int argc, char **argv)
 #else
     const char *video_driver = "dummy";
 #endif
+
+    // 640×480 화면 가장자리에서 그리지 않을 화소 수(왼쪽,위,오른쪽,아래). 타이세이는 그 안을 4:3 화면으로 쓴다
+    char letterbox[64];
+    snprintf(letterbox, sizeof letterbox, "%d,%d,%d,%d", LETTERBOX_LEFT, LETTERBOX_TOP, LETTERBOX_RIGHT,
+             LETTERBOX_BOTTOM);
 
     // NNIX가 게임 폴더를 현재 디렉터리로 설정한다. musl과 SDL의 POSIX 파일·시간 API를 사용한다.
     // 타이세이가 SDL 메모리 콜백을 등록하기 전에는 libc로 설정을 전달한다.
@@ -195,6 +202,8 @@ int __wrap_main(int argc, char **argv)
         setenv("TAISEI_CONTROLS_HINT", CONTROLS_HINT, 1) != 0 ||
         // 전체 화면을 설정의 해상도(vid_width×vid_height, 640×480)에 가장 가까운 HDMI 모드로 띄운다
         setenv("TAISEI_FULLSCREEN_EXCLUSIVE", "1", 1) != 0 ||
+        // 모니터가 640×480을 4:3이 아닌 패널에 늘리므로 레터박스 안에만 그린다
+        setenv("TAISEI_LETTERBOX", letterbox, 1) != 0 ||
         // 5초마다 한 바퀴의 구간별 시간(대기·로직·그리기·화면 표시)을 save/log.txt에 남긴다
         setenv("TAISEI_FRAME_STATS", "1", 0) != 0) {
         perror("taisei");
