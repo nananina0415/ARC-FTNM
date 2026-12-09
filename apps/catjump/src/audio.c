@@ -94,7 +94,7 @@ static int music_sample(const tune_t* tune, unsigned tempo, bool playing, bool l
             if (music.step < MELODY_STEPS) load_notes(tune);
         }
     }
-    return sample;
+    return sample * 6 / 5;
 }
 
 void audio_restart(void)
