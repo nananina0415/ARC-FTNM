@@ -20,7 +20,18 @@
 - 앱은 SD의 두 번째 파티션(FAT32)에 둔다. PC에 SD를 꽂으면 드라이브로 보인다. 파이에서는 쓰기 가능하게 마운트한다.
 - 이 파티션이 nnix의 SD 루트다(메뉴가 처음 뜬 디렉터리, 앱에는 환경 변수 `NNIX_ROOT`로 넘긴다). 배치 규약은 nnix와 같다(최상위 `README.md`): 게임은 `/2048.app/2048.app`처럼 SD 루트 바로 아래 게임 폴더에 둔다.
 - 앱은 게임 폴더를 현재 디렉터리로 삼아 실행된다. `/`로 시작하는 경로는 SD 루트, 나머지는 게임 폴더 기준이다.
-- 타이세이는 빌드 폴더의 `taisei/sd/taisei.app/` 전체를 SD 루트에 둔다. `taisei.app` 실행 파일과 `data/` 리소스가 들어 있고 저장 데이터는 같은 폴더 아래 `save/`에 쓴다.
+- 빌드 결과(빌드 폴더 기준)와 SD 자리는 다음과 같다. 게임 폴더에 있는 저장 파일과 설정은 그대로 두고 실행 파일만 바꾼다.
+
+| 빌드 결과 | SD 자리 |
+|---|---|
+| `cmake/out/nnix.os` | `/nnix.os` |
+| `cmake/out/<앱>.app`(2048, catjump, tetris, rogue, haikyu) | `/<앱>.app/<앱>.app` |
+| `cmake/out/doom.engine` | `/doom/doom.engine` |
+| `cdogs/sd/cdogs.app/` | `/cdogs.app/` |
+| `taisei/sd/taisei.app/` | `/taisei.app/` |
+
+- 라이선스 고지는 앱 빌드가 `cmake/apps/<앱>/`에 만든다(`2048.NOTICE`, `catjump.NOTICE`, `tetris.NOTICE`, 둠은 `NOTICE`). `cmake/out/`에는 모이지 않으므로 SD에 둘 때 게임 폴더에 함께 복사한다(둠은 `/doom/doom.NOTICE`). cdogs는 `COPYING`, 타이세이는 `COPYING.txt`가 SD 폴더에 함께 들어 있다.
+- 타이세이는 빌드 폴더의 `taisei/sd/taisei.app/` 전체를 SD 루트에 둔다. `taisei.app` 실행 파일과 `data/` 리소스가 들어 있고 저장 데이터는 같은 폴더 아래 `save/`에 쓴다. SD에 두는 타이세이는 GLES 2.0(`TAISEI_RENDERER=gles20`) 빌드다.
 - SD용 타이세이 실행 파일은 `aarch64-linux-gnu-strip`으로 심볼을 제거한다. 크래시 주소를 해석할 때는 같은 빌드의 `taisei/meson-<렌더러>/src/taisei`를 사용한다.
 
 ## 구성
@@ -29,7 +40,7 @@
 |---|---|
 | `runtime/` | 런타임 정적 라이브러리(Rust). `nnix-os/kernel/sys.h`의 `sys_*`, 드라이버 함수(`hdmi_present`, `usb_joystick` 등), 화면(DRM/KMS), 입력(evdev), 소리(ALSA, OPL3는 mmix-vm과 같은 Opal), 파일. MIDI는 `nnix-os/kernel/midi.c`를 그대로 링크한다 |
 | `runtime/c/` | C로 둔 부분: FatFs 호환층(POSIX), 실행 흐름(`kernel_exec_app`, `sys_exit`, `kernel_crash`) |
-| `include/` | 파이용 헤더. 빌드할 때 `nnix-os/kernel`보다 먼저 찾는다(`fatfs/ff.h` 등) |
+| `include/` | 파이용 헤더. 빌드할 때 `nnix-os/kernel`보다 먼저 찾는다(`fatfs/ff.h` 등). 모니터 스펙 `nnix_pi_monitor.h`, 런타임 확장 함수 `nnix_pi_audio.h`(오디오 버퍼·출력 스레드 우선순위)와 `nnix_pi_video.h`(8비트 화면 레터박스) |
 
 - C 라이브러리는 파이의 musl을 쓴다. nnix libc, MMIX 시작 코드(`crt0.s`, `crtn.s`), 링크 스크립트, 실행 파일 변환(`tools/mkexe.py`)은 쓰지 않는다.
 - 앱의 MMIX 전용 파일 자리에는 앱 빌드가 대상에 맞는 파일을 고른다.
