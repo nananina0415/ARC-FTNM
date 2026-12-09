@@ -1,7 +1,8 @@
 #include "game.h"
 
 enum {
-    LINES_PER_LEVEL = 10, FIRST_FALL_MS = 760, MIN_FALL_MS = 75, LEVEL_STEP_MS = 55
+    LINES_PER_LEVEL = 10, FIRST_FALL_MS = 760, MIN_FALL_MS = 75, LEVEL_STEP_MS = 55,
+    LOCK_DELAY_MS = 500
 };
 
 static uint32_t next_random(Game *game)
@@ -47,10 +48,19 @@ void game_resume(Game *game, uint64_t now_ms)
     game->next_fall_ms = now_ms + fall_interval(game);
 }
 
+static void reset_lock_delay(Game *game, uint64_t now_ms)
+{
+    Block below = game->active;
+    ++below.origin.row;
+    game->lock_at_ms = map_can_place(&game->map, below) ? 0 : now_ms + LOCK_DELAY_MS;
+}
+
 static void spawn(Game *game, BlockType type, uint64_t now_ms)
 {
     game->active = (Block){type, D0, {0, (MAP_W - 4) / 2}};
     game->over = !map_can_place(&game->map, game->active);
+    game->lock_at_ms = 0;
+    if (!game->over) reset_lock_delay(game, now_ms);
     game_resume(game, now_ms);
 }
 
@@ -70,22 +80,22 @@ void game_start(Game *game, uint32_t seed, uint64_t now_ms)
     for (int i = 0; i < NEXT_COUNT; ++i) game->next[i] = take_block(game);
 }
 
-static bool move_by(Game *game, int rows, int cols)
+static bool place(Game *game, Block target, uint64_t now_ms)
 {
-    Block target = game->active;
-    target.origin.row += rows;
-    target.origin.col += cols;
     if (!map_can_place(&game->map, target)) return false;
     game->active = target;
+    reset_lock_delay(game, now_ms);
     return true;
 }
 
-bool game_move(Game *game, int direction)
+bool game_move(Game *game, int direction, uint64_t now_ms)
 {
-    return move_by(game, 0, direction);
+    Block target = game->active;
+    target.origin.col += direction;
+    return place(game, target, now_ms);
 }
 
-bool game_rotate(Game *game, BlockRotate turn)
+bool game_rotate(Game *game, BlockRotate turn, uint64_t now_ms)
 {
     if (game->active.type == BLOCK_O) return false;
     static const Cell adjustments[] = {{0, 0}, {0, -1}, {0, 1}, {0, -2}, {0, 2}, {-1, 0}, {-2, 0}};
@@ -95,10 +105,7 @@ bool game_rotate(Game *game, BlockRotate turn)
         Block target = rotated;
         target.origin.row += adjustments[i].row;
         target.origin.col += adjustments[i].col;
-        if (map_can_place(&game->map, target)) {
-            game->active = target;
-            return true;
-        }
+        if (place(game, target, now_ms)) return true;
     }
     return false;
 }
@@ -152,24 +159,29 @@ void game_drop(Game *game, uint64_t now_ms)
     settle(game, now_ms);
 }
 
-static void fall(Game *game, uint64_t now_ms, bool soft_drop)
+static bool fall(Game *game, uint64_t now_ms)
 {
-    if (move_by(game, 1, 0)) {
-        if (soft_drop) add_score(game, 1);
-        game_resume(game, now_ms);
-    } else {
-        settle(game, now_ms);
-    }
+    if (game->lock_at_ms) return false;
+    Block target = game->active;
+    ++target.origin.row;
+    if (!place(game, target, now_ms)) return false;
+    game_resume(game, now_ms);
+    return true;
 }
 
-void game_soft_drop(Game *game, uint64_t now_ms)
+bool game_soft_drop(Game *game, uint64_t now_ms)
 {
-    fall(game, now_ms, true);
+    if (!fall(game, now_ms)) return false;
+    add_score(game, 1);
+    return true;
 }
 
 bool game_update(Game *game, uint64_t now_ms)
 {
-    if (now_ms < game->next_fall_ms) return false;
-    fall(game, now_ms, false);
-    return true;
+    if (game->lock_at_ms) {
+        if (now_ms < game->lock_at_ms) return false;
+        settle(game, now_ms);
+        return true;
+    }
+    return now_ms >= game->next_fall_ms && fall(game, now_ms);
 }

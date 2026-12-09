@@ -4,6 +4,11 @@
 #include "sys.h"
 #include "bgm_opl_bank.h"
 
+#ifdef __linux__
+#include "nnix_pi_audio.h"
+#include <time.h>
+#endif
+
 _Static_assert(FRAME_WIDTH == HDMI_WIDTH && FRAME_HEIGHT == HDMI_HEIGHT, "HDMI framebuffer size");
 _Static_assert(FRAME_ALIGN % HDMI_FRAME_ALIGN == 0, "HDMI framebuffer alignment");
 
@@ -26,6 +31,10 @@ controls_t platform_poll(void)
 {
     if (frame_failed) return (controls_t){.close_requested = true};
 
+#ifdef __linux__
+    // 입력이 없어도 계속 도는 Pi 메인 루프가 오디오 합성 스레드와 CPU를 다투지 않도록 한다.
+    nanosleep(&(struct timespec){.tv_nsec = 1000000}, NULL);
+#endif
     joystick_t joystick;
     if (sys_input_joystick(0, &joystick) != 0) return (controls_t){0};
 
@@ -53,6 +62,10 @@ void platform_present(const uint8_t* pixels)
 
 bool platform_midi_open(void)
 {
+#ifdef __linux__
+    // 48kHz에서 약 21ms 단위로 합성해 스레드가 늦게 깨어나도 재생할 소리가 남도록 한다.
+    nnix_pi_request_realtime_audio(1024);
+#endif
     return sys_midi_patches(bgm_opl_bank, sizeof bgm_opl_bank) == 0;
 }
 

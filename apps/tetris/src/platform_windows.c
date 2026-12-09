@@ -184,28 +184,26 @@ controls_t platform_poll(void)
     SDL_strlcpy(input.text, text, sizeof input.text);
     const bool* keys = SDL_GetKeyboardState(NULL);
     const int x = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
-    const int y = keys[SDL_SCANCODE_DOWN] -
-                  (keys[SDL_SCANCODE_UP] || (!entering_name && keys[SDL_SCANCODE_SPACE]));
+    const int y = keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP];
     if (x || y) {
         input.x = x;
         input.y = y;
     }
     if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER]) {
         ime_enter |= had_composition;
-        if (!ime_enter) input.buttons |= BUTTON_A | BUTTON_W;
+        if (!ime_enter) input.buttons |= entering_name ? BUTTON_A | BUTTON_W : BUTTON_A;
     } else {
         ime_enter = false;
     }
-    if (keys[SDL_SCANCODE_ESCAPE]) input.buttons |= BUTTON_B | BUTTON_X;
+    if (keys[SDL_SCANCODE_ESCAPE]) input.buttons |= entering_name ? BUTTON_B | BUTTON_X : BUTTON_B;
     if (entering_name) {
         if (!had_composition && keys[SDL_SCANCODE_BACKSPACE]) input.buttons |= BUTTON_B;
         if (keys[SDL_SCANCODE_TAB]) input.buttons |= BUTTON_A;
     } else {
-        if (keys[SDL_SCANCODE_X]) input.buttons |= BUTTON_A;
+        if (keys[SDL_SCANCODE_A]) input.buttons |= BUTTON_A;
         if (keys[SDL_SCANCODE_Z]) input.buttons |= BUTTON_B;
-        if (keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) {
-            input.buttons |= BUTTON_C;
-        }
+        if (keys[SDL_SCANCODE_W]) input.buttons |= BUTTON_W;
+        if (keys[SDL_SCANCODE_X]) input.buttons |= BUTTON_X;
     }
     if (keys[SDL_SCANCODE_P]) input.buttons |= BUTTON_P;
     return input;

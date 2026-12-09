@@ -20,11 +20,12 @@ typedef struct {
 static const RepeatTiming repeat_timing[] = {
     {STICK_LEFT, FIRST_STICK_REPEAT_MS, SIDE_REPEAT_MS},
     {STICK_RIGHT, FIRST_STICK_REPEAT_MS, SIDE_REPEAT_MS},
-    {STICK_UP, 220, 150},
+    {STICK_UP, FIRST_STICK_REPEAT_MS, MENU_REPEAT_MS},
     {STICK_DOWN, 45, 45},
     {BUTTON_A, 220, 110},
     {BUTTON_B, 220, 110},
-    {BUTTON_C, 220, 110}
+    {BUTTON_W, 220, 150},
+    {BUTTON_X, 220, 110}
 };
 
 typedef struct {
@@ -79,12 +80,13 @@ static Input read_input(InputState *state, Screen screen, uint64_t now_ms)
 static void start_round(App *app, uint64_t now_ms)
 {
     const uint64_t seed = platform_clock_us();
-    game_start(&app->game, (uint32_t)(seed ^ (seed >> 32)), now_ms);
+    game_start(&app->game, (uint32_t)(seed ^ (seed >> 32)), 0);
     app->elapsed_ms = 0;
     app->resumed_ms = now_ms;
     app->queue_shift_ms = 0;
     app->final_rank = -1;
     app->round_active = true;
+    app->restart_bgm = true;
     app->screen = PLAYING;
 }
 
@@ -100,7 +102,10 @@ static void switch_after_round(App *app, Screen next, uint64_t now_ms)
 {
     if (next == PLAYING) start_round(app, now_ms);
     else app->screen = next;
-    if (next == TITLE) app->selection = TITLE_PLAY;
+    if (next == TITLE) {
+        app->selection = TITLE_PLAY;
+        app->restart_bgm = !app->game.over;
+    }
 }
 
 static void finish_round(App *app, Screen next, uint64_t now_ms)
@@ -132,28 +137,29 @@ static bool play(App *app, Input input, uint64_t now_ms)
     }
 
     Game *game = &app->game;
+    const uint64_t play_ms = elapsed_at(app, now_ms);
     const unsigned queue_position = game->queue_position;
     bool redraw = false;
-    if (input.horizontal) redraw = game_move(game, input.horizontal);
+    if (input.horizontal) redraw = game_move(game, input.horizontal, play_ms);
 
-    if (input.actions & BUTTON_A) redraw |= game_rotate(game, D270);
-    else if (input.actions & BUTTON_B) redraw |= game_rotate(game, D90);
+    if (input.actions & BUTTON_A) redraw |= game_rotate(game, D270, play_ms);
+    else if (input.actions & BUTTON_B) redraw |= game_rotate(game, D90, play_ms);
 
-    if (input.vertical < 0) {
-        game_drop(game, now_ms);
+    if (input.actions & BUTTON_W) {
+        game_drop(game, play_ms);
         redraw = true;
-    } else if ((input.actions & BUTTON_C) && game_hold(game, now_ms)) {
+    } else if ((input.actions & BUTTON_X) && game_hold(game, play_ms)) {
         redraw = true;
-    } else if (input.vertical > 0) {
-        game_soft_drop(game, now_ms);
-        redraw = true;
+    } else if (input.actions & STICK_DOWN) {
+        redraw |= game_soft_drop(game, play_ms);
     }
 
-    if (!game->over) redraw |= game_update(game, now_ms);
+    if (!game->over) redraw |= game_update(game, play_ms);
     if (queue_position != game->queue_position) app->queue_shift_ms = now_ms;
     if (!game->over) return redraw;
 
     app->elapsed_ms = elapsed_at(app, now_ms);
+    app->restart_bgm = true;
     finish_round(app, GAME_OVER, now_ms);
     return true;
 }
@@ -213,7 +219,7 @@ static bool update(App *app, Input input, uint64_t now_ms)
         return play(app, input, now_ms);
     case PAUSED:
         if (back || (input.pressed & BUTTON_P) || (confirm && app->selection == PAUSE_RESUME)) {
-            game_resume(&app->game, now_ms);
+            game_resume(&app->game, app->elapsed_ms);
             app->resumed_ms = now_ms;
             app->screen = PLAYING;
         } else if (confirm && app->selection == PAUSE_RESTART) {
@@ -273,6 +279,9 @@ void game_run(void)
             if (previous_screen == ENTER_NAME || app.screen == ENTER_NAME) {
                 platform_name_entry(app.screen == ENTER_NAME);
             }
+        }
+        if (app.restart_bgm) {
+            app.restart_bgm = false;
             now_us = platform_clock_us();
             bgm_restart(now_us);
         }

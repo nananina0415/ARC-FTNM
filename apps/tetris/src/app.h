@@ -18,7 +18,7 @@ typedef struct {
     int selection;
     int final_rank;
     uint64_t elapsed_ms, resumed_ms, queue_shift_ms;
-    bool round_active, save_error;
+    bool round_active, save_error, restart_bgm;
 } App;
 
 void display(const App *app, uint64_t elapsed_seconds, unsigned queue_offset_percent);

@@ -304,7 +304,7 @@ static void playfield(const App *app, FrameCache *frame, bool full,
              SECTION_BOTTOM - SECTION_TOP, PANEL);
         centered(0, FOOTER_Y, FRAME_WIDTH,
                  u"\u2190\u2192" u" 이동  " u"\u2193" u" 내리기  "
-                 u"\u2191" u" 낙하  A/B 회전  C 홀드  P 메뉴", 1, MUTED);
+                 u"W 낙하  A/B 회전  X 홀드  P 메뉴", 1, MUTED);
     }
 
     uint8_t tiles[MAP_H][MAP_W];
