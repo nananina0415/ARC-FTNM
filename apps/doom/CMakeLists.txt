@@ -31,7 +31,8 @@ set(LIBC_SOURCES
 # FPGA 빌드는 커널 라이브러리(파일 시스템, 드라이버, 메모리)를 정적 링크한다.
 # 시뮬레이터 빌드는 mmixware TRAP을 쓰므로 커널 대신 video.c(PPM 출력)와 mem.c만 넣는다.
 # 라즈베리 파이 네이티브 빌드(nnix-on-pi, NNIX_PI)는 같은 main.c를 파이의 musl과 nnix-on-pi 런타임으로 빌드한다.
-# 파일은 platform_pi.c가 nnix 경로로 연다. 리틀 엔디언이고, 레터박스와 렌더 가속기 없이 CPU가 그린다(sys_render_open 실패).
+# 파일은 platform_pi.c가 nnix 경로로 연다. 리틀 엔디언이고, 렌더 가속기 없이 CPU가 그린다(sys_render_open 실패).
+# 레터박스는 platform_pi.c가 런타임의 프레임 변환에 알린다.
 if(MMIX_SIM)
     set(DOOM_SOURCES src/test_on_sim.c ${DRIVER_DIR}/video.c ${KERNEL_DIR}/mem.c)
 elseif(NNIX_PI)
@@ -83,10 +84,13 @@ target_compile_definitions(doom PRIVATE
     DOOM_DOUBLE_BUFFER      # HDMI가 직전 프레임을 읽는 동안 다른 버퍼에 그림
 )
 
-# 모니터 보정: 모니터 스펙의 레터박스 네 값만큼 가장자리를 검게 두고 그 안에 게임 화면을 그린다
+# 모니터 보정: 모니터 스펙의 레터박스 네 값만큼 가장자리를 검게 두고 그 안에 게임 화면을 그린다.
+# 파이 빌드는 nnix_pi가 파이 모니터 스펙(nnix-on-pi/include/nnix_pi_monitor.h)을 강제 포함한다
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../drivers/monitor.cmake)
 if(MONITOR_SPEC AND NOT NNIX_PI)
     target_compile_options(doom PRIVATE $<$<COMPILE_LANGUAGE:C>:-include ${MONITOR_SPEC}>)
+endif()
+if(MONITOR_SPEC OR NNIX_PI)
     target_compile_definitions(doom PRIVATE
         $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_LEFT=MONITOR_LETTERBOX_LEFT>
         $<$<COMPILE_LANGUAGE:C>:DOOM_LETTERBOX_TOP=MONITOR_LETTERBOX_TOP>

@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include "PureDOOM.h"
 #include "fatfs/ff.h"
+#include "nnix_pi_video.h"
 
 // main.c(DOOM_IMPLEMENT_FILE_IO)가 정의하는 PureDOOM 기본 구현
 void doom_close_impl(void* handle);
@@ -34,9 +35,10 @@ static void* open_nnix_path(const char* filename, const char* mode)
     return file;
 }
 
-// doom_init이 기본 구현을 채우기 전에 둔다
-__attribute__((constructor)) static void set_file_io(void)
+// doom_init이 기본 구현을 채우기 전에 둔다. 런타임의 프레임 변환도 글자 상자와 같은 레터박스 안에 게임 화면을 늘이게 한다
+__attribute__((constructor)) static void init_platform(void)
 {
     doom_set_file_io(open_nnix_path, doom_close_impl, doom_read_impl, doom_write_impl, doom_seek_impl, doom_tell_impl,
                      doom_eof_impl);
+    nnix_pi_video_letterbox(DOOM_LETTERBOX_LEFT, DOOM_LETTERBOX_TOP, DOOM_LETTERBOX_RIGHT, DOOM_LETTERBOX_BOTTOM);
 }
