@@ -205,13 +205,13 @@ cmake -B build -DCMAKE_TOOLCHAIN_FILE=toolchain/mmix.cmake -DMONITOR=dell-1708fp
 Windows SDL 빌드는 FPGA 포트와 같은 설정과 조작법을 사용한다. 저장소 루트에서 다음 명령으로 한국어 빌드를 만든다.
 
 ```pwsh
-cmake -S apps/doom/desktop -B build/doom-desktop -DDOOM_LANGUAGES=korean,english -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake -S apps/doom/desktop -B build/doom-desktop -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build build/doom-desktop
 ```
 
-빌드한 `pd_sdl_example.exe`에 `-iwad <WAD 경로>`를 넘겨 실행한다. FPGA 빌드도 같은 `DOOM_LANGUAGES` 옵션을 쓴다. 목록의 첫 언어가 기본 언어이며, `all`은 등록된 모든 언어를 포함한다. 두 언어 이상 포함하면 **설정 → 언어**에서 바꿀 수 있다.
+빌드한 `pd_sdl_example.exe`에 `-iwad <WAD 경로>`를 넘겨 실행한다. 포트 빌드(Windows·FPGA·파이)는 옵션 없이 한국어를 기본으로 영어를 함께 넣는다. 포함할 언어를 바꾸려면 `DOOM_LANGUAGES`(예: `english`, `all`)를 지정한다. 목록의 첫 언어가 기본 언어이며, `all`은 등록된 모든 언어를 포함한다. 두 언어 이상 포함하면 **설정 → 언어**에서 바꿀 수 있다.
 
-`python apps/doom/run.py`는 기본 언어 목록 `korean,english`로 포트를 빌드하고 Freedoom Phase 1을 실행한다. `--languages all`로 포함할 언어를 지정할 수 있다. 이 스크립트의 실행 작업 디렉터리는 저장소의 상위 폴더이며, 점수 파일도 그곳에 저장된다.
+`python apps/doom/run.py`는 포트를 빌드하고 Freedoom Phase 1을 실행한다. `--languages all`처럼 포함할 언어를 지정할 수 있고, 생략하면 기본 언어 목록으로 빌드한다. 이 스크립트의 실행 작업 디렉터리는 저장소의 상위 폴더이며, 점수 파일도 그곳에 저장된다.
 
 ## WAD 파일
 

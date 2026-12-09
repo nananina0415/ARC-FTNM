@@ -20,7 +20,7 @@ PATCH_FILE = "src/patch_puredoom.h"
 parser = argparse.ArgumentParser()
 parser.add_argument("output", nargs="?", default="src/PureDOOM.h")
 parser.add_argument("--panel", action="store_true")
-parser.add_argument("--languages", default="english")
+parser.add_argument("--languages", default="korean,english")
 args = parser.parse_args()
 DOOM_OUT = args.output
 

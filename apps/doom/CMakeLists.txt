@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 project(mmix_doom C ASM)
 
 option(MMIX_SIM "mmixware 시뮬레이터용 빌드" OFF)
-set(DOOM_LANGUAGES "english" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all")
+set(DOOM_LANGUAGES "korean,english" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all (첫 언어가 기본)")
 
 add_custom_target(notice_doom ALL
     COMMAND python3

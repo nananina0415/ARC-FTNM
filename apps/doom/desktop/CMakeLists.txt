@@ -3,7 +3,7 @@ project(doom_port_desktop C)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-set(DOOM_LANGUAGES "english" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all")
+set(DOOM_LANGUAGES "korean,english" CACHE STRING "쉼표로 나눈 둠 언어 목록 또는 all (첫 언어가 기본)")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(DOOM_PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
