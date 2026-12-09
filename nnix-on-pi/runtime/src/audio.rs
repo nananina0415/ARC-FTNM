@@ -8,8 +8,9 @@
 //! 다시 열 때는 기억해 둔 OPL3 레지스터 값을 먼저 써서 악기 설정을 되살린다.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
+use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -31,6 +32,12 @@ struct Audio {
 }
 
 static AUDIO: Mutex<Option<Audio>> = Mutex::new(None);
+static REQUESTED_PERIOD_FRAMES: AtomicU32 = AtomicU32::new(0);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn nnix_pi_request_realtime_audio(period_frames: u32) {
+    REQUESTED_PERIOD_FRAMES.store(period_frames, Ordering::Relaxed);
+}
 /// 마지막으로 쓴 OPL3 레지스터 값(9비트 주소)과 쓴 적이 있는지
 static OPL_REGS: Mutex<[(bool, u8); 512]> = Mutex::new([(false, 0); 512]);
 /// 소리를 열지 못한 것을 이미 알렸는지(다시 열 때까지 한 번만 알린다)
@@ -165,7 +172,13 @@ fn open(rx: Receiver<Event>) -> Result<cpal::Stream, String> {
     let device = host.default_output_device().ok_or("소리 출력 장치가 없다")?;
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let format = supported.sample_format();
-    let config = supported.config();
+    let mut config = supported.config();
+    let period_frames = REQUESTED_PERIOD_FRAMES.load(Ordering::Relaxed);
+    if period_frames != 0 {
+        if let SupportedBufferSize::Range { min, max } = *supported.buffer_size() {
+            config.buffer_size = BufferSize::Fixed(period_frames.clamp(min, max));
+        }
+    }
     let engine = Engine::new(rx, config.sample_rate);
     let stream = match format {
         SampleFormat::F32 => build::<f32>(&device, config, engine),
@@ -183,10 +196,23 @@ where
     T: SizedSample + FromSample<i16>,
 {
     let channels = config.channels as usize;
+    let mut request_priority = REQUESTED_PERIOD_FRAMES.load(Ordering::Relaxed) != 0;
     device
         .build_output_stream(
             config,
             move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
+                if request_priority {
+                    // ALSA가 출력 스레드를 따로 만들므로 첫 콜백에서 그 스레드의 우선순위를 설정한다.
+                    request_priority = false;
+                    let mut priority: libc::sched_param = unsafe { std::mem::zeroed() };
+                    priority.sched_priority = 1;
+                    let error = unsafe {
+                        libc::pthread_setschedparam(libc::pthread_self(), libc::SCHED_FIFO, &priority)
+                    };
+                    if error != 0 {
+                        eprintln!("nnix-pi: 오디오 스레드 우선순위 설정 실패: {}", std::io::Error::from_raw_os_error(error));
+                    }
+                }
                 engine.drain();
                 for frame in out.chunks_mut(channels) {
                     let (l, r) = engine.frame();
