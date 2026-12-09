@@ -247,3 +247,5 @@ SD 카드의 `/doom/`에 `doom.engine`과 사용할 WAD를 둔다. 게임별 폴
 둠 포트와 PureDOOM-Global 엔진 코드는 [GPL v2](LICENSE)를 따른다. 데스크톱 예제용 SDL3는 [Zlib 라이선스](PureDOOM/thirdparty/SDL/LICENSE.txt)를 따른다.
 
 VGA 텍스트 박스에 사용하는 GNU Unifont 17.0.05의 BDF 원본은 [PureDOOM/res](PureDOOM/res/unifont-17.0.05.bdf)에 있다. 원본과 여기서 생성한 비트맵 데이터에는 [SIL Open Font License 1.1](PureDOOM/licenses/Unifont-OFL.txt)이 적용된다. 빌드 시 [notice-map.json](notice-map.json)의 Unifont 항목이 둠의 `NOTICE`에 포함된다.
+
+빌드는 고지 파일을 빌드 폴더의 둠 앱 폴더에 `NOTICE`라는 이름으로 만든다(FPGA는 `build/apps/doom/NOTICE`, 파이는 nnix-on-pi 빌드 폴더의 `cmake/apps/doom/NOTICE`). SD에는 엔진과 같은 폴더에 `/doom/doom.NOTICE`로 둔다.
