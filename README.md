@@ -136,7 +136,14 @@ ARC-FTNM/
 ├── tools/
 │   ├── gen_license_notice.py      — 빌드 단위별 NOTICE 파일 자동 생성
 │   └── mkexe.py                   — ELF를 nnix 실행파일(헤더 + 이미지 + 레지스터 영역)로 변환
-├── apps/
+├── apps/                          — 앱별 README.md에 빌드·실행 방법
+│   ├── 2048/                      — 2048 (원본 2048.c MIT)
+│   ├── catjump/                   — 골목 질주 (Chromium 공룡 게임 기준, BSD 3-Clause)
+│   ├── tetris/                    — 테트리스
+│   ├── rogue/                     — Rogue 포트 (modern-rogue-kr: Git subtree, Rogue 라이선스)
+│   ├── haikyu/                    — 하이큐 배구 포트
+│   ├── cdogs/                     — C-Dogs SDL 포트 (cdogs-sdl-kr: 별도 저장소, GPL v2)
+│   ├── taisei/                    — 타이세이 포트 (taisei-kr: 별도 저장소, MIT)
 │   └── doom/                      — DOOM 포팅 (GPL v2)
 │       ├── src/
 │       │   ├── main.c             — FPGA 빌드 진입점 (입력·오디오·음악·비디오 루프)
@@ -201,6 +208,11 @@ ARC-FTNM/
 │       ├── hdl-util_hdmi/         — HDMI 인코더 RTL (MIT / Apache-2.0)
 │       ├── m1nl_usb_hid_host/     — USB HID 호스트 RTL, FS+LS (Apache-2.0)
 │       └── T-head-Semi_openc906/  — 정수 나눗셈기 RTL aq_iu_div (Apache-2.0)
+├── nnix-on-pi/                    — 라즈베리 파이에서 nnix 메뉴와 앱을 네이티브로 실행 (README.md)
+│   ├── build.sh                   — 런타임·메뉴·앱·cdogs·타이세이 크로스 빌드
+│   ├── runtime/                   — 커널 API·드라이버 함수를 제공하는 런타임 (Rust)
+│   ├── include/                   — 파이용 헤더 (모니터 스펙 nnix_pi_monitor.h, 런타임 확장 함수)
+│   └── cmake/                     — 런타임 타깃과 aarch64 툴체인
 └── nnix-os/
     ├── CMakeLists.txt             — nnix.os·BIOS ROM 빌드
     ├── link.ld                    — 로우 바이너리 링커 스크립트
@@ -291,7 +303,12 @@ MMIX CPU 구현부터 주변장치, 시스템 소프트웨어, UI 디자인, 앱
   │   │   │   ├── src/DOOM/v_font_data.c  — SIL OFL v1.1  (Unifont 비트맵 데이터)
   │   │   │   └── thirdparty/SDL/        — Zlib  (데스크톱 예제용 SDL3)
   │   │   └── freedoom-0.13.0/          — BSD 3-Clause  (외부 리소스)
-  │   └── rogue/modern-rogue-kr/res/unifont_upper-17.0.05.hex — SIL OFL v1.1 (BMP 밖 기호용 GNU Unifont Upper)
+  │   ├── 2048/LICENSE-2048             — MIT  (원본 2048.c)
+  │   ├── catjump/Chromium-LICENSE.txt  — BSD 3-Clause  (Chromium 공룡 게임)
+  │   ├── cdogs/cdogs-sdl-kr/           — GPL v2  (별도 저장소)
+  │   ├── taisei/taisei-kr/             — MIT, 음악 CC-BY 4.0  (별도 저장소)
+  │   └── rogue/modern-rogue-kr/        — Rogue 라이선스 (LICENSE.TXT, BSD 형식)
+  │       └── res/unifont_upper-17.0.05.hex — SIL OFL v1.1 (BMP 밖 기호용 GNU Unifont Upper)
   ├── mmix-fpga/
   │   └── third_party/
   │       ├── gtaylormb_opl3_fpga/      — LGPL v3  (외부 라이브러리)
