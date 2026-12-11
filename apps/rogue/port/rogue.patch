@@ -1,3 +1,42 @@
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -106,6 +106,7 @@
+ VPATH    = $(srcdir)
+ HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/platform/storage.h src/game/ui/glyph_bitmap.h src/game/ui/dungeon_tiles.h src/game/ui/dungeon_tiles.def
+ HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
++HDRS    += src/platform/desktop_input.h src/platform/joystick.h
+ CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
+            src/game/monster/chase.c src/core/command.c src/supporting/daemon.c \
+            src/supporting/daemons.c src/game/combat/fight.c src/supporting/init.c \
+--- a/src/core/command.c
++++ b/src/core/command.c
+@@ -17,6 +17,7 @@
+ #include "rogue.h"
+ #include "core/save_slot.h"
+ #include "game/ui/status_panel.h"
++#include "game/ui/front_screen.h"
+ #include "platform/pixel_display.h"
+ 
+ static void search_nearby(bool report_results);
+@@ -36,7 +37,7 @@
+         if (ch == 'g' && pixel_toggle_debug_grid())
+             continue;
+         if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o' || ch == '?' || ch == '/')) {
+-            enum panel_entry entry = PANEL_TABS;
++            enum panel_entry entry = PANEL_INVENTORY_TABS;
+             switch (ch) {
+             case 'i': entry = PANEL_INVENTORY; break;
+             case 'o': entry = PANEL_OPTIONS; break;
+@@ -852,7 +853,8 @@
+ 	strcpy(prbuf, "");
+     else
+ 	strcpy(prbuf, elsewise);
+-    bool accepted = get_str(prbuf, game_screen) == NORM;
++    bool accepted = front_edit_panel_text(prbuf, MAXSTR, NUMCOLS - 4, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED;
++    refresh_game_window(game_screen);
+     if (accepted && (!*guess || strcmp(*guess, prbuf) != 0))
+     {
+         char *label = malloc(strlen(prbuf) + 1);
 --- a/src/core/main.c
 +++ b/src/core/main.c
 @@ -8,8 +8,10 @@
@@ -11,7 +50,7 @@
  #include <stdlib.h>
  #include <string.h>
  #include <signal.h>
-@@ -19,7 +21,14 @@
+@@ -20,7 +22,14 @@
  #include "game/ui/front_screen.h"
  
  enum game_result { GAME_FINISHED = 1, GAME_RESTART, GAME_LOAD_FAILED, GAME_EXIT };
@@ -67,7 +106,7 @@
      msg("");
      if (confirmed && save_before_leaving())
          longjmp(game_return, GAME_EXIT);
-@@ -411,7 +421,7 @@
+@@ -413,7 +423,7 @@
      if (!q_comm)
  	mpos = 0;
      getyx(game_screen, oy, ox);
@@ -76,7 +115,7 @@
      {
          if (!save_before_leaving()) {
              wmove(game_screen, oy, ox);
-@@ -478,6 +488,10 @@
+@@ -480,6 +490,10 @@
  void
  shell()
  {
@@ -87,47 +126,143 @@
      /*
       * Set the terminal back to original mode
       */
---- a/Makefile.in
-+++ b/Makefile.in
-@@ -105,5 +105,6 @@
- srcdir   = @srcdir@
- VPATH    = $(srcdir)
- HDRS     = src/core/rogue.h src/core/extern.h src/core/score.h src/platform/pixel_display.h src/platform/storage.h src/game/ui/glyph_bitmap.h src/game/ui/dungeon_tiles.h src/game/ui/dungeon_tiles.def
- HDRS    += src/core/save_slot.h src/game/ui/status_panel.h src/game/ui/front_screen.h src/lang/lang.h src/lang/strings.def
-+HDRS    += src/platform/desktop_input.h src/platform/joystick.h
- CFILES   = src/core/vers.c src/supporting/extern.c src/game/combat/armor.c \
---- a/src/core/command.c
-+++ b/src/core/command.c
-@@ -17,6 +17,7 @@
- #include "rogue.h"
- #include "core/save_slot.h"
- #include "game/ui/status_panel.h"
-+#include "game/ui/front_screen.h"
- #include "platform/pixel_display.h"
+--- a/src/core/rogue.h
++++ b/src/core/rogue.h
+@@ -739,6 +739,8 @@
+ void	waste_time();
+ void	wear(THING *selected_item);
+ void	whatis(bool insist, int type);
++bool	identify_target(const THING *obj, int type);
++void	identify_item(THING *obj);
+ void	wield(THING *selected_item);
  
- static void search_nearby(bool report_results);
-@@ -30,7 +31,7 @@
-         if (ch == 'g' && pixel_toggle_debug_grid())
-             continue;
-         if (allow_panel && (ch == '\t' || ch == 'i' || ch == 'o' || ch == '?' || ch == '/')) {
--            enum panel_entry entry = PANEL_TABS;
-+            enum panel_entry entry = PANEL_INVENTORY_TABS;
-             switch (ch) {
-             case 'i': entry = PANEL_INVENTORY; break;
-             case 'o': entry = PANEL_OPTIONS; break;
-@@ -837,7 +838,8 @@
- 	strcpy(prbuf, "");
-     else
- 	strcpy(prbuf, elsewise);
--    bool accepted = get_str(prbuf, game_screen) == NORM;
-+    bool accepted = front_edit_panel_text(prbuf, MAXSTR, NUMCOLS - 4, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED;
-+    refresh_game_window(game_screen);
-     if (accepted && (!*guess || strcmp(*guess, prbuf) != 0))
+ bool	chase(THING *tp, coord *ee);
+--- a/src/core/wizard.c
++++ b/src/core/wizard.c
+@@ -55,6 +55,46 @@
+     if (obj == NULL)
+ 	return;
+ 
++    identify_item(obj);
++}
++
++/*
++ * identify_target:
++ *	감정 두루마리로 감정할 수 있는 아이템인지. type은 두루마리가 정한 종류이며
++ *	R_OR_S는 반지와 막대다. 이미 감정한 아이템은 고를 수 없다
++ */
++bool
++identify_target(const THING *obj, int type)
++{
++    if (obj == NULL)
++	return FALSE;
++    if (type == R_OR_S ? obj->o_type != RING && obj->o_type != STICK : type && obj->o_type != type)
++	return FALSE;
++    switch (obj->o_type)
++    {
++	case SCROLL:
++	    return !scr_info[obj->o_which].oi_know;
++	case POTION:
++	    return !pot_info[obj->o_which].oi_know;
++	case STICK:
++	    return !ws_info[obj->o_which].oi_know || !(obj->o_flags & ISKNOW);
++	case RING:
++	    return !ring_info[obj->o_which].oi_know || !(obj->o_flags & ISKNOW);
++	case WEAPON:
++	case ARMOR:
++	    return !(obj->o_flags & ISKNOW);
++	default:
++	    return FALSE;
++    }
++}
++
++/*
++ * identify_item:
++ *	아이템의 정체를 밝히고 이름을 보인다
++ */
++void
++identify_item(THING *obj)
++{
+     switch (obj->o_type)
      {
-         char *label = malloc(strlen(prbuf) + 1);
+         case SCROLL:
+--- a/src/game/item/scrolls.c
++++ b/src/game/item/scrolls.c
+@@ -13,6 +13,32 @@
+ #include <curses.h>
+ #include <ctype.h>
+ #include "core/rogue.h"
++#include "game/ui/status_panel.h"
++
++/* 감정 두루마리(S_ID_*)가 감정하는 아이템 종류 */
++static const int id_type[S_ID_R_OR_S + 1] =
++    { 0, 0, 0, 0, 0, POTION, SCROLL, WEAPON, ARMOR, R_OR_S };
++
++/*
++ * choose_identify_target:
++ *	감정 두루마리로 감정할 아이템을 인벤토리 패널에서 고른다. 고를 아이템이 없거나
++ *	취소하면 알리고 NULL을 돌려준다. 이때 두루마리는 쓰지 않으며 턴도 지나지 않는다
++ */
++static THING *
++choose_identify_target(int which)
++{
++    int type = id_type[which];
++    bool any = FALSE;
++    for (THING *item = pack; item != NULL && !any; item = next(item))
++	any = identify_target(item, type);
++    THING *target = any ? pick_panel_item(lang_text(TXT_NNIX_IDENTIFY_PROMPT), identify_target, type) : NULL;
++    if (target == NULL)
++    {
++	msg(lang_text(any ? TXT_NNIX_IDENTIFY_CANCELLED : TXT_NNIX_IDENTIFY_NONE));
++	after = FALSE;
++    }
++    return target;
++}
+ 
+ /*
+  * read_scroll:
+@@ -41,6 +67,17 @@
+ 	else
+ 	    msg(lang_text(TXT_SCROLL_CANNOT_READ));
+ 	return;
++    }
++    /*
++     * 감정 두루마리는 읽으면 종류를 알게 되고, 감정할 아이템을 고른 뒤에만 소모한다
++     */
++    THING *id_target = NULL;
++    if (obj->o_which >= S_ID_POTION && obj->o_which <= S_ID_R_OR_S)
++    {
++	scr_info[obj->o_which].oi_know = TRUE;
++	msg(lang_text(TXT_SCROLL_IDENTIFIED), lang_text(scr_info[obj->o_which].oi_name));
++	if ((id_target = choose_identify_target(obj->o_which)) == NULL)
++	    return;
+     }
+     /*
+      * Calculate the effect it has on the poor guy.
+@@ -141,16 +178,10 @@
+ 	case S_ID_WEAPON:
+ 	case S_ID_ARMOR:
+ 	case S_ID_R_OR_S:
+-	{
+-	    static char id_type[S_ID_R_OR_S + 1] =
+-		{ 0, 0, 0, 0, 0, POTION, SCROLL, WEAPON, ARMOR, R_OR_S };
+-	    /*
+-	     * Identify, let him figure something out
+-	     */
+-	    scr_info[obj->o_which].oi_know = TRUE;
+-	    msg(lang_text(TXT_SCROLL_IDENTIFIED), lang_text(scr_info[obj->o_which].oi_name));
+-	    whatis(TRUE, id_type[obj->o_which]);
+-	}
++	    /*
++	     * 두루마리를 쓰기 전에 고른 아이템을 감정한다
++	     */
++	    identify_item(id_target);
+ 	when S_MAP:
+ 	    /*
+ 	     * Scroll of magic mapping.
 --- a/src/game/ui/front_screen.c
 +++ b/src/game/ui/front_screen.c
-@@ -230,7 +230,7 @@
+@@ -233,7 +233,7 @@
                      lang_text(slots[SAVE_SLOT_LEGACY].readable ? TXT_SLOT_LEGACY : TXT_SLOT_UNREADABLE),
                      selected == SAVE_SLOT_COUNT);
          }
@@ -136,7 +271,7 @@
          text_at(HINT_ROW, BOX_LEFT, NUMCOLS, lang_text(hint), FALSE);
          pixel_present();
          int column, row;
-@@ -557,7 +557,7 @@
+@@ -560,7 +560,7 @@
      int grid_left = (NUMCOLS - columns * KEY_WIDTH) / 2;
      int grid_right = grid_left + columns * KEY_WIDTH;
      int grid_end = leave_panel ? HINT_ROW : KEY_GRID_END_ROW;
@@ -145,7 +280,7 @@
      if (!leave_panel)
          reset_front_screen();
      pixel_text_input(TRUE);
-@@ -579,7 +579,7 @@
+@@ -582,8 +582,8 @@
          int first_row = grid_end - (count + columns - 1) / columns;
          for (int i = 0; i < count; ++i)
              draw_name_key(first_row, i, keys[i], i == selected, columns);
@@ -155,7 +290,8 @@
 +        draw_panel_hint(lang_text(hint));
          pixel_present();
          int column, row;
-@@ -619,10 +619,8 @@
+         int key = read_ui(&column, &row);
+@@ -622,10 +622,8 @@
                  accepted = TRUE;
                  break;
              }
@@ -166,7 +302,7 @@
          if (key == KEY_MODE) {
              commit_name_syllable(editor);
              selected = 0;
-@@ -641,6 +639,23 @@
+@@ -644,6 +642,23 @@
      return accepted;
  }
  
@@ -201,9 +337,22 @@
  int front_menu(int *load_slot, const char *error);
  bool front_new_game_name(char name[SAVE_SLOT_NAME_BYTES], const char *default_name);
  bool front_new_game_password(char password[SAVE_PASSWORD_BYTES]);
+--- a/src/game/ui/io.c
++++ b/src/game/ui/io.c
+@@ -146,8 +146,8 @@
+ {
+     register char c;
+ 
+-    if (ch == '\n')
+-        while ((c = readchar()) != '\n' && c != '\r')
++    if (ch == '\n' || ch == ' ')
++        while ((c = readchar()) != '\n' && c != '\r' && c != ch)
+ 	    continue;
+     else
+         while (readchar() != ch)
 --- a/src/game/ui/options.c
 +++ b/src/game/ui/options.c
-@@ -107,32 +107,17 @@
+@@ -108,32 +108,17 @@
          copy_text_columns(option_draft, sizeof option_draft, value, columns);
      else
          snprintf(option_draft, sizeof option_draft, "%s", value);
@@ -248,20 +397,61 @@
  enum panel_option_result edit_panel_option(int index)
 --- a/src/game/ui/status_panel.c
 +++ b/src/game/ui/status_panel.c
-@@ -50,6 +50,12 @@
-     {DUNGEON_TILE_RING, TXT_HELP_SYMBOL_RING}, {DUNGEON_TILE_STICK, TXT_HELP_SYMBOL_STICK},
+@@ -51,6 +51,12 @@
      {DUNGEON_TILE_AMULET, TXT_HELP_SYMBOL_AMULET},
      {DUNGEON_TILE_STAIRS, TXT_HELP_SYMBOL_STAIRS}, {DUNGEON_TILE_TRAP, TXT_HELP_SYMBOL_TRAP}
-+};
+ };
 +static const RogueText controller_help[] = {
 +    TXT_NNIX_CONTROLS_MOVE, TXT_NNIX_CONTROLS_ATTACK, TXT_NNIX_CONTROLS_RUN,
 +    TXT_NNIX_CONTROLS_STAIRS, TXT_NNIX_CONTROLS_REST, TXT_NNIX_CONTROLS_PICKUP,
 +    TXT_NNIX_CONTROLS_SEARCH, TXT_NNIX_CONTROLS_INVENTORY, TXT_NNIX_CONTROLS_USE,
 +    TXT_NNIX_CONTROLS_THROW, TXT_NNIX_CONTROLS_NAME, TXT_NNIX_CONTROLS_DROP, TXT_NNIX_CONTROLS_CANCEL
- };
++};
  static const RogueText hunger_names[] = {TXT_HUNGER_NORMAL, TXT_HUNGER_HUNGRY, TXT_HUNGER_WEAK, TXT_HUNGER_FAINT};
  static struct {
-@@ -354,9 +360,7 @@
+     uint16_t lines[MESSAGE_HISTORY_ROWS][CONTENT_WIDTH + 1];
+@@ -65,6 +71,11 @@
+ static uint64_t selection_started;
+ static int next_redraw_ms;
+ static RogueText panel_notice;
++/* 아이템 고르기(pick_panel_item) 중일 때 고를 수 있는 아이템을 정하는 함수와 그 인자, 안내 문구 */
++static bool (*pick_filter)(const THING *item, int type);
++static int pick_type;
++static const char *pick_prompt;
++enum { PICK_DISABLED_COLOR = 0x707070 };
+ 
+ static void reset_selection_timer(void)
+ {
+@@ -230,6 +241,28 @@
+     } else {
+         draw_label(row, CONTENT_START, CONTENT_END, text, focused);
+     }
++}
++
++/* 아이템 고르기에서 고를 수 없는 아이템은 줄 전체를 흐린 색으로 그린다 */
++static void draw_disabled_entry(int index, const char *text)
++{
++    const struct panel_position *position = &tab_positions[active_tab];
++    int row = DUNGEON_ROWS + index - position->first_visible_row;
++    int invert = focus == CONTENT_FOCUS;
++    uint16_t line[MAXSTR];
++    decode_text_line(line, text, MAXSTR - 1);
++    int column = CONTENT_START;
++    for (const uint16_t *glyph = line; *glyph; ++glyph) {
++        int width = text_glyph_columns(*glyph);
++        if (column + width > CONTENT_END)
++            break;
++        pixel_colored_glyph(column * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE, *glyph,
++                            width * ASCII_GLYPH_WIDTH, invert, PICK_DISABLED_COLOR);
++        column += width;
++    }
++    while (column < CONTENT_END)
++        pixel_colored_glyph(column++ * ASCII_GLYPH_WIDTH, row * GLYPH_SIZE, ' ',
++                            ASCII_GLYPH_WIDTH, invert, PICK_DISABLED_COLOR);
+ }
+ 
+ enum { JOURNAL_SUMMARY, JOURNAL_DISCOVERY_HEADER, JOURNAL_FIRST_DISCOVERY };
+@@ -389,9 +422,7 @@
      case HELP_TAB:
          return layout_help(0, 0);
      case CONTROLS_TAB:
@@ -272,7 +462,19 @@
      case OPTIONS_TAB:
          return panel_option_count();
      case GAME_TAB:
-@@ -404,20 +408,8 @@
+@@ -413,7 +444,10 @@
+             char name[MAXSTR];
+             format_inventory_name(item, name, sizeof name, TRUE);
+             snprintf(text, sizeof text, "%c) %s", item->o_packch, name);
+-            draw_content_entry(index, text);
++            if (pick_filter && !pick_filter(item, pick_type))
++                draw_disabled_entry(index, text);
++            else
++                draw_content_entry(index, text);
+         }
+         if (!pack)
+             draw_label(DUNGEON_ROWS, CONTENT_START, CONTENT_END,
+@@ -440,20 +474,8 @@
          layout_help(start, end);
          break;
      case CONTROLS_TAB:
@@ -295,7 +497,27 @@
          break;
      case OPTIONS_TAB:
          for (index = start; index < end; ++index) {
-@@ -491,7 +483,8 @@
+@@ -468,13 +490,17 @@
+     }
+ }
+ 
+-static THING *selected_inventory_item(void)
++static THING *inventory_item_at(int row)
+ {
+     THING *item = pack;
+-    int row = tab_positions[INVENTORY_TAB].selected_row;
+     while (item && row-- > 0)
+         item = next(item);
+     return item;
++}
++
++static THING *selected_inventory_item(void)
++{
++    return inventory_item_at(tab_positions[INVENTORY_TAB].selected_row);
+ }
+ 
+ struct inventory_action {
+@@ -527,7 +553,8 @@
  
  static void inventory_hint(char *text, size_t size)
  {
@@ -305,7 +527,7 @@
      THING *item = selected_inventory_item();
      if (!item)
          return;
-@@ -500,8 +493,7 @@
+@@ -536,8 +563,7 @@
          struct inventory_action action = inventory_action_at(item, keys[i]);
          if (!action.command)
              continue;
@@ -315,7 +537,15 @@
          size_t used = strlen(text);
          snprintf(text + used, size - used, "  %s %s", key_label, lang_text(action.label));
      }
-@@ -557,22 +549,19 @@
+@@ -589,26 +615,27 @@
+     draw_stats();
+ 
+     char shortcuts[MAXSTR];
++    if (pick_prompt) {
++        snprintf(shortcuts, sizeof shortcuts, "%s  %s", pick_prompt, lang_text(TXT_NNIX_PICK_HINT));
++        hint = shortcuts;
++    }
+     if (!hint) {
          if (panel_notice)
              hint = lang_text(panel_notice);
          else if (focus == MAP_FOCUS) {
@@ -344,7 +574,7 @@
      }
      draw_panel_hint(hint);
  }
-@@ -595,7 +584,9 @@
+@@ -633,7 +660,9 @@
  
      for (;;) {
          refresh_game_window(game_screen);
@@ -354,9 +584,98 @@
          if (key == PIXEL_TIMEOUT)
              continue;
          panel_notice = 0;
+@@ -700,3 +729,78 @@
+     refresh_game_window(game_screen);
+     return (char)action;
+ }
++
++/* 고를 수 있는 다음 아이템으로 선택을 옮긴다. 고를 수 있는 아이템이 없으면 그대로 둔다 */
++static void move_pick_selection(int step)
++{
++    int count = tab_entry_count(INVENTORY_TAB);
++    struct panel_position *position = &tab_positions[INVENTORY_TAB];
++    int row = position->selected_row;
++    for (int i = 0; i < count; ++i) {
++        row = (row + step + count) % count;
++        if (pick_filter(inventory_item_at(row), pick_type)) {
++            position->selected_row = row;
++            keep_selection_visible(position, count);
++            reset_selection_timer();
++            return;
++        }
++    }
++}
++
++/*
++ * 인벤토리 패널에서 filter가 허용하는 아이템 하나를 고르게 한다. 고를 수 없는 아이템은 흐리게 보이고 선택이 건너뛴다.
++ * 위아래(j/k)로 선택을 옮기고 Enter·Space(패널 A)로 고르며, 키보드에서는 아이템 글자로 바로 고를 수 있다.
++ * Esc(패널 B)나 Tab(패널 Y)은 취소다. 고른 아이템을, 취소하거나 고를 아이템이 없으면 NULL을 돌려준다
++ */
++THING *pick_panel_item(const char *prompt, bool (*filter)(const THING *item, int type), int type)
++{
++    int count = tab_entry_count(INVENTORY_TAB);
++    int first = -1;
++    for (int row = 0; row < count && first < 0; ++row)
++        if (filter(inventory_item_at(row), type))
++            first = row;
++    if (first < 0)
++        return NULL;
++
++    int saved_tab = active_tab;
++    pick_filter = filter;
++    pick_type = type;
++    pick_prompt = prompt;
++    active_tab = INVENTORY_TAB;
++    focus = CONTENT_FOCUS;
++    struct panel_position *position = &tab_positions[INVENTORY_TAB];
++    if (position->selected_row >= count || !filter(inventory_item_at(position->selected_row), type))
++        position->selected_row = first;
++    keep_selection_visible(position, count);
++    reset_selection_timer();
++
++    THING *chosen = NULL;
++    for (;;) {
++        refresh_game_window(game_screen);
++        int key = readchar_timeout(next_redraw_ms);
++        if (key == PIXEL_TIMEOUT)
++            continue;
++        if (key == ESCAPE || key == '\t')
++            break;
++        if (key == 'k' || key == 'j') {
++            move_pick_selection(key == 'j' ? 1 : -1);
++            continue;
++        }
++        THING *item = NULL;
++        if (key == ' ' || key == '\n' || key == '\r')
++            item = inventory_item_at(position->selected_row);
++        else
++            for (item = pack; item && item->o_packch != key; item = next(item))
++                ;
++        if (item && filter(item, type)) {
++            chosen = item;
++            break;
++        }
++    }
++    pick_filter = NULL;
++    pick_prompt = NULL;
++    focus = MAP_FOCUS;
++    active_tab = saved_tab;
++    refresh_game_window(game_screen);
++    return chosen;
++}
+--- a/src/game/ui/status_panel.h
++++ b/src/game/ui/status_panel.h
+@@ -20,6 +20,7 @@
+ enum panel_option_result { PANEL_OPTION_DONE, PANEL_OPTION_LEAVE, PANEL_OPTION_FAILED };
+ 
+ char read_panel_command(enum panel_entry entry, THING **selected_item);
++THING *pick_panel_item(const char *prompt, bool (*filter)(const THING *item, int type), int type);
+ int panel_option_count(void);
+ bool panel_option_editing(void);
+ void panel_option_summary(int index, char *text, size_t size, int columns);
 --- a/src/lang/strings.def
 +++ b/src/lang/strings.def
-@@ -191,6 +191,6 @@
+@@ -191,7 +191,7 @@
  ROGUE_STRING(FRONT_NO_SCORES, "기록된 점수가 없습니다.", "No scores yet.")
  ROGUE_STRING(FRONT_SCORE_COLUMNS, "순위        점수  층수  이름", "Rank       Score Floor  Name")
  ROGUE_STRING(FRONT_SCORE_ENDING, "엔딩", "Ending")
@@ -364,7 +683,8 @@
 +ROGUE_STRING(FRONT_MENU_KEYS, "↑/↓ 메뉴 선택  A 실행  B 종료", "↑/↓ Select menu  A open  B quit")
  ROGUE_STRING(FRONT_LOAD_KEYS, "방향키: 슬롯 선택  Enter: 불러오기  Esc: 시작 화면", "Arrows: Select slot  Enter: Load  Esc: Main menu")
  ROGUE_STRING(FRONT_LOAD_ERROR, "저장 파일을 불러오지 못했습니다.", "Could not load the saved game.")
-@@ -212,7 +212,7 @@
+ ROGUE_STRING(SLOT_UNREADABLE, "읽을 수 없는 저장", "Unreadable save")
+@@ -211,7 +211,7 @@
  ROGUE_STRING(END_GRAVE_CAUSE, "사망 원인", "killed by")
  ROGUE_STRING(END_VICTORY_TITLE, "던전에서 살아 돌아왔습니다!", "You escaped the dungeon!")
  ROGUE_STRING(END_VICTORY_LOOT, "전리품을 팔아 모험의 보상을 받습니다.", "You sell your loot and collect the rewards of your adventure.")
@@ -373,7 +693,7 @@
  ROGUE_STRING(END_QUIT_GOLD, "금화 %d개를 가진 채 던전을 떠났습니다.", "You left the dungeon with %d gold.")
  ROGUE_STRING(SCORE_DIED, "사망", "Died")
  ROGUE_STRING(SCORE_QUIT, "진행중", "In progress")
-@@ -263,14 +263,14 @@
+@@ -262,10 +262,10 @@
  ROGUE_STRING(ACTION_THROW, "투척", "throw")
  ROGUE_STRING(ACTION_NAME, "이름 붙이기", "name")
  ROGUE_STRING(ACTION_DROP, "버리기", "drop")
@@ -388,11 +708,7 @@
  ROGUE_STRING(DEBUG_MONSTERS, "몬스터 (A-Z)", "Monsters (A-Z)")
  ROGUE_STRING(DEBUG_ITEMS, "아이템과 효과", "Items and effects")
  ROGUE_STRING(DEBUG_TERRAIN, "지형과 광선", "Terrain and bolts")
- ROGUE_STRING(DEBUG_ROOM_KEYS, "F1/Esc 복귀  G 격자", "F1/Esc back  G grid")
- ROGUE_STRING(HELP_KEY_PROMPT, "도움말을 볼 키를 누르세요. 전체 도움말은 *입니다.", "Press a command key for help, or * to list all commands.")
- ROGUE_STRING(HELP_UNKNOWN_KEY, "알 수 없는 키 '%s'", "Unknown key '%s'")
- ROGUE_STRING(OPT_TERSE, "짧은 메시지", "Short messages")
-@@ -722,7 +722,35 @@
+@@ -728,7 +728,39 @@
  ROGUE_STRING(HELP_IDENTIFICATION_RULE, "물약의 색과 두루마리의 제목은 모험마다 달라집니다. 감정한 마법 아이템은 모험일지에서 확인할 수 있습니다.", "Potion colors and scroll titles are shuffled each run. Identified magic items appear in the journal.")
  ROGUE_STRING(HELP_CURSE_RULE, "저주받은 장비는 저주를 풀어야 벗거나 바꿀 수 있습니다. 저주 해제 두루마리는 장착 중인 장비의 저주를 풉니다.", "Cursed gear must be uncursed before you can remove or replace it. A remove curse scroll clears curses from equipped gear.")
  
@@ -426,20 +742,13 @@
 +ROGUE_STRING(NNIX_INVENTORY_HINT, "Y 복귀  ← 탭", "Y back  ← tabs")
 +ROGUE_STRING(NNIX_MSG_TABS, "Y 복귀  ↑/↓ 탭 선택", "Y back  ↑/↓ select tab")
 +ROGUE_STRING(NNIX_DIRECTION_PROMPT, "스틱으로 방향을 고르세요. (B 취소)", "Choose a direction with the stick. (B cancel)")
++ROGUE_STRING(NNIX_PICK_HINT, "↑/↓ 선택  A 고르기  B 취소", "↑/↓ select  A choose  B cancel")
++ROGUE_STRING(NNIX_IDENTIFY_PROMPT, "감정할 아이템을 고르세요.", "Choose an item to identify.")
++ROGUE_STRING(NNIX_IDENTIFY_NONE, "감정할 아이템이 없습니다. 두루마리는 그대로 남아 있습니다.", "You have nothing to identify. The scroll is kept.")
++ROGUE_STRING(NNIX_IDENTIFY_CANCELLED, "감정을 취소했습니다. 두루마리는 그대로 남아 있습니다.", "Identification cancelled. The scroll is kept.")
  
  ROGUE_STRING(FRONT_SCORE_POINTS, "점수", "Score")
  ROGUE_STRING(FRONT_SCORE_FLOOR, "최대층수", "Max floor")
---- a/src/platform/pixel_display.h
-+++ b/src/platform/pixel_display.h
-@@ -13,6 +13,8 @@
- void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale);
- void pixel_present(void);
- void pixel_movement_input(int enabled);
-+void pixel_panel_inventory(int enabled);
-+void pixel_direction_input(int enabled);
- void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t color);
- int pixel_read_key(int timeout_ms);
- int pixel_read_ui(int *column, int *row);
 --- a/src/platform/pixel_display.c
 +++ b/src/platform/pixel_display.c
 @@ -22,7 +22,7 @@
@@ -451,7 +760,7 @@
      if (!directory)
          return false;
      size_t length = SDL_strlcpy(path, directory, size);
-@@ -316,6 +316,8 @@
+@@ -318,6 +318,8 @@
  static const SDL_Keycode arrow_keys[] = {SDLK_LEFT, SDLK_DOWN, SDLK_UP, SDLK_RIGHT};
  static const char arrow_commands[] = "hjkl";
  static uint64_t arrow_order[4], arrow_serial, arrow_repeat_at;
@@ -460,7 +769,8 @@
  
  void pixel_movement_input(int enabled)
  {
-@@ -358,9 +360,24 @@
+@@ -363,11 +365,26 @@
+     }
      if (ui && pending_text && *pending_text)
          return decode_utf8(&pending_text);
 +    start_panel_input();
@@ -486,7 +796,8 @@
 +        } else if (newest >= 0 && !SDL_PollEvent(&event)) {
              uint64_t now = SDL_GetTicks();
              if (now >= arrow_repeat_at) {
-@@ -400,6 +404,12 @@
+                 arrow_repeat_at = now + ARROW_REPEAT_INTERVAL;
+@@ -406,6 +423,12 @@
                  *row = (int)(y * frame->h / box.h) / GLYPH_SIZE;
                  return UI_CLICK;
              }
@@ -499,7 +810,7 @@
          }
          if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
              SDL_zeroa(arrow_order);
-@@ -473,14 +483,11 @@
+@@ -483,10 +506,7 @@
  void pixel_text_input(int enabled)
  {
      pending_text = NULL;
@@ -511,21 +822,30 @@
  }
  
  void pixel_hide(void)
- {
-     if (window)
-         SDL_HideWindow(window);
- }
+--- a/src/platform/pixel_display.h
++++ b/src/platform/pixel_display.h
+@@ -13,6 +13,8 @@
+ void pixel_scaled_glyph(int x, int y, uint16_t glyph, int width, int scale);
+ void pixel_present(void);
+ void pixel_movement_input(int enabled);
++void pixel_panel_inventory(int enabled);
++void pixel_direction_input(int enabled);
+ void pixel_tile(int x, int y, const dungeon_visual *visual, int invert, uint32_t color);
+ int pixel_read_key(int timeout_ms);
+ int pixel_read_ui(int *column, int *row);
 --- a/src/supporting/misc.c
 +++ b/src/supporting/misc.c
-@@ -15,6 +15,7 @@
+@@ -15,6 +15,9 @@
  #include <string.h>
  #include <ctype.h>
  #include "core/rogue.h"
++#include "game/ui/front_screen.h"
++#include "game/ui/glyph_bitmap.h"
 +#include "platform/pixel_display.h"
  
  /*
   * look:
-@@ -450,9 +451,9 @@
+@@ -450,9 +453,9 @@
      }
      else
      {
@@ -538,7 +858,7 @@
  	do
  	{
  	    gotit = TRUE;
-@@ -471,6 +472,7 @@
+@@ -471,6 +474,7 @@
  			dismiss_game_prompt();
  		    last_dir = '\0';
  		    reset_last();
@@ -546,7 +866,7 @@
  		    return FALSE;
  		otherwise:
  		    if (!prompt_visible)
-@@ -481,6 +483,7 @@
+@@ -481,6 +485,7 @@
  		    gotit = FALSE;
  	    }
  	} until (gotit);
@@ -554,16 +874,29 @@
  	if (prompt_visible)
  	    dismiss_game_prompt();
  	if (isupper(dir_ch))
---- a/src/game/ui/io.c
-+++ b/src/game/ui/io.c
-@@ -146,8 +146,8 @@
- {
-     register char c;
+@@ -539,14 +544,19 @@
+     }
+     else if (!info->oi_guess)
+     {
+-	msg(terse ? lang_text(TXT_NAME_SHORT_PROMPT) : lang_text(TXT_NAME_PROMPT));
+-	if (get_str(prbuf, game_screen) == NORM)
+-	{
++	/* 패널 화면 자판으로 이름을 받는다. 취소(B)하거나 비워 두면 이름을 붙이지 않는다 */
++	char name[MAXSTR] = "";
++	if (front_edit_panel_text(name, sizeof name, NUMCOLS - 4, lang_text(TXT_NAME_PROMPT)) == TEXT_PANEL_ACCEPTED &&
++	    !text_is_blank(name))
++	{
++	    info->oi_guess = malloc(strlen(name) + 1);
+ 	    if (info->oi_guess != NULL)
+-		free(info->oi_guess);
+-	    info->oi_guess = malloc((unsigned int) strlen(prbuf) + 1);
+-	    strcpy(info->oi_guess, prbuf);
++	    {
++		strcpy(info->oi_guess, name);
++		mark_save_changed();
++	    }
+ 	}
++	refresh_game_window(game_screen);
+     }
+ }
  
--    if (ch == '\n')
--        while ((c = readchar()) != '\n' && c != '\r')
-+    if (ch == '\n' || ch == ' ')
-+        while ((c = readchar()) != '\n' && c != '\r' && c != ch)
- 	    continue;
-     else
-         while (readchar() != ch)
