@@ -10,6 +10,9 @@ ARC-FTNM은 MMIX를 구현하지만, 스펙을 온전히 따르지는 않습니�
 
 따라서 MMIXware에서 동작하는 앱이 ARC-FTNM에서 동작하지 않을 수 있습니다.
 
+## 시연 영상
+[![영상 보기](https://i9.ytimg.com/vi/xDsTvr5ZHBw/sd1.jpg?sqp=CPiB7tgG-oaymwEoCIAFEOAD8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYfyApKB4wDw==&rs=AOn4CLBK5rCpK57X9IORDvrq73kqcON0Og)](https://youtu.be/xDsTvr5ZHBw)
+
 ## 사양
 
 | 항목 | 사양 |
