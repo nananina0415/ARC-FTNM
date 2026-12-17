@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 사용법: nnix-on-pi/build.sh [빌드 폴더]
 #   런타임(Rust, cargo-zigbuild)을 빌드한 뒤 메뉴와 앱(CMake, zig cc)을 라즈베리 파이(aarch64 Linux, musl)용으로 빌드한다.
-#   도구는 ~/scripts/vm-alpine-build.sh가 사용자 홈에 둔 것을 쓴다: rustup, zig(~/tools/zig-*), cargo-zigbuild,
+#   도구는 nnix-on-pi/setup-tools.sh가 사용자 홈에 둔 것을 쓴다: rustup, zig(~/tools/zig-*), cargo-zigbuild,
 #   alsa-lib이 있는 Alpine sysroot(~/tools/alpine-$ALPINE-aarch64).
 #   결과: <빌드 폴더>/cmake/out/(nnix.os, 앱). 파이에서는 alsa-lib이 필요하다(musl과 함께 동적 링크).
 set -euo pipefail

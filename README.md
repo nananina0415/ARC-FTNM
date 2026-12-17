@@ -213,6 +213,7 @@ ARC-FTNM/
 │       ├── m1nl_usb_hid_host/     — USB HID 호스트 RTL, FS+LS (Apache-2.0)
 │       └── T-head-Semi_openc906/  — 정수 나눗셈기 RTL aq_iu_div (Apache-2.0)
 ├── nnix-on-pi/                    — 라즈베리 파이에서 nnix 메뉴와 앱을 네이티브로 실행 (README.md)
+│   ├── setup-tools.sh             — 크로스 빌드 도구 설치 (Rust, zig, cargo-zigbuild, Alpine sysroot)
 │   ├── build.sh                   — 런타임·메뉴·앱·cdogs·타이세이 크로스 빌드
 │   ├── runtime/                   — 커널 API·드라이버 함수를 제공하는 런타임 (Rust)
 │   ├── include/                   — 파이용 헤더 (모니터 스펙 nnix_pi_monitor.h, 런타임 확장 함수)

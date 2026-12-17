@@ -44,7 +44,7 @@
 
 - C 라이브러리는 파이의 musl을 쓴다. nnix libc, MMIX 시작 코드(`crt0.s`, `crtn.s`), 링크 스크립트, 실행 파일 변환(`tools/mkexe.py`)은 쓰지 않는다.
 - 앱의 MMIX 전용 파일 자리에는 앱 빌드가 대상에 맞는 파일을 고른다.
-- 빌드는 원격 빌드 서버에서 zig(aarch64-linux-musl)와 cargo-zigbuild로 크로스 빌드한다. 소리 때문에 musl과 alsa-lib을 동적 링크한다(파이에 alsa-lib 필요).
+- 빌드는 x86_64 리눅스에서 zig(aarch64-linux-musl)와 cargo-zigbuild로 크로스 빌드한다. 처음 한 번 `nnix-on-pi/setup-tools.sh`로 Rust, zig, cargo-zigbuild, alsa-lib이 있는 Alpine sysroot를 사용자 홈에 설치한다. 소리 때문에 musl과 alsa-lib을 동적 링크한다(파이에 alsa-lib 필요).
 - `nnix-on-pi/build.sh`의 기본 출력은 저장소의 `build/nnix-on-pi/`다. SD에 복사할 NNIX와 앱은 그 안의 `cmake/out/`에 생성된다.
 - 타이세이 포크 소스가 있으면 `nnix-on-pi/build.sh`가 Meson 1.8 이상, Ninja, CMake, gettext와 Python의 Zstandard 지원(Python 3.13 이하에서는 `backports.zstd`)을 써서 `nnix` 렌더러로 빌드한다. `TAISEI_RENDERER=null`로 화면 출력 없이 크로스 빌드할 수 있다.
 - 타이세이 GLES 2.0 빌드는 `TAISEI_RENDERER=gles20`으로 선택한다. 크로스 빌드 sysroot에는 `alsa-lib-dev`, `mesa-dev`, `libdrm-dev`와 해당 런타임 라이브러리가 필요하다.
