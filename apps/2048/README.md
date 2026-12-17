@@ -2,6 +2,8 @@
 
 4×4 보드의 같은 숫자 타일을 합쳐 2048과 그 이상의 타일을 만드는 nnix 게임이다.
 
+![2048 게임 화면](screenshot.png)
+
 ## Windows에서 실행
 
 CMake, Ninja, MinGW-w64 GCC를 PATH에 둔 상태에서 ARC-FTNM 루트에서 실행한다.

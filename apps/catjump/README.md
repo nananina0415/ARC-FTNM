@@ -2,6 +2,8 @@
 
 nnix와 Windows에서 실행하는 고양이 러너입니다. 건물을 뛰어넘고 낮게 날아오는 종이비행기 아래로 몸을 낮춰 통과합니다. Chromium 공룡 게임의 일반 모드를 기준으로 초당 60회 이동·충돌을 계산하며, 프레임마다 달리기 속도가 올라갑니다.
 
+![골목 질주 메인화면](screenshot.png)
+
 ## Windows에서 실행
 
 CMake, Ninja, MinGW-w64 GCC를 PATH에 둔 상태에서 ARC-FTNM 루트에서 실행합니다.

@@ -1,5 +1,7 @@
 # 하이큐 배구 NNIX 포트
 
+![하이큐 배구 메인화면](screenshot.png)
+
 [원본 하이큐 배구](https://github.com/alexlim2002/Haikyuvolleyball)의 1대1 배구를 ARC-FTNM용 C 앱으로 이식한다. [브라우저 API 헤더](port/browser_api.h)는 게임에 필요한 Canvas 2D, 입력 이벤트, 프레임 예약, 에셋 로딩, 오디오, 설정 저장 호출을 선언한다. [asset/](asset/)은 원본 커밋 `e6cae4f`의 경로와 파일 형식을 유지한다.
 
 [C 엔진](src/engine/)은 60Hz 틱을 누적하고 엔티티 등록, 입력 스냅샷, 물리 충돌과 액션 전이를 처리한다. 물리 좌표는 16.16 논리 픽셀 단위다. [게임 코드](src/game/)는 경기 규칙을 엔진 콜백으로 연결하고 AI 입력을 생성한다. 렌더러와 에셋·오디오 모듈은 포트 API를 사용한다.
